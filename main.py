@@ -3,6 +3,7 @@ import json
 import os
 import time
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import requests
 from flask import Flask, jsonify, redirect, render_template, request, url_for
@@ -80,8 +81,22 @@ _env_lines = [
     if l.strip().lower() in LINES
 ][:MAX_TUBE_LINES] or ["northern", "victoria", "district"]
 
+LOCAL_TZ = ZoneInfo("Europe/London")
+DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+MAX_WINDOWS = 3
+
 DEFAULT_SETTINGS = {
     "mode": "bus",
+    # Applies to every display.
+    "general": {
+        # "always", or "schedule": on only during the windows below.
+        "screen": "schedule",
+        # Times are UK local time; days are 0 = Monday .. 6 = Sunday.
+        # A window may cross midnight (start later than end).
+        "windows": [{"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]}],
+        # The BOOT button (or a reboot) turns the screen on for this long.
+        "wake_minutes": 5,
+    },
     "bus": {
         "stop_id": os.getenv("TFL_STOP_ID", ""),
         "results": _env_int("TFL_RESULTS_LIMIT", 5),
@@ -541,6 +556,70 @@ def weather_led(days, settings=None):
     return "blue" if focus["umbrella"] else "green"
 
 
+# ================= SCREEN SCHEDULE =================
+def _local_now():
+    return datetime.now(LOCAL_TZ)
+
+
+def _minutes(hhmm):
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def in_window(window, now):
+    """Is local datetime `now` inside the window? Handles windows that
+    cross midnight: 22:00-01:00 on Friday covers Fri 22:00 to Sat 01:00."""
+    start, end = _minutes(window["start"]), _minutes(window["end"])
+    t, day = now.hour * 60 + now.minute, now.weekday()
+    days = window["days"]
+    if start < end:
+        return day in days and start <= t < end
+    if start > end:
+        return (day in days and t >= start) or ((day - 1) % 7 in days and t < end)
+    return False
+
+
+def schedule_on(settings, now=None):
+    cfg = settings["general"]
+    if cfg["screen"] != "schedule":
+        return True
+    now = now or _local_now()
+    return any(in_window(w, now) for w in cfg["windows"])
+
+
+def next_on(settings, now=None):
+    """When the screen next turns on by schedule (local datetime), or None."""
+    cfg = settings["general"]
+    if cfg["screen"] != "schedule":
+        return None
+    now = now or _local_now()
+    best = None
+    for offset in range(8):
+        date = (now + timedelta(days=offset)).date()
+        for w in cfg["windows"]:
+            if date.weekday() not in w["days"]:
+                continue
+            h, m = (int(x) for x in w["start"].split(":"))
+            start = datetime(date.year, date.month, date.day, h, m, tzinfo=LOCAL_TZ)
+            if start > now and (best is None or start < best):
+                best = start
+    return best
+
+
+def screen_summary(settings, now=None):
+    """One line for the form, e.g. "Off now. Next on Mon 07:15."."""
+    now = now or _local_now()
+    if settings["general"]["screen"] != "schedule":
+        return "The screen is always on."
+    if schedule_on(settings, now):
+        return "On now (scheduled)."
+    nxt = next_on(settings, now)
+    if not nxt:
+        return "Off. No time windows set."
+    when = "today" if nxt.date() == now.date() else DAY_NAMES[nxt.weekday()]
+    return f"Off now. Next on {when} {nxt:%H:%M}."
+
+
 # ================= WEB FORM =================
 # When the board last called /display, for the "last checked in" note.
 _BOARD_SEEN = {"timestamp": 0}
@@ -561,6 +640,9 @@ def _render_form(settings, errors=(), saved=False, status=200):
         max_lines=MAX_TUBE_LINES,
         stop_name=get_stop_name(settings["bus"]["stop_id"]),
         place=describe_location(settings["weather"]["location"]),
+        day_names=DAY_NAMES,
+        max_windows=MAX_WINDOWS,
+        screen_summary=screen_summary(settings),
         errors=list(errors),
         saved=saved,
         seen_ago=_seen_ago(),
@@ -649,6 +731,45 @@ def _parse_form(form, current):
     if led in ("rain", "off"):
         weather["led"] = led
 
+    general = s["general"]
+    screen = form.get("screen", general["screen"])
+    if screen in ("always", "schedule"):
+        general["screen"] = screen
+    else:
+        errors.append("Pick when the screen is on.")
+    if "win0_start" in form:  # the schedule fields were on the page
+        windows = []
+        for i in range(MAX_WINDOWS):
+            start = form.get(f"win{i}_start", "").strip()
+            end = form.get(f"win{i}_end", "").strip()
+            days = sorted({int(d) for d in form.getlist(f"win{i}_days") if d.isdigit() and 0 <= int(d) <= 6})
+            if not start and not end:
+                continue
+            label = f"Time window {i + 1}"
+            try:
+                datetime.strptime(start, "%H:%M")
+                datetime.strptime(end, "%H:%M")
+            except ValueError:
+                errors.append(f"{label} needs a start and end time.")
+                continue
+            if start == end:
+                errors.append(f"{label} starts and ends at the same time.")
+            elif not days:
+                errors.append(f"{label} needs at least one day.")
+            else:
+                windows.append({"start": start, "end": end, "days": days})
+        general["windows"] = windows
+    if general["screen"] == "schedule" and not general["windows"]:
+        errors.append("Add at least one time window, or choose Always on.")
+    raw = form.get("wake_minutes", str(general["wake_minutes"])).strip()
+    try:
+        value = int(raw)
+        if not 1 <= value <= 60:
+            raise ValueError
+        general["wake_minutes"] = value
+    except ValueError:
+        errors.append("Button wake time must be a whole number of minutes from 1 to 60.")
+
     return s, errors
 
 
@@ -668,11 +789,23 @@ def settings_page():
 @app.route("/display")
 def display():
     """What the board should show right now, in one request:
-    {"mode", "items", "led": "green" | "amber" | "red" | "blue" | "off"},
-    plus "title" (the place name) for the weather display."""
+    {"mode", "screen": "on" | "off", "wake_minutes",
+     "items", "led": "green" | "amber" | "red" | "blue" | "off"},
+    plus "title" (the place name) for the weather display.
+
+    "screen" is the schedule. When it's off, items and led are left out
+    (and TfL / Open-Meteo aren't called) unless the board says it has been
+    woken by its button: /display?wake=1."""
     _BOARD_SEEN["timestamp"] = time.time()
     settings = load_settings()
-    body = {"mode": settings["mode"]}
+    on = schedule_on(settings)
+    body = {
+        "mode": settings["mode"],
+        "screen": "on" if on else "off",
+        "wake_minutes": settings["general"]["wake_minutes"],
+    }
+    if not on and request.args.get("wake") != "1":
+        return jsonify(body)
     if settings["mode"] == "tube":
         body["items"], body["led"] = get_tube_status(settings), tube_led(settings)
     elif settings["mode"] == "weather":

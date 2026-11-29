@@ -87,6 +87,37 @@
     {% endfor %}
     form.show-all section[data-for] { display: block; }
 
+    /* Schedule fields only when "On a schedule" is picked. */
+    .schedule { display: none; margin-top: 14px; }
+    form:has(input[name=screen][value=schedule]:checked) .schedule,
+    form.show-all .schedule { display: block; }
+    .window { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 0 0 10px; }
+    .window .row { margin-bottom: 10px; }
+    .window-title { font-size: .8rem; font-weight: 600; color: var(--dim); margin: 0 0 8px; }
+    input[type=time] {
+      width: 100%; font: inherit; color: var(--text); background: var(--field);
+      border: 1px solid var(--border); border-radius: 10px; padding: 0 11px; height: 42px;
+    }
+    .days { display: flex; gap: 5px; flex-wrap: wrap; }
+    label.day { position: relative; cursor: pointer; }
+    label.day input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+    label.day span {
+      display: inline-block; min-width: 40px; text-align: center; padding: 6px 0;
+      border: 1px solid var(--border); border-radius: 8px; font-size: .8rem; font-weight: 600; color: var(--dim);
+    }
+    label.day input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
+    label.day input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+    details.more summary {
+      cursor: pointer; color: var(--accent); font-size: .875rem; font-weight: 600;
+      margin: 0 0 10px; list-style: none;
+    }
+    details.more summary::-webkit-details-marker { display: none; }
+    details.more[open] summary { display: none; }
+    details.more + details.more:not([open]) { display: none; }
+    details.more[open] + details.more:not([open]) { display: block; }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .seg label.option { padding: 10px 12px; }
+
     .foot { color: var(--dim); font-size: .85rem; margin-top: 18px; text-align: center; }
   </style>
 </head>
@@ -107,8 +138,62 @@
 
     <form method="post" action="/" novalidate{% if errors %} class="show-all"{% endif %}>
       <section>
+        <h2>⚙️ General</h2>
+        <p class="hint">Applies to every display. {{ screen_summary }}</p>
+        <fieldset class="seg">
+          <legend>Screen</legend>
+          <label class="option">
+            <input type="radio" name="screen" value="always" {% if s.general.screen == "always" %}checked{% endif %}>
+            <span class="title">Always on</span>
+          </label>
+          <label class="option">
+            <input type="radio" name="screen" value="schedule" {% if s.general.screen == "schedule" %}checked{% endif %}>
+            <span class="title">On a schedule</span>
+          </label>
+        </fieldset>
+
+        <div class="schedule">
+          <p class="hint">The screen and LED are on during these times (UK time). Leave a window empty to skip it.</p>
+          {% for i in range(max_windows) %}
+            {% set w = s.general.windows[i] if i < s.general.windows|length else none %}
+            {% set folded = i > 0 and not w %}
+            {% if folded %}<details class="more"><summary>+ Add another time window</summary>{% endif %}
+            <div class="window">
+              <p class="window-title">Time window {{ i + 1 }}</p>
+              <div class="row">
+                <label class="field">
+                  <span>From</span>
+                  <input type="time" name="win{{ i }}_start" value="{{ w.start if w else '' }}">
+                </label>
+                <label class="field">
+                  <span>Until</span>
+                  <input type="time" name="win{{ i }}_end" value="{{ w.end if w else '' }}">
+                </label>
+              </div>
+              <div class="days" role="group" aria-label="Days for time window {{ i + 1 }}">
+                {% for d in range(7) %}
+                  <label class="day">
+                    <input type="checkbox" name="win{{ i }}_days" value="{{ d }}"
+                      {% if (w and d in w.days) or (not w and d < 5) %}checked{% endif %}>
+                    <span>{{ day_names[d] }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+            </div>
+            {% if folded %}</details>{% endif %}
+          {% endfor %}
+        </div>
+
+        <label class="field" style="margin-top:14px">
+          <span>Button wake time (minutes)</span>
+          <input type="number" name="wake_minutes" value="{{ s.general.wake_minutes }}" min="1" max="60">
+        </label>
+        <p class="note">When the screen is off, the BOOT button turns it on for this long. RST reboots the board, and the screen also shows for this long after a reboot.</p>
+      </section>
+
+      <section>
         <h2>Display</h2>
-        <p class="hint">Its settings are below. The board's BOOT button also steps through these.</p>
+        <p class="hint">Its settings are below. While the screen is on, the board's BOOT button also steps through these.</p>
         <fieldset>
           <legend>Display</legend>
           {% for key, m in modes.items() %}

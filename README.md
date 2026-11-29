@@ -7,14 +7,20 @@ the backend, or with the board's BOOT button.
 
 Project contents
 - main.py — Flask service:
-  - GET / — web form for everything configurable: which display, bus
+  - GET / — web form for everything configurable. General (all
+    displays): screen always on, or on a schedule of up to 3 time windows
+    with chosen days (default weekdays 07:15-08:00, UK time), and how long
+    a BOOT press wakes the screen (default 5 min). Then which display, bus
     stop, number of buses, which bus route drives the LED and its
     red/amber minute thresholds, which tube lines are shown (up to 3)
     and which line drives the LED, weather location (looked up by name),
     the hour from which tomorrow is highlighted, the umbrella rain-chance
     threshold and the weather LED. Saved to BOARD_SETTINGS_FILE
     (default /data/settings.json).
-  - GET /display — what the board fetches every 15s:
+  - GET /display — what the board fetches every 15s. Includes
+    `"screen": "on" | "off"` (the schedule) and `"wake_minutes"`; while
+    off it returns only that and calls no outside APIs, unless the board
+    asks with `?wake=1` after a button press. Otherwise:
     `{"mode": "bus" | "tube" | "weather", "items": [...], "led": "green" | "amber" | "red" | "blue" | "off"}`
     (weather adds `"title"`, the place name).
     The server works out the LED colour from the form's LED settings.
@@ -36,9 +42,11 @@ Project contents
     from U8g2). Bus: route, destination and minutes on black. Tube: a
     card per line with its TfL colour, a status pill and scrolling
     disruption details, on white. Weather: today and tomorrow cards with
-    drawn icons and the what-to-wear tip, on navy. All share the clock / countdown /
+    drawn icons and the what-to-wear tip, on white. All share the clock / countdown /
     last-fetch bottom row and show the LED colour the server sends.
-    BOOT button: next display. RST button: reboot.
+    Screen and LED follow the schedule. BOOT button: wakes the screen
+    when it's off, otherwise next display. RST button: reboot (the screen
+    then shows for the wake time).
   - secrets.example.h — copy to secrets.h (git-ignored): Wi-Fi and
     SERVER_URL only
 - board.sh — `./board.sh flash` builds and flashes the board;

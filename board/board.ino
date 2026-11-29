@@ -11,10 +11,20 @@
  * http://<server>:8008/ and needs no reflash. The server also decides
  * the LED colour; the board just shows it.
  *
+ * SCREEN SCHEDULE
+ * - The server says whether the screen should be on ("screen": "on" |
+ *   "off", from the form's General settings). When off, the backlight
+ *   and LED are off and the board just keeps checking in.
+ * - A BOOT press while off (or a reboot) wakes the screen for
+ *   "wake_minutes"; the bottom row then counts down to switching off.
+ *   While woken, the board asks /display?wake=1 to get data anyway.
+ *
  * BUTTONS
- * - BOOT (GPIO9): press to step to the next display (asks the server, so
- *   the form stays in sync). Long press is free for future use.
- * - RST: reboots the board (hardware, no code needed).
+ * - BOOT (GPIO9): screen off -> wake it. Screen on -> step to the next
+ *   display (asks the server, so the form stays in sync). Long press is
+ *   free for future use.
+ * - RST: reboots the board (hardware, no code needed); the screen then
+ *   shows for the wake time.
  *
  * BUS display (black)
  * - Up to 5 rows: route, destination, minutes until due
@@ -26,9 +36,10 @@
  *   red severe or closed / grey overnight), and disruption details that
  *   scroll when they don't fit
  *
- * WEATHER display (dark navy)
+ * WEATHER display (light)
  * - Today and tomorrow side by side: drawn icon, high/low, summary, rain
- *   and wind, morning/afternoon/evening, and a "what to wear" pill
+ *   chance and wind, morning/afternoon/evening icons and temperatures,
+ *   and a "what to wear" pill
  * - The day that matters now (today, or tomorrow in the evening) has a
  *   blue outline; the place name is in the bottom row
  *
@@ -103,8 +114,9 @@ const uint16_t CYAN   = 0x07FF;
 const uint16_t YELLOW = 0xFFE0;
 // Tube display palette (light theme).
 uint16_t COL_CARD, COL_SHADOW, COL_TEXT, COL_DIM, COL_GOOD, COL_MINOR, COL_SEVERE, COL_CLOSED, COL_FOOTER;
-// Weather display palette (dark navy).
-uint16_t W_BG, W_CARD, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, W_LINE;
+// Weather display palette (light theme, like the tube display).
+uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, W_LINE,
+         W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
 enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_WEATHER, MODE_UNKNOWN };
@@ -164,6 +176,14 @@ int reasonWidth[MAX_LINES];
 // ---- weather ----
 String weatherKey;    // last items drawn, to redraw only on change
 String weatherTitle;  // place name, shown in the bottom row
+
+// ---- screen schedule ----
+bool screenOn = true;         // backlight state
+bool scheduledOn = true;      // what the server's schedule says
+unsigned long wakeUntil = 0;  // millis() until which a button wake lasts
+int wakeMinutes = 5;          // from the server
+
+bool awake() { return (long)(wakeUntil - millis()) > 0; }
 
 // ---- button ----
 bool buttonDown = false;
@@ -246,14 +266,19 @@ void setup() {
   COL_CLOSED = gfx->color565(120, 120, 120);
   COL_FOOTER = gfx->color565(70, 75, 85);
 
-  W_BG    = gfx->color565(11, 17, 32);
-  W_CARD  = gfx->color565(24, 33, 54);
-  W_FOCUS = gfx->color565(70, 160, 255);
-  W_DIM   = gfx->color565(140, 152, 176);
-  W_HIGH  = gfx->color565(255, 176, 90);
-  W_LOW   = gfx->color565(125, 180, 255);
-  W_RAIN  = gfx->color565(95, 175, 255);
-  W_LINE  = gfx->color565(45, 56, 82);
+  W_BG         = WHITE;
+  W_CARD       = gfx->color565(238, 241, 245);
+  W_SHADOW     = gfx->color565(205, 210, 218);
+  W_TEXT       = gfx->color565(20, 22, 28);
+  W_FOCUS      = gfx->color565(0, 120, 230);
+  W_DIM        = gfx->color565(105, 111, 122);
+  W_HIGH       = gfx->color565(225, 105, 15);
+  W_LOW        = gfx->color565(25, 110, 215);
+  W_RAIN       = gfx->color565(20, 110, 220);
+  W_LINE       = gfx->color565(214, 219, 227);
+  W_CLOUD      = gfx->color565(168, 177, 191);
+  W_CLOUD_DARK = gfx->color565(105, 113, 126);
+  W_SNOW       = gfx->color565(110, 165, 230);
 
   for (int i = 0; i < MAX_LINES; i++) {
     int y = CARD_TOP + i * (CARD_H + CARD_GAP) + REASON_DY;
@@ -292,6 +317,10 @@ void setup() {
   setenv("TZ", "Europe/London", 1);
   tzset();
 
+  // After a (re)boot the screen shows for the wake time, so you can see
+  // it came back even outside the schedule.
+  wakeUntil = millis() + (unsigned long)wakeMinutes * 60000UL;
+
   gfx->fillScreen(BLACK);
   fetchAndDisplay();
 }
@@ -307,6 +336,15 @@ void loop() {
   if ((long)(now - nextFetchAt) >= 0) {
     fetchAndDisplay();
     now = millis();
+  }
+
+  // A button wake ran out outside the schedule: switch off now rather
+  // than at the next fetch.
+  if (screenOn && !scheduledOn && !awake()) screenOff();
+
+  if (!screenOn) {
+    delay(20);
+    return;
   }
 
   long remaining = (long)(nextFetchAt - now) / 1000 + 1;
@@ -332,7 +370,38 @@ void checkButton(unsigned long now) {
   unsigned long held = now - buttonChangedAt;
   buttonDown = down;
   buttonChangedAt = now;
-  if (!down && held < 1000) nextDisplay();
+  if (!down && held < 1000) {
+    if (!screenOn) {
+      wake();
+    } else {
+      // Outside the schedule, any press also restarts the wake time.
+      if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
+      nextDisplay();
+    }
+  }
+}
+
+void wake() {
+  Serial.println("Button: wake");
+  wakeUntil = millis() + (unsigned long)wakeMinutes * 60000UL;
+  fetchAndDisplay();  // asks with ?wake=1 and turns the screen on
+}
+
+void screenOff() {
+  Serial.println("Screen off");
+  digitalWrite(TFT_BL, LOW);
+  strip.fill(strip.Color(0, 0, 0));
+  strip.show();
+  screenOn = false;
+}
+
+void screenOnNow() {
+  Serial.println("Screen on");
+  currentMode = MODE_NONE;  // forces a full redraw below
+  gfx->fillScreen(BLACK);
+  digitalWrite(TFT_BL, HIGH);
+  screenOn = true;
+  lastSecondShown = -1;
 }
 
 // =====================================================================
@@ -377,15 +446,29 @@ void fetchAndDisplay() {
   nextFetchAt = millis() + REFRESH_MS;
 
   String payload;
-  if (!httpRequest(displayUrl, false, payload)) {
+  String url = awake() ? displayUrl + "?wake=1" : displayUrl;
+  if (!httpRequest(url, false, payload)) {
     // Keep the last good screen; the stale "last fetch" time in the
     // bottom row shows it's out of date.
-    if (!haveData) showMessage("Can't reach the server", RED);
+    if (!haveData && screenOn) showMessage("Can't reach the server", RED);
     return;
   }
 
   JsonDocument doc;
-  if (deserializeJson(doc, payload) || !doc["items"].is<JsonArray>()) {
+  if (deserializeJson(doc, payload)) {
+    if (!haveData && screenOn) showMessage("Unexpected reply from server", RED);
+    return;
+  }
+
+  wakeMinutes = doc["wake_minutes"] | wakeMinutes;
+  scheduledOn = String(doc["screen"] | "on") == "on";
+  if (!scheduledOn && !awake()) {
+    if (screenOn) screenOff();
+    return;
+  }
+  if (!screenOn) screenOnNow();
+
+  if (!doc["items"].is<JsonArray>()) {
     if (!haveData) showMessage("Unexpected reply from server", RED);
     return;
   }
@@ -746,6 +829,7 @@ void drawWeatherCard(JsonObject d, int x) {
   const int innerW = W_CARD_W - 2 * W_PAD;
   bool focus = d["focus"] | false;
 
+  gfx->fillRoundRect(x, y + 1, W_CARD_W, W_CARD_H, 9, W_SHADOW);
   gfx->fillRoundRect(x, y, W_CARD_W, W_CARD_H, 9, W_CARD);
   if (focus) {
     gfx->drawRoundRect(x, y, W_CARD_W, W_CARD_H, 9, W_FOCUS);
@@ -755,7 +839,7 @@ void drawWeatherCard(JsonObject d, int x) {
   // Header: "TODAY" ... "Sun 29"
   String label = d["label"] | "";
   label.toUpperCase();
-  drawTextCentredY(gfx, FONT_PILL, label, x + W_PAD + 2, y + 4, 16, focus ? W_FOCUS : WHITE);
+  drawTextCentredY(gfx, FONT_PILL, label, x + W_PAD + 2, y + 4, 16, focus ? W_FOCUS : W_TEXT);
   String day = d["day"] | "";
   gfx->setFont(FONT_SMALL);
   drawTextCentredY(gfx, FONT_SMALL, day, x + W_CARD_W - W_PAD - 2 - textWidth(gfx, day), y + 4, 16, W_DIM);
@@ -772,13 +856,11 @@ void drawWeatherCard(JsonObject d, int x) {
   // Summary.
   gfx->setFont(FONT_MED);
   String summary = fitText(gfx, d["summary"] | "", innerW);
-  drawTextCentredY(gfx, FONT_MED, summary, x + W_PAD, y + 59, 12, WHITE);
+  drawTextCentredY(gfx, FONT_MED, summary, x + W_PAD, y + 59, 12, W_TEXT);
 
   // Rain (left) and wind (right).
   int chance = d["rain_chance"] | 0;
-  float mm = d["rain_mm"] | 0.0;
   String rain = "Rain " + String(chance) + "%";
-  if (mm >= 0.1) rain += "  " + String(mm, 1) + "mm";
   drawTextCentredY(gfx, FONT_SMALL, rain, x + W_PAD, y + 73, 10, chance >= 30 ? W_RAIN : W_DIM);
   String wind = "Wind " + String((int)(d["wind"] | 0)) + " km/h";
   gfx->setFont(FONT_SMALL);
@@ -793,14 +875,10 @@ void drawWeatherCard(JsonObject d, int x) {
   for (int i = 0; i < 3 && i < (int)parts.size(); i++) {
     JsonObject p = parts[i];
     int cx = x + W_PAD + i * colW;
-    drawTextCentredY(gfx, FONT_SMALL, short_labels[i], cx + 2, y + 90, 9, W_DIM);
-    drawWeatherIcon(p["icon"] | "cloud", cx + 9, y + 106, 17);
+    drawTextCentredY(gfx, FONT_SMALL, short_labels[i], cx + 2, y + 92, 9, W_DIM);
+    drawWeatherIcon(p["icon"] | "cloud", cx + 10, y + 113, 19);
     if (!p["temp"].isNull()) {
-      drawTextCentredY(gfx, FONT_PART, deg(p["temp"].as<int>()), cx + 20, y + 98, 16, WHITE);
-    }
-    int pc = p["rain_chance"] | 0;
-    if (pc >= 10) {
-      drawTextCentredY(gfx, FONT_SMALL, String(pc) + "%", cx + 20, y + 115, 9, W_RAIN);
+      drawTextCentredY(gfx, FONT_PART, deg(p["temp"].as<int>()), cx + 22, y + 105, 16, W_TEXT);
     }
   }
 
@@ -816,8 +894,8 @@ void drawWeatherCard(JsonObject d, int x) {
 }
 
 // ---------- icons, drawn from shapes; size is roughly the width ----------
-const uint16_t ICON_SUN   = 0xFE45;  // warm yellow
-const uint16_t ICON_DROP  = 0x5D7F;  // light blue
+const uint16_t ICON_SUN   = 0xFD60;  // deep yellow, visible on light grey
+const uint16_t ICON_DROP  = 0x2C7D;  // blue
 
 void drawSun(int cx, int cy, float k) {
   for (int a = 0; a < 8; a++) {
@@ -837,8 +915,8 @@ void drawCloud(int cx, int cy, float k, uint16_t colour) {
 
 void drawWeatherIcon(const String &kind, int cx, int cy, int size) {
   float k = size / 34.0;
-  uint16_t cloud = gfx->color565(222, 228, 238);
-  uint16_t darkCloud = gfx->color565(140, 148, 162);
+  uint16_t cloud = W_CLOUD;
+  uint16_t darkCloud = W_CLOUD_DARK;
 
   if (kind == "sun") {
     drawSun(cx, cy, k * 1.1);
@@ -861,8 +939,8 @@ void drawWeatherIcon(const String &kind, int cx, int cy, int size) {
         gfx->fillCircle(dx, dy + 3 * k, max(1, (int)(1.3 * k)), ICON_DROP);
       } else if (kind == "snow") {
         int r = max(2, (int)(2.5 * k));
-        gfx->drawLine(dx - r, dy + 3 * k, dx + r, dy + 3 * k, WHITE);
-        gfx->drawLine(dx, dy + 3 * k - r, dx, dy + 3 * k + r, WHITE);
+        gfx->drawLine(dx - r, dy + 3 * k, dx + r, dy + 3 * k, W_SNOW);
+        gfx->drawLine(dx, dy + 3 * k - r, dx, dy + 3 * k + r, W_SNOW);
       }
     }
     if (kind == "storm") {
@@ -877,7 +955,7 @@ void drawWeatherIcon(const String &kind, int cx, int cy, int size) {
 // =====================================================================
 //                          SHARED DRAWING
 // =====================================================================
-// Bus: black. Tube: white. Weather: navy.
+// Bus: black. Tube and weather: white.
 uint16_t screenBg() {
   if (currentMode == MODE_TUBE) return WHITE;
   if (currentMode == MODE_WEATHER) return W_BG;
@@ -886,7 +964,7 @@ uint16_t screenBg() {
 
 uint16_t footerColour() {
   if (currentMode == MODE_TUBE) return COL_FOOTER;
-  if (currentMode == MODE_WEATHER) return W_DIM;
+  if (currentMode == MODE_WEATHER) return COL_FOOTER;
   return ORANGE;
 }
 
@@ -906,7 +984,13 @@ void drawBottomRow(int countdown) {
 
   // Countdown (center)
   String cdText = "Update in " + String(countdown) + "s";
-  if (currentMode == MODE_WEATHER && weatherTitle.length()) {
+  if (!scheduledOn && awake()) {
+    // Woken by the button: show when the screen goes off instead.
+    unsigned long left = (wakeUntil - millis()) / 1000;
+    char wbuf[24];
+    snprintf(wbuf, sizeof(wbuf), "Screen off in %lu:%02lu", left / 60, left % 60);
+    cdText = wbuf;
+  } else if (currentMode == MODE_WEATHER && weatherTitle.length()) {
     cdText = weatherTitle + "  \xC2\xB7  " + cdText;  // "London · Update in 9s"
   }
   drawTextCentredY(gfx, FONT_SMALL, cdText, (SCREEN_WIDTH - textWidth(gfx, cdText)) / 2,
