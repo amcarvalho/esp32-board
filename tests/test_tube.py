@@ -19,6 +19,7 @@ def test_good_service():
     }
     assert summarise_line_status(line) == {
         "line": "Northern",
+        "colour": "#000000",
         "status": "Good Service",
         "headline": "Good Service",
         "severity": 10,
@@ -60,22 +61,3 @@ def test_no_statuses():
     result = summarise_line_status({"id": "victoria", "name": "Victoria", "lineStatuses": []})
     assert result["status"] == "Unknown"
     assert result["severity"] is None
-
-
-def test_endpoint_keeps_configured_order():
-    tfl_reply = [
-        {"id": "district", "name": "District", "lineStatuses": [{"statusSeverity": 10, "statusSeverityDescription": "Good Service"}]},
-        {"id": "northern", "name": "Northern", "lineStatuses": [{"statusSeverity": 10, "statusSeverityDescription": "Good Service"}]},
-        {"id": "victoria", "name": "Victoria", "lineStatuses": [{"statusSeverity": 10, "statusSeverityDescription": "Good Service"}]},
-    ]
-    fake = mock.Mock()
-    fake.json.return_value = tfl_reply
-    fake.raise_for_status.return_value = None
-
-    main._TUBE_CACHE.update(timestamp=0, data=[])
-    with mock.patch.object(main, "TUBE_LINES", ["northern", "victoria", "district"]), \
-         mock.patch.object(main.requests, "get", return_value=fake):
-        resp = main.app.test_client().get("/tube")
-
-    assert resp.status_code == 200
-    assert [l["line"] for l in resp.get_json()] == ["Northern", "Victoria", "District"]

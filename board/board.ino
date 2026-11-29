@@ -1,43 +1,51 @@
 /*
- * ESP32-C6-LCD-1.9 Bus / Tube Display
+ * ESP32-C6-LCD-1.9 Board: bus arrivals / tube status
  *
- * One firmware with two displays. Every 15 seconds the board calls the
- * backend's GET /display, which returns
- *     {"mode": "bus" | "tube", "items": [...]}
- * and draws whichever display the mode names. The mode is picked on the
- * backend's web form (http://<server>:8008/), so switching needs no
- * reflash.
+ * One firmware with several displays. Every 15 seconds the board calls
+ * the backend's GET /display, which returns
+ *     {"mode": "bus" | "tube", "items": [...], "led": "green" | "amber" | "red" | "off"}
+ * and draws whichever display the mode names. Everything configurable
+ * (which display, bus stop, which route / line drives the LED, LED
+ * thresholds, tube lines) is set on the backend's web form at
+ * http://<server>:8008/ and needs no reflash. The server also decides
+ * the LED colour; the board just shows it.
  *
- * BUS display
+ * BUTTONS
+ * - BOOT (GPIO9): press to step to the next display (asks the server, so
+ *   the form stays in sync). Long press is free for future use.
+ * - RST: reboots the board (hardware, no code needed).
+ *
+ * BUS display (dark)
  * - Up to 5 rows: route, destination, minutes until due
  * - Rows slide in when the list of routes/destinations changes
- * - LEDs for TARGET_ROUTE: not present -> green, due <= 3 min -> red,
- *   due <= 5 min -> orange, later -> green
  *
- * TUBE display
- * - A card per line: TfL-coloured stripe, line name, status badge
- *   (green good / amber minor / red severe or closed / grey overnight),
- *   on a white background
- * - Disruption details scroll under the line name when they don't fit
- * - LEDs show the worst status across the lines (off when all closed)
+ * TUBE display (light)
+ * - A card per line: the line name on a block of its TfL colour (wipes in
+ *   when the card changes), a status pill (green good / amber minor /
+ *   red severe or closed / grey overnight), and disruption details that
+ *   scroll when they don't fit
  *
  * Both have the same bottom row:
  *     Left: current London time HH:MM:SS
  *     Center: countdown to next fetch
  *     Right: last successful fetch HH:MM:SS
  *
- * secrets.h: WIFI_SSID, WIFI_PASSWORD, SERVER_URL, TARGET_ROUTE.
- * The display URL is SERVER_URL with "/buses" replaced by "/display",
- * unless secrets.h defines DISPLAY_URL. Flash with ./board.sh.
+ * Text uses proportional Helvetica fonts from U8g2 (smooth at size,
+ * unlike the scaled-up 5x7 built-in font).
+ *
+ * secrets.h: WIFI_SSID, WIFI_PASSWORD, SERVER_URL. The display URL is
+ * SERVER_URL with "/buses" replaced by "/display", unless secrets.h
+ * defines DISPLAY_URL. Flash with ./board.sh flash.
  */
 
+#include <U8g2lib.h>  // fonts; must come before Arduino_GFX_Library.h
 #include <Arduino_GFX_Library.h>
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <Adafruit_NeoPixel.h>
 #include <time.h>
-#include "secrets.h"  // WIFI_SSID, WIFI_PASSWORD, SERVER_URL, TARGET_ROUTE
+#include "secrets.h"  // WIFI_SSID, WIFI_PASSWORD, SERVER_URL
 
 // ================= PINS =================
 #define TFT_CS    7
@@ -50,12 +58,21 @@
 #define LED_PIN   3
 #define LED_COUNT 2
 
+#define BUTTON_PIN 9  // BOOT button, active low
+
 // ================= DISPLAY ==============
 Arduino_DataBus *bus = new Arduino_HWSPI(TFT_DC, TFT_CS, TFT_SCLK, TFT_MOSI);
 Arduino_GFX *gfx = new Arduino_ST7789(bus, TFT_RST, 1, false, 170, 320, 35, 0, 35, 0);
 
 // ================= LED ==================
 Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
+
+// ================= FONTS ================
+#define FONT_SMALL    u8g2_font_helvR08_tr   // bottom row, disruption text
+#define FONT_PILL     u8g2_font_helvB10_tr   // tube status pill
+#define FONT_PILL_SM  u8g2_font_helvB08_tr
+#define FONT_ROW      u8g2_font_helvB12_tr   // bus destination, messages
+#define FONT_BIG      u8g2_font_helvB14_tr   // bus route & due, tube line name
 
 // ================= SHARED LAYOUT ========
 const int SCREEN_WIDTH = 320;
@@ -66,16 +83,20 @@ const unsigned long REFRESH_MS = 15000;
 
 // ================= COLOURS ==============
 const uint16_t BLACK  = 0x0000;
+const uint16_t WHITE  = 0xFFFF;
 const uint16_t RED    = 0xF800;
 const uint16_t ORANGE = 0xFD20;
-const uint16_t WHITE  = 0xFFFF;
-// Tube display palette (light theme: white background).
-uint16_t COL_CARD, COL_TEXT, COL_DIM, COL_GOOD, COL_MINOR, COL_SEVERE, COL_CLOSED, COL_FOOTER;
+const uint16_t CYAN   = 0x07FF;
+const uint16_t YELLOW = 0xFFE0;
+// Tube display palette (light theme).
+uint16_t COL_CARD, COL_SHADOW, COL_TEXT, COL_DIM, COL_GOOD, COL_MINOR, COL_SEVERE, COL_CLOSED, COL_FOOTER;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
+String unknownModeName;
 String displayUrl;
+String nextModeUrl;
 time_t lastFetchTime = 0;
 bool haveData = false;
 unsigned long nextFetchAt = 0;
@@ -93,11 +114,13 @@ BusRow previousBuses[MAX_BUSES];
 int previousBusCount = 0;
 
 // ---- tube ----
-// Declared up here so Arduino's generated prototypes can see it.
+// Declared up here so Arduino's generated prototypes can see them.
 enum Level { GOOD, MINOR, SEVERE, CLOSED };
+struct Rgb { uint8_t r, g, b; };
 
 struct LineRow {
   String name;
+  String colour;
   String headline;
   String reason;
   int severity;
@@ -108,11 +131,12 @@ const int CARD_W     = SCREEN_WIDTH - 2 * CARD_X;
 const int CARD_H     = 46;
 const int CARD_GAP   = 4;
 const int CARD_TOP   = 2;
-const int STRIPE_W   = 8;
-const int TEXT_X     = CARD_X + STRIPE_W + 8;
-const int REASON_W   = CARD_X + CARD_W - 8 - TEXT_X;
-const int REASON_H   = 8;   // text size 1 is 8px tall
-const int REASON_DY  = 31;  // reason strip offset within a card
+const int BLOCK_W    = 112;                       // line-colour block with the name
+const int RIGHT_X    = CARD_X + BLOCK_W + 8;      // status area to its right
+const int RIGHT_W    = CARD_X + CARD_W - 6 - RIGHT_X;
+const int REASON_W   = RIGHT_W;
+const int REASON_H   = 11;  // FONT_SMALL incl. descenders
+const int REASON_DY  = 32;  // reason strip offset within a card
 const unsigned long SCROLL_MS = 35;
 const int SCROLL_GAP = 48;
 
@@ -120,8 +144,61 @@ LineRow lines[MAX_LINES];
 int lineCount = 0;
 Arduino_Canvas *reasonCanvas[MAX_LINES];  // off-screen strips: no flicker
 int scrollOffset[MAX_LINES];
+int reasonWidth[MAX_LINES];
 
-// ================= SETUP ================
+// ---- button ----
+bool buttonDown = false;
+unsigned long buttonChangedAt = 0;
+
+// =====================================================================
+//                            TEXT HELPERS
+// =====================================================================
+int textWidth(Arduino_GFX *g, const String &s) {
+  int16_t x1, y1;
+  uint16_t w, h;
+  g->getTextBounds(s, 0, 0, &x1, &y1, &w, &h);
+  return w;
+}
+
+// Height of a capital letter in the current font, for vertical centring.
+int capHeight(Arduino_GFX *g) {
+  int16_t x1, y1;
+  uint16_t w, h;
+  g->getTextBounds("H", 0, 0, &x1, &y1, &w, &h);
+  return h;
+}
+
+// Draw s with its capitals vertically centred in [top, top + height).
+void drawTextCentredY(Arduino_GFX *g, const uint8_t *font, const String &s,
+                      int x, int top, int height, uint16_t colour) {
+  g->setFont(font);
+  g->setTextSize(1);
+  g->setTextColor(colour);
+  g->setCursor(x, top + (height + capHeight(g)) / 2);
+  g->print(s);
+}
+
+// s shortened with "..." so it fits in maxW pixels (current font).
+String fitText(Arduino_GFX *g, const String &s, int maxW) {
+  if (textWidth(g, s) <= maxW) return s;
+  String t = s;
+  while (t.length() > 1 && textWidth(g, t + "...") > maxW) t.remove(t.length() - 1);
+  t.trim();
+  return t + "...";
+}
+
+// Message in the middle of the screen (above the bottom row).
+void showMessage(const String &msg, uint16_t colour) {
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, screenBg());
+  gfx->setFont(FONT_ROW);
+  gfx->setTextSize(1);
+  String m = fitText(gfx, msg, SCREEN_WIDTH - 20);
+  drawTextCentredY(gfx, FONT_ROW, m, (SCREEN_WIDTH - textWidth(gfx, m)) / 2, 0, BOTTOM_ROW_Y, colour);
+}
+
+// =====================================================================
+//                               SETUP
+// =====================================================================
 void setup() {
   Serial.begin(115200);
 
@@ -130,14 +207,18 @@ void setup() {
   strip.fill(strip.Color(0, 255, 0));
   strip.show();
 
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+
   pinMode(TFT_BL, OUTPUT);
   digitalWrite(TFT_BL, HIGH);
 
   gfx->begin();
   gfx->invertDisplay(true);
+  gfx->setUTF8Print(true);  // TfL text can contain non-ASCII; unknown glyphs are skipped
   gfx->fillScreen(BLACK);
 
-  COL_CARD   = gfx->color565(236, 239, 243);
+  COL_CARD   = gfx->color565(238, 241, 245);
+  COL_SHADOW = gfx->color565(205, 210, 218);
   COL_TEXT   = gfx->color565(20, 22, 28);
   COL_DIM    = gfx->color565(105, 111, 122);
   COL_GOOD   = gfx->color565(0, 150, 60);
@@ -148,9 +229,11 @@ void setup() {
 
   for (int i = 0; i < MAX_LINES; i++) {
     int y = CARD_TOP + i * (CARD_H + CARD_GAP) + REASON_DY;
-    reasonCanvas[i] = new Arduino_Canvas(REASON_W, REASON_H, gfx, TEXT_X, y);
+    reasonCanvas[i] = new Arduino_Canvas(REASON_W, REASON_H, gfx, RIGHT_X, y);
     reasonCanvas[i]->begin(GFX_SKIP_OUTPUT_BEGIN);
+    reasonCanvas[i]->setUTF8Print(true);
     scrollOffset[i] = 0;
+    reasonWidth[i] = 0;
   }
 
 #ifdef DISPLAY_URL
@@ -159,26 +242,23 @@ void setup() {
   displayUrl = SERVER_URL;
   displayUrl.replace("/buses", "/display");
 #endif
+  nextModeUrl = displayUrl;
+  nextModeUrl.replace("/display", "/mode/next");
 
-  gfx->setTextSize(2);
-  gfx->setTextColor(ORANGE);
-  gfx->setCursor(10, 70);
-  gfx->println("Connecting WiFi...");
+  showMessage("Connecting to Wi-Fi...", ORANGE);
 
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
   }
 
-  gfx->fillScreen(BLACK);
-  gfx->setCursor(10, 70);
-  gfx->println("WiFi Connected!");
+  showMessage("Wi-Fi connected", ORANGE);
   Serial.println("\nWiFi Connected!");
   Serial.print("IP: ");
   Serial.println(WiFi.localIP());
   Serial.print("Display URL path: ");
   Serial.println(displayUrl.substring(displayUrl.lastIndexOf('/')));
-  delay(1000);
+  delay(800);
 
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
   setenv("TZ", "Europe/London", 1);
@@ -188,10 +268,13 @@ void setup() {
   fetchAndDisplay();
 }
 
-// ================= LOOP =================
-
+// =====================================================================
+//                               LOOP
+// =====================================================================
 void loop() {
   unsigned long now = millis();
+
+  checkButton(now);
 
   if ((long)(now - nextFetchAt) >= 0) {
     fetchAndDisplay();
@@ -212,8 +295,22 @@ void loop() {
   delay(5);
 }
 
-// ================= FETCH ================
-bool fetchHTTP(String &payload) {
+// BOOT button: a short press (released within 1s) steps to the next
+// display. Longer holds do nothing for now, leaving room for a second
+// action later. Changes within 30ms of the last one are switch bounce.
+void checkButton(unsigned long now) {
+  bool down = digitalRead(BUTTON_PIN) == LOW;
+  if (down == buttonDown || now - buttonChangedAt < 30) return;
+  unsigned long held = now - buttonChangedAt;
+  buttonDown = down;
+  buttonChangedAt = now;
+  if (!down && held < 1000) nextDisplay();
+}
+
+// =====================================================================
+//                               NETWORK
+// =====================================================================
+bool httpRequest(const String &url, bool post, String &payload) {
   const int maxRetries = 3;
   for (int attempt = 1; attempt <= maxRetries; attempt++) {
     if (WiFi.status() != WL_CONNECTED) {
@@ -223,9 +320,9 @@ bool fetchHTTP(String &payload) {
 
     HTTPClient http;
     http.setTimeout(5000);
-    http.begin(displayUrl);
-    int httpCode = http.GET();
-    if (httpCode == HTTP_CODE_OK) {
+    http.begin(url);
+    int code = post ? http.POST("") : http.GET();
+    if (code == HTTP_CODE_OK) {
       payload = http.getString();
       http.end();
       return true;
@@ -236,31 +333,46 @@ bool fetchHTTP(String &payload) {
   return false;
 }
 
+void nextDisplay() {
+  Serial.println("Button: next display");
+  drawBottomStatus("Switching display...");
+  String ignored;
+  if (!httpRequest(nextModeUrl, true, ignored)) {
+    drawBottomStatus("Couldn't reach the server");
+    delay(1500);
+  }
+  fetchAndDisplay();
+  lastSecondShown = -1;
+}
+
 void fetchAndDisplay() {
   nextFetchAt = millis() + REFRESH_MS;
 
   String payload;
-  if (!fetchHTTP(payload)) {
+  if (!httpRequest(displayUrl, false, payload)) {
     // Keep the last good screen; the stale "last fetch" time in the
     // bottom row shows it's out of date.
-    if (!haveData) displayError("HTTP Error");
+    if (!haveData) showMessage("Can't reach the server", RED);
     return;
   }
 
   JsonDocument doc;
   if (deserializeJson(doc, payload) || !doc["items"].is<JsonArray>()) {
-    if (!haveData) displayError("JSON Error");
+    if (!haveData) showMessage("Unexpected reply from server", RED);
     return;
   }
 
   String modeName = doc["mode"] | "bus";
-  Mode mode = (modeName == "tube") ? MODE_TUBE : MODE_BUS;
+  Mode mode = MODE_UNKNOWN;
+  if (modeName == "bus") mode = MODE_BUS;
+  else if (modeName == "tube") mode = MODE_TUBE;
 
-  bool switched = mode != currentMode;
+  bool switched = mode != currentMode || (mode == MODE_UNKNOWN && modeName != unknownModeName);
   if (switched) {
     Serial.print("Mode: ");
     Serial.println(modeName);
     currentMode = mode;
+    unknownModeName = modeName;
     gfx->fillScreen(screenBg());
     lastSecondShown = -1;  // redraw the bottom row in the new colours
     previousBusCount = 0;
@@ -269,15 +381,33 @@ void fetchAndDisplay() {
 
   JsonArray items = doc["items"].as<JsonArray>();
   if (mode == MODE_TUBE) showTube(items);
-  else showBuses(items, switched);
+  else if (mode == MODE_BUS) showBuses(items, switched);
+  else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
+
+  setLED(doc["led"] | "");
 
   haveData = true;
   lastFetchTime = time(nullptr);
 }
 
+// The server decides the colour; see the LED settings on the web form.
+void setLED(const String &name) {
+  uint32_t colour;
+  if (name == "green")      colour = strip.Color(0, 255, 0);
+  else if (name == "amber") colour = strip.Color(255, 165, 0);
+  else if (name == "red")   colour = strip.Color(255, 0, 0);
+  else if (name == "off")   colour = strip.Color(0, 0, 0);
+  else return;  // unknown: leave as is
+  strip.fill(colour);
+  strip.show();
+}
+
 // =====================================================================
 //                               BUS
 // =====================================================================
+const int BUS_TOP = 4;
+const int BUS_ROW_H = 30;
+
 void showBuses(JsonArray items, bool forceAnimate) {
   int count = min(MAX_BUSES, (int)items.size());
   BusRow current[MAX_BUSES];
@@ -301,21 +431,16 @@ void showBuses(JsonArray items, bool forceAnimate) {
   for (int i = 0; i < count; i++) previousBuses[i] = current[i];
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, BLACK);
+  if (count == 0) {
+    showMessage("No buses due", ORANGE);
+    return;
+  }
 
-  bool hasTargetRoute = false;
-  int earliestDue = 999;
-  int y = 8;
-  const int rowHeight = 30;
-
+  int y = BUS_TOP;
   for (int i = 0; i < count; i++) {
-    if (current[i].route == TARGET_ROUTE) {
-      hasTargetRoute = true;
-      if (current[i].due < earliestDue) earliestDue = current[i].due;
-    }
-
     if (hasChanges) {
       for (int xOffset = -40; xOffset <= 0; xOffset += 8) {
-        gfx->fillRect(0, y - 2, SCREEN_WIDTH, rowHeight, BLACK);
+        gfx->fillRect(0, y, SCREEN_WIDTH, BUS_ROW_H - 2, BLACK);
         drawBusRow(current[i], y, xOffset);
         delay(12);
       }
@@ -324,43 +449,27 @@ void showBuses(JsonArray items, bool forceAnimate) {
     }
 
     if (i < count - 1) {
-      gfx->drawLine(0, y + rowHeight - 4, SCREEN_WIDTH, y + rowHeight - 4, 0x39E7);
+      gfx->drawFastHLine(0, y + BUS_ROW_H - 1, SCREEN_WIDTH, 0x39E7);
     }
-    y += rowHeight;
+    y += BUS_ROW_H;
   }
-
-  updateBusLED(hasTargetRoute, earliestDue);
 }
 
 void drawBusRow(const BusRow &row, int y, int xOffset) {
-  gfx->setTextSize(2);
-  gfx->setTextColor(0x07FF);
-  gfx->setCursor(5 + xOffset, y);
-  gfx->print(row.route);
+  const int h = BUS_ROW_H - 2;
 
-  gfx->setTextColor(ORANGE);
-  gfx->setCursor(60 + xOffset, y);
-  String dest = row.dest;
-  if (dest.length() > 16) dest = dest.substring(0, 13) + "...";
-  gfx->print(dest);
+  drawTextCentredY(gfx, FONT_BIG, row.route, 6 + xOffset, y, h, CYAN);
 
-  String dueText = (row.due == 0) ? "Due" : String(row.due) + "m";
-  int16_t x1, y1;
-  uint16_t w, h;
-  gfx->getTextBounds(dueText, 0, 0, &x1, &y1, &w, &h);
-  gfx->setTextColor(0xFFE0);
-  gfx->setCursor(SCREEN_WIDTH - 8 - w + xOffset, y);
-  gfx->print(dueText);
-}
+  String dueText = (row.due == 0) ? "Due" : String(row.due) + " min";
+  gfx->setFont(FONT_BIG);
+  int dueW = textWidth(gfx, dueText);
+  int dueX = SCREEN_WIDTH - 8 - dueW;
+  drawTextCentredY(gfx, FONT_BIG, dueText, dueX + xOffset, y, h, YELLOW);
 
-void updateBusLED(bool hasTarget, int due) {
-  uint32_t colour;
-  if (!hasTarget)     colour = strip.Color(0, 255, 0);
-  else if (due <= 3)  colour = strip.Color(255, 0, 0);
-  else if (due <= 5)  colour = strip.Color(255, 165, 0);
-  else                colour = strip.Color(0, 255, 0);
-  strip.fill(colour);
-  strip.show();
+  const int destX = 62;
+  gfx->setFont(FONT_ROW);
+  String dest = fitText(gfx, row.dest, dueX - 10 - destX);
+  drawTextCentredY(gfx, FONT_ROW, dest, destX + xOffset, y, h, ORANGE);
 }
 
 // =====================================================================
@@ -387,23 +496,28 @@ uint16_t levelColour(Level level) {
   }
 }
 
-// TfL line colours.
-uint16_t lineColour(const String &name) {
-  String n = name;
-  n.toLowerCase();
-  if (n == "northern")           return gfx->color565(0, 0, 0);
-  if (n == "victoria")           return gfx->color565(0, 152, 212);
-  if (n == "district")           return gfx->color565(0, 125, 50);
-  if (n == "bakerloo")           return gfx->color565(178, 99, 0);
-  if (n == "central")            return gfx->color565(220, 36, 31);
-  if (n == "circle")             return gfx->color565(255, 200, 10);
-  if (n == "hammersmith & city") return gfx->color565(245, 137, 166);
-  if (n == "jubilee")            return gfx->color565(131, 141, 147);
-  if (n == "metropolitan")       return gfx->color565(155, 0, 88);
-  if (n == "piccadilly")         return gfx->color565(0, 25, 168);
-  if (n == "waterloo & city")    return gfx->color565(147, 206, 186);
-  if (n == "elizabeth")          return gfx->color565(105, 80, 161);
-  return COL_DIM;
+// "#0098D4" -> {0, 152, 212}; anything else -> grey. The server sends
+// each line's TfL colour, so new lines need no firmware change.
+Rgb parseColour(const String &hex) {
+  if (hex.length() == 7 && hex[0] == '#') {
+    long v = strtol(hex.c_str() + 1, nullptr, 16);
+    return {(uint8_t)(v >> 16), (uint8_t)(v >> 8), (uint8_t)v};
+  }
+  return {105, 111, 122};
+}
+
+// Mix c towards target by amount/255.
+Rgb mix(Rgb c, Rgb target, uint8_t amount) {
+  return {
+    (uint8_t)(c.r + ((int)target.r - c.r) * amount / 255),
+    (uint8_t)(c.g + ((int)target.g - c.g) * amount / 255),
+    (uint8_t)(c.b + ((int)target.b - c.b) * amount / 255),
+  };
+}
+
+// Light line colours (Circle, Waterloo & City, ...) get dark text.
+bool isLight(Rgb c) {
+  return (c.r * 299 + c.g * 587 + c.b * 114) / 1000 > 170;
 }
 
 void showTube(JsonArray items) {
@@ -411,14 +525,15 @@ void showTube(JsonArray items) {
   for (int i = 0; i < count; i++) {
     JsonObject l = items[i];
     String name     = l["line"] | "?";
+    String colour   = l["colour"] | "";
     String headline = l["headline"] | (l["status"] | "Unknown");
     String reason   = l["reason"] | "";
     int severity    = l["severity"].isNull() ? -1 : l["severity"].as<int>();
 
-    bool changed = i >= lineCount || lines[i].name != name ||
+    bool changed = i >= lineCount || lines[i].name != name || lines[i].colour != colour ||
                    lines[i].headline != headline || lines[i].reason != reason ||
                    lines[i].severity != severity;
-    lines[i] = {name, headline, reason, severity};
+    lines[i] = {name, colour, headline, reason, severity};
     if (changed) {
       scrollOffset[i] = 0;
       drawCard(i);
@@ -427,150 +542,178 @@ void showTube(JsonArray items) {
 
   for (int i = count; i < lineCount; i++) {
     int y = CARD_TOP + i * (CARD_H + CARD_GAP);
-    gfx->fillRect(CARD_X, y, CARD_W, CARD_H, screenBg());
+    gfx->fillRect(CARD_X, y, CARD_W, CARD_H + 2, screenBg());
   }
   lineCount = count;
-
-  updateTubeLED();
+  if (count == 0) showMessage("No tube lines chosen", COL_DIM);
 }
 
+// A card is a line-colour block with the line name (like TfL signage)
+// and, to its right, a status pill with the disruption details below.
 void drawCard(int i) {
   const LineRow &row = lines[i];
   int y = CARD_TOP + i * (CARD_H + CARD_GAP);
+  Rgb base = parseColour(row.colour);
+  Level level = levelFor(row.severity);
 
-  // Card with a squared-off coloured stripe on the left.
-  gfx->fillRoundRect(CARD_X, y, CARD_W, CARD_H, 6, COL_CARD);
-  gfx->fillRoundRect(CARD_X, y, STRIPE_W + 6, CARD_H, 6, lineColour(row.name));
-  gfx->fillRect(CARD_X + STRIPE_W, y, 6, CARD_H, COL_CARD);
+  // Card with a soft 1px shadow underneath.
+  gfx->fillRect(CARD_X, y, CARD_W, CARD_H + 2, screenBg());
+  gfx->fillRoundRect(CARD_X, y + 1, CARD_W, CARD_H, 7, COL_SHADOW);
+  gfx->fillRoundRect(CARD_X, y, CARD_W, CARD_H, 7, COL_CARD);
 
-  gfx->setTextSize(2);
-  gfx->setTextColor(COL_TEXT);
-  gfx->setCursor(TEXT_X, y + 8);
-  gfx->print(row.name);
-
-  // Status badge, right-aligned; size 2 text if it fits, else size 1.
-  int16_t x1, y1;
-  uint16_t w, h;
-  uint8_t size = 2;
-  gfx->getTextBounds(row.headline, 0, 0, &x1, &y1, &w, &h);
-  if (w > 168) {
-    size = 1;
-    gfx->setTextSize(size);
-    gfx->getTextBounds(row.headline, 0, 0, &x1, &y1, &w, &h);
+  // Colour block wipes in from the left.
+  for (int w = 14; ; w += 14) {
+    if (w > BLOCK_W) w = BLOCK_W;
+    drawBlock(y, w, base);
+    if (w == BLOCK_W) break;
+    delay(8);
   }
-  const int badgeH = 22;
-  int badgeW = w + 14;
-  int badgeX = CARD_X + CARD_W - 6 - badgeW;
-  int badgeY = y + 5;
-  gfx->fillRoundRect(badgeX, badgeY, badgeW, badgeH, badgeH / 2, levelColour(levelFor(row.severity)));
-  gfx->setTextColor(levelFor(row.severity) == MINOR ? COL_TEXT : WHITE);
-  gfx->setCursor(badgeX + 7, badgeY + (badgeH - (size == 2 ? 14 : 7)) / 2);
-  gfx->print(row.headline);
 
+  // Line name centred in the block; smaller font if it doesn't fit.
+  const uint8_t *nameFont = FONT_BIG;
+  gfx->setFont(nameFont);
+  if (textWidth(gfx, row.name) > BLOCK_W - 10) {
+    nameFont = FONT_PILL;
+    gfx->setFont(nameFont);
+  }
+  String name = fitText(gfx, row.name, BLOCK_W - 10);
+  int nameX = CARD_X + (BLOCK_W - textWidth(gfx, name)) / 2;
+  drawTextCentredY(gfx, nameFont, name, nameX, y, CARD_H, isLight(base) ? COL_TEXT : WHITE);
+
+  // Status pill: a dot then the headline; smaller font if it won't fit.
+  uint16_t pillColour = levelColour(level);
+  uint16_t onPill = (level == MINOR) ? COL_TEXT : WHITE;
+  const uint8_t *pillFont = FONT_PILL;
+  gfx->setFont(pillFont);
+  if (textWidth(gfx, row.headline) + 30 > RIGHT_W) {
+    pillFont = FONT_PILL_SM;
+    gfx->setFont(pillFont);
+  }
+  String headline = fitText(gfx, row.headline, RIGHT_W - 30);
+  const int pillH = 22;
+  int pillW = textWidth(gfx, headline) + 30;
+  int pillY = y + 5;
+  gfx->fillRoundRect(RIGHT_X, pillY, pillW, pillH, pillH / 2, pillColour);
+  gfx->fillCircle(RIGHT_X + 11, pillY + pillH / 2, 3, onPill);
+  drawTextCentredY(gfx, pillFont, headline, RIGHT_X + 20, pillY, pillH, onPill);
+
+  // Measure the reason once; drawReason scrolls it if it's too wide.
+  reasonCanvas[i]->setFont(FONT_SMALL);
+  reasonCanvas[i]->setTextSize(1);
+  reasonWidth[i] = textWidth(reasonCanvas[i], reasonText(row));
   drawReason(i, false);
 }
 
-// Second line of a card: the disruption reason, scrolling if it's wider
-// than the card. With no reason it shows a short dim note instead.
+// Left part of a card, w pixels wide, rounded on the left only: a
+// vertical gradient from a lighter tint at the top to a slightly deeper
+// shade at the bottom.
+void drawBlock(int y, int w, Rgb base) {
+  Rgb top = mix(base, {255, 255, 255}, 70);
+  Rgb bottom = mix(base, {0, 0, 0}, 40);
+  const int r = 7;
+  for (int row = 0; row < CARD_H; row++) {
+    Rgb c = (row < CARD_H / 2)
+      ? mix(top, base, row * 255 / (CARD_H / 2))
+      : mix(base, bottom, (row - CARD_H / 2) * 255 / (CARD_H - CARD_H / 2));
+    // Inset for the rounded left corners.
+    int inset = 0;
+    int dy = (row < r) ? r - 1 - row : (row >= CARD_H - r ? row - (CARD_H - r) : -1);
+    if (dy >= 0) {
+      while (inset < r && (r - 1 - inset) * (r - 1 - inset) + dy * dy > (r - 1) * (r - 1)) inset++;
+    }
+    if (w - inset > 0) {
+      gfx->drawFastHLine(CARD_X + inset, y + row, w - inset, gfx->color565(c.r, c.g, c.b));
+    }
+  }
+}
+
+// What goes under the pill: the disruption reason, or a short note.
+String reasonText(const LineRow &row) {
+  if (row.reason.length()) return row.reason;
+  Level level = levelFor(row.severity);
+  if (level == GOOD) return "No reported disruption";
+  if (level == CLOSED) return "Closed for the night";
+  return "";
+}
+
+// Draw the reason strip, scrolling it one pixel per call if it's wider
+// than the strip (advance = true from the loop).
 void drawReason(int i, bool advance) {
   const LineRow &row = lines[i];
   Arduino_Canvas *c = reasonCanvas[i];
-
-  String text = row.reason;
-  uint16_t colour = COL_DIM;
-  if (text.length() == 0) {
-    Level level = levelFor(row.severity);
-    if (level == GOOD)        text = "No reported disruption";
-    else if (level == CLOSED) text = "Closed for the night";
-  } else {
-    colour = COL_TEXT;
-  }
-
-  int textW = text.length() * 6;  // text size 1: 6px per character
+  int textW = reasonWidth[i];
   bool scrolls = textW > REASON_W;
   if (advance && !scrolls) return;  // static text: nothing to animate
 
+  String text = reasonText(row);
+  uint16_t colour = row.reason.length() ? COL_TEXT : COL_DIM;
+
   c->fillScreen(COL_CARD);
+  c->setFont(FONT_SMALL);
   c->setTextSize(1);
   c->setTextWrap(false);
   c->setTextColor(colour);
+  const int baseline = 8;  // FONT_SMALL cap height; descenders below
 
   if (scrolls) {
     if (advance) scrollOffset[i] = (scrollOffset[i] + 1) % (textW + SCROLL_GAP);
     int x = -scrollOffset[i];
-    c->setCursor(x, 0);
+    c->setCursor(x, baseline);
     c->print(text);
-    c->setCursor(x + textW + SCROLL_GAP, 0);
+    c->setCursor(x + textW + SCROLL_GAP, baseline);
     c->print(text);
   } else {
-    c->setCursor(0, 0);
+    c->setCursor(0, baseline);
     c->print(text);
   }
   c->flush();
 }
 
-void updateTubeLED() {
-  bool anySevere = false, anyMinor = false, anyOpen = false;
-  for (int i = 0; i < lineCount; i++) {
-    Level level = levelFor(lines[i].severity);
-    if (level == SEVERE) anySevere = true;
-    if (level == MINOR) anyMinor = true;
-    if (level != CLOSED) anyOpen = true;
-  }
-
-  uint32_t colour;
-  if (anySevere)      colour = strip.Color(255, 0, 0);
-  else if (anyMinor)  colour = strip.Color(255, 165, 0);
-  else if (anyOpen)   colour = strip.Color(0, 255, 0);
-  else                colour = strip.Color(0, 0, 0);
-  strip.fill(colour);
-  strip.show();
-}
-
 // =====================================================================
 //                          SHARED DRAWING
 // =====================================================================
+// Bus display is dark, tube display is light.
+uint16_t screenBg() {
+  return currentMode == MODE_TUBE ? WHITE : BLACK;
+}
+
+uint16_t footerColour() {
+  return currentMode == MODE_TUBE ? COL_FOOTER : ORANGE;
+}
+
 void drawBottomRow(int countdown) {
   gfx->fillRect(0, BOTTOM_ROW_Y, SCREEN_WIDTH, BOTTOM_ROW_HEIGHT, screenBg());
+  gfx->setFont(FONT_SMALL);
   gfx->setTextSize(1);
-  gfx->setTextColor(currentMode == MODE_TUBE ? COL_FOOTER : ORANGE);
+  uint16_t colour = footerColour();
+  char buf[9];
+  struct tm timeinfo;
 
   // Current time (left)
   time_t now = time(nullptr);
-  struct tm timeinfo;
   localtime_r(&now, &timeinfo);
-  char buf[9];
   snprintf(buf, sizeof(buf), "%02d:%02d:%02d", timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
-  gfx->setCursor(5, BOTTOM_ROW_Y);
-  gfx->print(buf);
+  drawTextCentredY(gfx, FONT_SMALL, buf, 5, BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
 
   // Countdown (center)
-  String cdText = "Update " + String(countdown) + "s";
-  int16_t x1, y1;
-  uint16_t w, h;
-  gfx->getTextBounds(cdText, 0, 0, &x1, &y1, &w, &h);
-  gfx->setCursor((SCREEN_WIDTH - w) / 2, BOTTOM_ROW_Y);
-  gfx->print(cdText);
+  String cdText = "Update in " + String(countdown) + "s";
+  drawTextCentredY(gfx, FONT_SMALL, cdText, (SCREEN_WIDTH - textWidth(gfx, cdText)) / 2,
+                   BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
 
   // Last fetch (right)
   if (lastFetchTime != 0) {
     localtime_r(&lastFetchTime, &timeinfo);
     snprintf(buf, sizeof(buf), "%02d:%02d:%02d", timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
-    gfx->getTextBounds(buf, 0, 0, &x1, &y1, &w, &h);
-    gfx->setCursor(SCREEN_WIDTH - 5 - w, BOTTOM_ROW_Y);
-    gfx->print(buf);
+    drawTextCentredY(gfx, FONT_SMALL, buf, SCREEN_WIDTH - 5 - textWidth(gfx, buf),
+                     BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
   }
 }
 
-// Bus display is black, tube display is white.
-uint16_t screenBg() {
-  return currentMode == MODE_TUBE ? WHITE : BLACK;
-}
-
-void displayError(const char* msg) {
-  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, screenBg());
-  gfx->setTextSize(2);
-  gfx->setTextColor(RED);
-  gfx->setCursor(40, 70);
-  gfx->println(msg);
+// One-off message in the bottom row (e.g. after a button press).
+void drawBottomStatus(const String &msg) {
+  gfx->fillRect(0, BOTTOM_ROW_Y, SCREEN_WIDTH, BOTTOM_ROW_HEIGHT, screenBg());
+  gfx->setFont(FONT_SMALL);
+  gfx->setTextSize(1);
+  drawTextCentredY(gfx, FONT_SMALL, msg, (SCREEN_WIDTH - textWidth(gfx, msg)) / 2,
+                   BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, footerColour());
 }

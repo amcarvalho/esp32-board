@@ -15,7 +15,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKETCH="$ROOT/board"
-FQBN="esp32:esp32:esp32c6:CDCOnBoot=cdc,FlashSize=8M"
+FQBN="esp32:esp32:esp32c6:CDCOnBoot=cdc,FlashSize=8M,PartitionScheme=default_8MB"
 ESP32_INDEX="https://espressif.github.io/arduino-esp32/package_esp32_index.json"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -69,7 +69,7 @@ case "$CMD" in
     arduino-cli config add board_manager.additional_urls "$ESP32_INDEX" 2>/dev/null || true
     arduino-cli core update-index
     arduino-cli core install esp32:esp32
-    arduino-cli lib install "GFX Library for Arduino" ArduinoJson "Adafruit NeoPixel"
+    arduino-cli lib install "GFX Library for Arduino" ArduinoJson "Adafruit NeoPixel" U8g2
     ;;
   monitor)
     need_cli

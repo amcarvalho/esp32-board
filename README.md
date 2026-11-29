@@ -6,28 +6,32 @@ it shows is picked on a web form served by the backend.
 
 Project contents
 - main.py — Flask service:
-  - GET / — web form to choose what the board shows (bus or tube).
-    The choice is saved to BOARD_MODE_FILE (default /data/mode.json).
+  - GET / — web form for everything configurable: which display, bus
+    stop, number of buses, which bus route drives the LED and its
+    red/amber minute thresholds, which tube lines are shown (up to 3)
+    and which line drives the LED. Saved to BOARD_SETTINGS_FILE
+    (default /data/settings.json).
   - GET /display — what the board fetches every 15s:
-    `{"mode": "bus" | "tube", "items": [...]}`, items being the /buses
-    or /tube data
-  - GET /mode — the current choice, `{"mode": "bus"}`
-  - GET /buses — returns next N unique routes (default 5, configurable)
-  - GET /tube — status of the tube lines in TFL_TUBE_LINES (default
-    northern,victoria,district), as `{line, status, headline, severity,
-    reason}`. `status` lists every current status, `headline` is the worst
-    one, and `severity` is its TfL statusSeverity (10 = Good Service,
-    20 = Service Closed, lower = worse). Cached for 60s.
+    `{"mode": "bus" | "tube", "items": [...], "led": "green" | "amber" | "red" | "off"}`.
+    The server works out the LED colour from the form's LED settings.
+  - POST /mode/next — step to the next display (the board's BOOT button)
+  - GET /mode — the current display, `{"mode": "bus"}`
+  - GET /buses — next arrival of each route at the configured stop
+  - GET /tube — the configured lines as `{line, colour, status,
+    headline, severity, reason}`. `status` lists every current status,
+    `headline` is the worst one, and `severity` is its TfL statusSeverity
+    (10 = Good Service, 20 = Service Closed, lower = worse). Cached 60s.
   - GET /health — simple health check
 - templates/settings.html — the web form
 - board/
-  - board.ino — the firmware, with both displays. Bus: route,
-    destination and minutes, LEDs for TARGET_ROUTE. Tube: a card per line
-    with its TfL colour, a status badge (green/amber/red/grey), scrolling
-    disruption details, LEDs for the worst status. Both share the
-    clock / countdown / last-fetch bottom row. It fetches SERVER_URL with
-    /buses replaced by /display (or DISPLAY_URL if secrets.h defines it).
-  - secrets.example.h — copy to secrets.h (git-ignored) and fill in
+  - board.ino — the firmware, with both displays (smooth Helvetica fonts
+    from U8g2). Bus: route, destination and minutes on black. Tube: a
+    card per line with its TfL colour, a status pill and scrolling
+    disruption details, on white. Both share the clock / countdown /
+    last-fetch bottom row and show the LED colour the server sends.
+    BOOT button: next display. RST button: reboot.
+  - secrets.example.h — copy to secrets.h (git-ignored): Wi-Fi and
+    SERVER_URL only
 - board.sh — `./board.sh flash` builds and flashes the board;
   `./board.sh build`, `./board.sh monitor` (serial output),
   `./board.sh setup` (one-off: arduino-cli esp32 core and libraries)
@@ -35,8 +39,8 @@ Project contents
 - .github/workflows/ — CI workflow(s) (if present)
 
 Key behavior
-- Default number of results returned by /buses is 5. Override with environment variable TFL_RESULTS_LIMIT.
-- Simple in-memory cache in main.py: CACHE_SECONDS = 20 to avoid frequent API calls.
+- Settings live on the web form; environment variables only give first-run defaults.
+- TfL responses are cached in memory (arrivals 20s, line status 60s, stop names 1 day).
 - TfL credentials are read from environment variables:
   - TFL_APP_ID, TFL_APP_KEY, TFL_STOP_ID
 
@@ -45,10 +49,11 @@ Configuration
 Environment variables (runtime)
 - TFL_APP_ID — TfL app id (if required)
 - TFL_APP_KEY — TfL app key (if required)
-- TFL_STOP_ID — TfL StopPoint id (required)
-- TFL_RESULTS_LIMIT — optional integer; default 5
-- TFL_TUBE_LINES — optional, comma-separated TfL line ids; default northern,victoria,district
-- BOARD_MODE_FILE — optional, where the chosen display is saved; default /data/mode.json (mount a volume on /data to keep it)
+- TFL_STOP_ID — first-run default bus stop (then set on the form)
+- TFL_RESULTS_LIMIT — optional first-run default number of buses; default 5
+- TFL_TUBE_LINES — optional first-run default tube lines; default northern,victoria,district
+- BOARD_SETTINGS_FILE — optional, where the form's settings are saved; default /data/settings.json (mount a volume on /data to keep it)
+- BOARD_LED_ROUTE — optional first-run default for the bus LED route
 - PORT — optional, defaults to 8000 (main.py default)
 
 ESP32 secrets (board/)
