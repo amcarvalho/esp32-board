@@ -5,6 +5,10 @@ Small Flask service and ESP32 sketch for showing upcoming TfL arrivals at a Stop
 Project contents
 - main.py — Flask service that queries TfL arrivals and exposes:
   - GET /buses — returns next N unique routes (default 5, configurable)
+  - GET /tube — status of the tube lines in TFL_TUBE_LINES (default
+    northern,victoria,district), as `{line, status, severity, reason}`.
+    `severity` is TfL's statusSeverity (10 = Good Service, 20 = Service
+    Closed, lower = worse). Cached for 60s.
   - GET /health — simple health check
 - bus_board/
   - bus_board.ino — ESP32 Arduino sketch (uses secrets.h for WiFi/API config)

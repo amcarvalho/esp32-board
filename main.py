@@ -14,6 +14,16 @@ app = Flask(__name__)
 CACHE_SECONDS = 20
 _CACHE = {"timestamp": 0, "data": []}
 
+# Tube line status: comma-separated TfL line ids, shown in this order.
+TUBE_LINES = [
+    l.strip().lower()
+    for l in os.getenv("TFL_TUBE_LINES", "northern,victoria,district").split(",")
+    if l.strip()
+]
+TUBE_URL = f"https://api.tfl.gov.uk/Line/{','.join(TUBE_LINES)}/Status"
+TUBE_CACHE_SECONDS = 60
+_TUBE_CACHE = {"timestamp": 0, "data": []}
+
 # New: default number of results, configurable via env var TFL_RESULTS_LIMIT (defaults to 5)
 try:
     DEFAULT_LIMIT = int(os.getenv("TFL_RESULTS_LIMIT", "5"))
@@ -68,9 +78,67 @@ def get_next_buses(limit=None):
     return buses
 
 
+def summarise_line_status(line):
+    """Turn one TfL Line/Status entry into {line, status, severity, reason}.
+
+    A line can report several statuses at once (e.g. "Minor Delays" and
+    "Part Closure"). Descriptions are joined in TfL's order without
+    duplicates; `severity` is the worst (lowest) TfL statusSeverity, where
+    10 is "Good Service" and 20 is "Service Closed" (overnight).
+    """
+    statuses = line.get("lineStatuses") or []
+    descriptions = []
+    reasons = []
+    for s in statuses:
+        desc = s.get("statusSeverityDescription")
+        if desc and desc not in descriptions:
+            descriptions.append(desc)
+        reason = (s.get("reason") or "").strip()
+        if reason and reason not in reasons:
+            reasons.append(reason)
+
+    severities = [s["statusSeverity"] for s in statuses if "statusSeverity" in s]
+    return {
+        "line": line.get("name", line.get("id")),
+        "status": ", ".join(descriptions) or "Unknown",
+        "severity": min(severities) if severities else None,
+        "reason": " ".join(reasons),
+    }
+
+
+def get_tube_status():
+    now = time.time()
+    if now - _TUBE_CACHE["timestamp"] < TUBE_CACHE_SECONDS:
+        return _TUBE_CACHE["data"]
+
+    params = {"app_id": TFL_APP_ID, "app_key": TFL_APP_KEY}
+
+    try:
+        r = requests.get(TUBE_URL, params=params, timeout=5)
+        r.raise_for_status()
+        lines = r.json()
+    except requests.RequestException as e:
+        print(f"TfL API error: {e}")
+        return _TUBE_CACHE["data"]
+
+    # Keep the order the lines were configured in, not TfL's (alphabetical).
+    order = {line_id: i for i, line_id in enumerate(TUBE_LINES)}
+    lines.sort(key=lambda l: order.get(l.get("id"), len(order)))
+
+    data = [summarise_line_status(l) for l in lines]
+    _TUBE_CACHE["timestamp"] = now
+    _TUBE_CACHE["data"] = data
+    return data
+
+
 @app.route("/buses")
 def buses():
     return jsonify(get_next_buses())
+
+
+@app.route("/tube")
+def tube():
+    return jsonify(get_tube_status())
 
 
 @app.route("/health")
