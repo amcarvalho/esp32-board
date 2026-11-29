@@ -16,7 +16,8 @@
  *
  * TUBE display
  * - A card per line: TfL-coloured stripe, line name, status badge
- *   (green good / amber minor / red severe or closed / grey overnight)
+ *   (green good / amber minor / red severe or closed / grey overnight),
+ *   on a white background
  * - Disruption details scroll under the line name when they don't fit
  * - LEDs show the worst status across the lines (off when all closed)
  *
@@ -67,7 +68,9 @@ const unsigned long REFRESH_MS = 15000;
 const uint16_t BLACK  = 0x0000;
 const uint16_t RED    = 0xF800;
 const uint16_t ORANGE = 0xFD20;
-uint16_t COL_CARD, COL_TEXT, COL_DIM, COL_GOOD, COL_MINOR, COL_SEVERE, COL_CLOSED;
+const uint16_t WHITE  = 0xFFFF;
+// Tube display palette (light theme: white background).
+uint16_t COL_CARD, COL_TEXT, COL_DIM, COL_GOOD, COL_MINOR, COL_SEVERE, COL_CLOSED, COL_FOOTER;
 
 // ================= STATE ================
 enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE };
@@ -75,6 +78,9 @@ Mode currentMode = MODE_NONE;
 String displayUrl;
 time_t lastFetchTime = 0;
 bool haveData = false;
+unsigned long nextFetchAt = 0;
+unsigned long lastScrollAt = 0;
+long lastSecondShown = -1;
 
 // ---- bus ----
 struct BusRow {
@@ -131,13 +137,14 @@ void setup() {
   gfx->invertDisplay(true);
   gfx->fillScreen(BLACK);
 
-  COL_CARD   = gfx->color565(24, 28, 36);
-  COL_TEXT   = gfx->color565(255, 255, 255);
-  COL_DIM    = gfx->color565(130, 136, 148);
-  COL_GOOD   = gfx->color565(0, 200, 83);
-  COL_MINOR  = gfx->color565(255, 170, 0);
-  COL_SEVERE = gfx->color565(235, 45, 45);
-  COL_CLOSED = gfx->color565(110, 110, 110);
+  COL_CARD   = gfx->color565(236, 239, 243);
+  COL_TEXT   = gfx->color565(20, 22, 28);
+  COL_DIM    = gfx->color565(105, 111, 122);
+  COL_GOOD   = gfx->color565(0, 150, 60);
+  COL_MINOR  = gfx->color565(245, 160, 0);
+  COL_SEVERE = gfx->color565(210, 30, 30);
+  COL_CLOSED = gfx->color565(120, 120, 120);
+  COL_FOOTER = gfx->color565(70, 75, 85);
 
   for (int i = 0; i < MAX_LINES; i++) {
     int y = CARD_TOP + i * (CARD_H + CARD_GAP) + REASON_DY;
@@ -182,9 +189,6 @@ void setup() {
 }
 
 // ================= LOOP =================
-unsigned long nextFetchAt = 0;
-unsigned long lastScrollAt = 0;
-long lastSecondShown = -1;
 
 void loop() {
   unsigned long now = millis();
@@ -256,10 +260,11 @@ void fetchAndDisplay() {
   if (switched) {
     Serial.print("Mode: ");
     Serial.println(modeName);
-    gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, BLACK);
+    currentMode = mode;
+    gfx->fillScreen(screenBg());
+    lastSecondShown = -1;  // redraw the bottom row in the new colours
     previousBusCount = 0;
     lineCount = 0;
-    currentMode = mode;
   }
 
   JsonArray items = doc["items"].as<JsonArray>();
@@ -382,12 +387,11 @@ uint16_t levelColour(Level level) {
   }
 }
 
-// TfL line colours. Northern is black on TfL's maps, so it's drawn light
-// grey here to show up on the dark background.
+// TfL line colours.
 uint16_t lineColour(const String &name) {
   String n = name;
   n.toLowerCase();
-  if (n == "northern")           return gfx->color565(200, 200, 200);
+  if (n == "northern")           return gfx->color565(0, 0, 0);
   if (n == "victoria")           return gfx->color565(0, 152, 212);
   if (n == "district")           return gfx->color565(0, 125, 50);
   if (n == "bakerloo")           return gfx->color565(178, 99, 0);
@@ -423,7 +427,7 @@ void showTube(JsonArray items) {
 
   for (int i = count; i < lineCount; i++) {
     int y = CARD_TOP + i * (CARD_H + CARD_GAP);
-    gfx->fillRect(CARD_X, y, CARD_W, CARD_H, BLACK);
+    gfx->fillRect(CARD_X, y, CARD_W, CARD_H, screenBg());
   }
   lineCount = count;
 
@@ -459,7 +463,7 @@ void drawCard(int i) {
   int badgeX = CARD_X + CARD_W - 6 - badgeW;
   int badgeY = y + 5;
   gfx->fillRoundRect(badgeX, badgeY, badgeW, badgeH, badgeH / 2, levelColour(levelFor(row.severity)));
-  gfx->setTextColor(BLACK);
+  gfx->setTextColor(levelFor(row.severity) == MINOR ? COL_TEXT : WHITE);
   gfx->setCursor(badgeX + 7, badgeY + (badgeH - (size == 2 ? 14 : 7)) / 2);
   gfx->print(row.headline);
 
@@ -479,7 +483,7 @@ void drawReason(int i, bool advance) {
     if (level == GOOD)        text = "No reported disruption";
     else if (level == CLOSED) text = "Closed for the night";
   } else {
-    colour = levelColour(levelFor(row.severity));
+    colour = COL_TEXT;
   }
 
   int textW = text.length() * 6;  // text size 1: 6px per character
@@ -527,9 +531,9 @@ void updateTubeLED() {
 //                          SHARED DRAWING
 // =====================================================================
 void drawBottomRow(int countdown) {
-  gfx->fillRect(0, BOTTOM_ROW_Y, SCREEN_WIDTH, BOTTOM_ROW_HEIGHT, BLACK);
+  gfx->fillRect(0, BOTTOM_ROW_Y, SCREEN_WIDTH, BOTTOM_ROW_HEIGHT, screenBg());
   gfx->setTextSize(1);
-  gfx->setTextColor(ORANGE);
+  gfx->setTextColor(currentMode == MODE_TUBE ? COL_FOOTER : ORANGE);
 
   // Current time (left)
   time_t now = time(nullptr);
@@ -558,8 +562,13 @@ void drawBottomRow(int countdown) {
   }
 }
 
+// Bus display is black, tube display is white.
+uint16_t screenBg() {
+  return currentMode == MODE_TUBE ? WHITE : BLACK;
+}
+
 void displayError(const char* msg) {
-  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, BLACK);
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, screenBg());
   gfx->setTextSize(2);
   gfx->setTextColor(RED);
   gfx->setCursor(40, 70);

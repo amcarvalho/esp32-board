@@ -1,4 +1,4 @@
-# busboard-esp32
+# esp32-board
 
 Flask service and ESP32 firmware for a small desk display that shows
 either upcoming TfL bus arrivals at a stop or tube line status. Which one
@@ -57,7 +57,7 @@ ESP32 secrets (board/)
 
 Recommended .gitignore additions
 ```text
-# filepath: /Users/amcarvalho/Documents/busboard-esp32/.gitignore
+# filepath: /Users/amcarvalho/Documents/esp32-board/.gitignore
 .env
 board/secrets.h
 ```
@@ -81,9 +81,9 @@ curl http://localhost:8000/buses
 Docker (recommended: pass secrets at runtime)
 ```bash
 # build
-docker build -t busboard-esp32 .
+docker build -t esp32-board .
 
 # run with runtime env (do not COPY .env into image)
 docker run -e TFL_APP_ID="$TFL_APP_ID" -e TFL_APP_KEY="$TFL_APP_KEY" \
-  -e TFL_STOP_ID="$TFL_STOP_ID" -e TFL_RESULTS_LIMIT=5 -p 8000:8000 busboard-esp32
+  -e TFL_STOP_ID="$TFL_STOP_ID" -e TFL_RESULTS_LIMIT=5 -p 8000:8000 esp32-board
 ```

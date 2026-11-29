@@ -1,9 +1,9 @@
 version: "3.9"
 
 services:
-  busboard:
+  esp32-board:
     build: .
-    container_name: busboard
+    container_name: esp32-board
     ports:
       - "8008:8000"
     env_file:
