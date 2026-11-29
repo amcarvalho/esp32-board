@@ -20,9 +20,23 @@ def test_good_service():
     assert summarise_line_status(line) == {
         "line": "Northern",
         "status": "Good Service",
+        "headline": "Good Service",
         "severity": 10,
         "reason": "",
     }
+
+
+def test_reason_line_prefix_is_stripped():
+    line = {
+        "id": "district",
+        "name": "District",
+        "lineStatuses": [{
+            "statusSeverity": 5,
+            "statusSeverityDescription": "Part Closure",
+            "reason": "DISTRICT LINE: No service between Earl's Court and Wimbledon.",
+        }],
+    }
+    assert summarise_line_status(line)["reason"] == "No service between Earl's Court and Wimbledon."
 
 
 def test_multiple_statuses_take_worst_severity_and_dedupe():
@@ -37,6 +51,7 @@ def test_multiple_statuses_take_worst_severity_and_dedupe():
     }
     result = summarise_line_status(line)
     assert result["status"] == "Minor Delays, Part Closure"
+    assert result["headline"] == "Part Closure"
     assert result["severity"] == 5
     assert result["reason"] == "Signal failure. Engineering works."
 

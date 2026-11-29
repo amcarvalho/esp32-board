@@ -86,6 +86,7 @@ def summarise_line_status(line):
     duplicates; `severity` is the worst (lowest) TfL statusSeverity, where
     10 is "Good Service" and 20 is "Service Closed" (overnight).
     """
+    name = line.get("name", line.get("id"))
     statuses = line.get("lineStatuses") or []
     descriptions = []
     reasons = []
@@ -93,17 +94,28 @@ def summarise_line_status(line):
         desc = s.get("statusSeverityDescription")
         if desc and desc not in descriptions:
             descriptions.append(desc)
-        reason = (s.get("reason") or "").strip()
+        reason = _strip_line_prefix((s.get("reason") or "").strip(), name)
         if reason and reason not in reasons:
             reasons.append(reason)
 
-    severities = [s["statusSeverity"] for s in statuses if "statusSeverity" in s]
+    rated = [s for s in statuses if "statusSeverity" in s]
+    worst = min(rated, key=lambda s: s["statusSeverity"]) if rated else None
     return {
-        "line": line.get("name", line.get("id")),
+        "line": name,
         "status": ", ".join(descriptions) or "Unknown",
-        "severity": min(severities) if severities else None,
+        # Single worst status, short enough for a badge on the display.
+        "headline": (worst or {}).get("statusSeverityDescription") or "Unknown",
+        "severity": worst["statusSeverity"] if worst else None,
         "reason": " ".join(reasons),
     }
+
+
+def _strip_line_prefix(reason, name):
+    """TfL reasons start with e.g. "DISTRICT LINE: "; drop that."""
+    prefix = f"{name} line:".lower()
+    if isinstance(name, str) and reason.lower().startswith(prefix):
+        return reason[len(prefix):].strip()
+    return reason
 
 
 def get_tube_status():

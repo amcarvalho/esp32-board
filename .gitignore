@@ -31,3 +31,7 @@ docker-compose.override.yml
 .DS_Store
 
 bus_board/secrets.h
+
+# Arduino build output
+bus_board/build/
+tube_board/build/
