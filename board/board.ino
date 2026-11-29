@@ -71,7 +71,10 @@
 #define TFT_RST   14
 #define TFT_MOSI  4
 #define TFT_SCLK  5
-#define TFT_BL    10
+#define TFT_BL    15  // backlight (LCD_BL on the Waveshare schematic)
+// The backlight is active-low on this board: LOW = on, HIGH = off.
+#define BL_ON     LOW
+#define BL_OFF    HIGH
 
 #define LED_PIN   3
 #define LED_COUNT 2
@@ -249,7 +252,7 @@ void setup() {
   pinMode(BUTTON_PIN, INPUT_PULLUP);
 
   pinMode(TFT_BL, OUTPUT);
-  digitalWrite(TFT_BL, HIGH);
+  digitalWrite(TFT_BL, BL_ON);
 
   gfx->begin();
   gfx->invertDisplay(true);
@@ -389,7 +392,8 @@ void wake() {
 
 void screenOff() {
   Serial.println("Screen off");
-  digitalWrite(TFT_BL, LOW);
+  digitalWrite(TFT_BL, BL_OFF);
+  gfx->displayOff();  // panel to sleep too
   strip.fill(strip.Color(0, 0, 0));
   strip.show();
   screenOn = false;
@@ -398,8 +402,9 @@ void screenOff() {
 void screenOnNow() {
   Serial.println("Screen on");
   currentMode = MODE_NONE;  // forces a full redraw below
+  gfx->displayOn();
   gfx->fillScreen(BLACK);
-  digitalWrite(TFT_BL, HIGH);
+  digitalWrite(TFT_BL, BL_ON);
   screenOn = true;
   lastSecondShown = -1;
 }
