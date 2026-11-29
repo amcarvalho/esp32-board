@@ -1,7 +1,8 @@
+import json
 import os
 import time
 import requests
-from flask import Flask, jsonify
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 
 TFL_APP_ID = os.getenv("TFL_APP_ID")
 TFL_APP_KEY = os.getenv("TFL_APP_KEY")
@@ -141,6 +142,77 @@ def get_tube_status():
     _TUBE_CACHE["timestamp"] = now
     _TUBE_CACHE["data"] = data
     return data
+
+
+# ================= DISPLAY MODE =================
+# What the board shows ("bus" or "tube"), chosen on the web form at / and
+# kept in a JSON file so it survives container restarts.
+MODES = {
+    "bus": "Bus arrivals",
+    "tube": "Tube status",
+}
+DEFAULT_MODE = "bus"
+MODE_FILE = os.getenv("BOARD_MODE_FILE", "/data/mode.json")
+
+# When the board last called /display, for the "last checked in" note.
+_BOARD_SEEN = {"timestamp": 0}
+
+
+def get_mode():
+    try:
+        with open(MODE_FILE) as f:
+            mode = json.load(f).get("mode")
+    except (OSError, ValueError, AttributeError):
+        return DEFAULT_MODE
+    return mode if mode in MODES else DEFAULT_MODE
+
+
+def set_mode(mode):
+    if mode not in MODES:
+        raise ValueError(f"unknown mode: {mode}")
+    os.makedirs(os.path.dirname(MODE_FILE) or ".", exist_ok=True)
+    tmp = MODE_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"mode": mode}, f)
+    os.replace(tmp, MODE_FILE)
+
+
+@app.route("/", methods=["GET", "POST"])
+def settings():
+    if request.method == "POST":
+        mode = request.form.get("mode", "")
+        if mode not in MODES:
+            return render_template(
+                "settings.html", modes=MODES, mode=get_mode(),
+                error="Pick bus or tube.", seen_ago=_seen_ago(), saved=False,
+            ), 400
+        set_mode(mode)
+        return redirect(url_for("settings", saved=1))
+
+    return render_template(
+        "settings.html", modes=MODES, mode=get_mode(), error=None,
+        seen_ago=_seen_ago(), saved=request.args.get("saved") == "1",
+    )
+
+
+def _seen_ago():
+    if not _BOARD_SEEN["timestamp"]:
+        return None
+    return int(time.time() - _BOARD_SEEN["timestamp"])
+
+
+@app.route("/mode", methods=["GET"])
+def mode():
+    return jsonify({"mode": get_mode()})
+
+
+@app.route("/display")
+def display():
+    """What the board should show right now, in one request."""
+    _BOARD_SEEN["timestamp"] = time.time()
+    current = get_mode()
+    items = get_tube_status() if current == "tube" else get_next_buses()
+    return jsonify({"mode": current, "items": items})
 
 
 @app.route("/buses")

@@ -10,6 +10,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy app code
 COPY main.py .
+COPY templates/ templates/
+
+# Chosen display mode is stored here; mount a volume to keep it.
+RUN mkdir -p /data
+VOLUME /data
 
 # Expose the port
 EXPOSE 8000
