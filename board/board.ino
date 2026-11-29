@@ -3,7 +3,8 @@
  *
  * One firmware with several displays. Every 15 seconds the board calls
  * the backend's GET /display, which returns
- *     {"mode": "bus" | "tube", "items": [...], "led": "green" | "amber" | "red" | "off"}
+ *     {"mode": "bus" | "tube" | "weather", "items": [...],
+ *      "led": "green" | "amber" | "red" | "blue" | "off"}
  * and draws whichever display the mode names. Everything configurable
  * (which display, bus stop, which route / line drives the LED, LED
  * thresholds, tube lines) is set on the backend's web form at
@@ -15,7 +16,7 @@
  *   the form stays in sync). Long press is free for future use.
  * - RST: reboots the board (hardware, no code needed).
  *
- * BUS display (dark)
+ * BUS display (black)
  * - Up to 5 rows: route, destination, minutes until due
  * - Rows slide in when the list of routes/destinations changes
  *
@@ -25,7 +26,13 @@
  *   red severe or closed / grey overnight), and disruption details that
  *   scroll when they don't fit
  *
- * Both have the same bottom row:
+ * WEATHER display (dark navy)
+ * - Today and tomorrow side by side: drawn icon, high/low, summary, rain
+ *   and wind, morning/afternoon/evening, and a "what to wear" pill
+ * - The day that matters now (today, or tomorrow in the evening) has a
+ *   blue outline; the place name is in the bottom row
+ *
+ * All displays have the same bottom row:
  *     Left: current London time HH:MM:SS
  *     Center: countdown to next fetch
  *     Right: last successful fetch HH:MM:SS
@@ -68,11 +75,17 @@ Arduino_GFX *gfx = new Arduino_ST7789(bus, TFT_RST, 1, false, 170, 320, 35, 0, 3
 Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
 
 // ================= FONTS ================
-#define FONT_SMALL    u8g2_font_helvR08_tr   // bottom row, disruption text
+#define FONT_SMALL    u8g2_font_helvR08_tf   // bottom row, disruption text (_tf: has the middle dot)
 #define FONT_PILL     u8g2_font_helvB10_tr   // tube status pill
 #define FONT_PILL_SM  u8g2_font_helvB08_tr
 #define FONT_ROW      u8g2_font_helvB12_tr   // bus destination, messages
 #define FONT_BIG      u8g2_font_helvB14_tr   // bus route & due, tube line name
+#define FONT_MED      u8g2_font_helvR10_tr   // weather summary
+// _tf fonts include the degree sign.
+#define FONT_TEMP     u8g2_font_helvB24_tf   // weather high
+#define FONT_TEMP_LOW u8g2_font_helvB12_tf   // weather low
+#define FONT_PART     u8g2_font_helvB10_tf   // weather morning/afternoon/evening
+const char *DEG = "\xC2\xB0";               // UTF-8 degree sign
 
 // ================= SHARED LAYOUT ========
 const int SCREEN_WIDTH = 320;
@@ -90,9 +103,11 @@ const uint16_t CYAN   = 0x07FF;
 const uint16_t YELLOW = 0xFFE0;
 // Tube display palette (light theme).
 uint16_t COL_CARD, COL_SHADOW, COL_TEXT, COL_DIM, COL_GOOD, COL_MINOR, COL_SEVERE, COL_CLOSED, COL_FOOTER;
+// Weather display palette (dark navy).
+uint16_t W_BG, W_CARD, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, W_LINE;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_WEATHER, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 String displayUrl;
@@ -145,6 +160,10 @@ int lineCount = 0;
 Arduino_Canvas *reasonCanvas[MAX_LINES];  // off-screen strips: no flicker
 int scrollOffset[MAX_LINES];
 int reasonWidth[MAX_LINES];
+
+// ---- weather ----
+String weatherKey;    // last items drawn, to redraw only on change
+String weatherTitle;  // place name, shown in the bottom row
 
 // ---- button ----
 bool buttonDown = false;
@@ -226,6 +245,15 @@ void setup() {
   COL_SEVERE = gfx->color565(210, 30, 30);
   COL_CLOSED = gfx->color565(120, 120, 120);
   COL_FOOTER = gfx->color565(70, 75, 85);
+
+  W_BG    = gfx->color565(11, 17, 32);
+  W_CARD  = gfx->color565(24, 33, 54);
+  W_FOCUS = gfx->color565(70, 160, 255);
+  W_DIM   = gfx->color565(140, 152, 176);
+  W_HIGH  = gfx->color565(255, 176, 90);
+  W_LOW   = gfx->color565(125, 180, 255);
+  W_RAIN  = gfx->color565(95, 175, 255);
+  W_LINE  = gfx->color565(45, 56, 82);
 
   for (int i = 0; i < MAX_LINES; i++) {
     int y = CARD_TOP + i * (CARD_H + CARD_GAP) + REASON_DY;
@@ -366,6 +394,7 @@ void fetchAndDisplay() {
   Mode mode = MODE_UNKNOWN;
   if (modeName == "bus") mode = MODE_BUS;
   else if (modeName == "tube") mode = MODE_TUBE;
+  else if (modeName == "weather") mode = MODE_WEATHER;
 
   bool switched = mode != currentMode || (mode == MODE_UNKNOWN && modeName != unknownModeName);
   if (switched) {
@@ -377,11 +406,13 @@ void fetchAndDisplay() {
     lastSecondShown = -1;  // redraw the bottom row in the new colours
     previousBusCount = 0;
     lineCount = 0;
+    weatherKey = "";
   }
 
   JsonArray items = doc["items"].as<JsonArray>();
   if (mode == MODE_TUBE) showTube(items);
   else if (mode == MODE_BUS) showBuses(items, switched);
+  else if (mode == MODE_WEATHER) showWeather(items, doc["title"] | "");
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
   setLED(doc["led"] | "");
@@ -396,6 +427,7 @@ void setLED(const String &name) {
   if (name == "green")      colour = strip.Color(0, 255, 0);
   else if (name == "amber") colour = strip.Color(255, 165, 0);
   else if (name == "red")   colour = strip.Color(255, 0, 0);
+  else if (name == "blue")  colour = strip.Color(0, 90, 255);
   else if (name == "off")   colour = strip.Color(0, 0, 0);
   else return;  // unknown: leave as is
   strip.fill(colour);
@@ -670,15 +702,192 @@ void drawReason(int i, bool advance) {
 }
 
 // =====================================================================
+//                              WEATHER
+// =====================================================================
+const int W_CARD_Y = 3;
+const int W_CARD_H = 148;
+const int W_CARD_W = 154;
+const int W_PAD    = 7;
+
+void showWeather(JsonArray items, const String &title) {
+  String key;
+  serializeJson(items, key);
+  key += title;
+  if (title != weatherTitle) {
+    weatherTitle = title;
+    lastSecondShown = -1;  // bottom row shows the place name
+  }
+  if (key == weatherKey) return;  // nothing changed: don't redraw
+  weatherKey = key;
+
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, W_BG);
+  if (items.size() == 0) {
+    showMessage("No forecast available", W_DIM);
+    return;
+  }
+  for (int i = 0; i < 2 && i < (int)items.size(); i++) {
+    drawWeatherCard(items[i].as<JsonObject>(), 4 + i * (W_CARD_W + 4));
+  }
+}
+
+String deg(int t) { return String(t) + DEG; }
+
+// Pill colour from the clothing tip: cold blue -> warm orange.
+uint16_t wearColour(const String &wear) {
+  if (wear.startsWith("Warm coat"))   return gfx->color565(70, 110, 230);
+  if (wear.startsWith("Coat"))        return gfx->color565(40, 130, 210);
+  if (wear.startsWith("Jacket"))      return gfx->color565(20, 145, 150);
+  if (wear.startsWith("Light layer")) return gfx->color565(50, 155, 85);
+  return gfx->color565(225, 130, 35);  // T-shirt
+}
+
+void drawWeatherCard(JsonObject d, int x) {
+  const int y = W_CARD_Y;
+  const int innerW = W_CARD_W - 2 * W_PAD;
+  bool focus = d["focus"] | false;
+
+  gfx->fillRoundRect(x, y, W_CARD_W, W_CARD_H, 9, W_CARD);
+  if (focus) {
+    gfx->drawRoundRect(x, y, W_CARD_W, W_CARD_H, 9, W_FOCUS);
+    gfx->drawRoundRect(x + 1, y + 1, W_CARD_W - 2, W_CARD_H - 2, 8, W_FOCUS);
+  }
+
+  // Header: "TODAY" ... "Sun 29"
+  String label = d["label"] | "";
+  label.toUpperCase();
+  drawTextCentredY(gfx, FONT_PILL, label, x + W_PAD + 2, y + 4, 16, focus ? W_FOCUS : WHITE);
+  String day = d["day"] | "";
+  gfx->setFont(FONT_SMALL);
+  drawTextCentredY(gfx, FONT_SMALL, day, x + W_CARD_W - W_PAD - 2 - textWidth(gfx, day), y + 4, 16, W_DIM);
+
+  // Icon, high and low.
+  drawWeatherIcon(d["icon"] | "cloud", x + W_PAD + 19, y + 40, 36);
+  String high = deg(d["high"] | 0);
+  int tx = x + W_PAD + 44;
+  drawTextCentredY(gfx, FONT_TEMP, high, tx, y + 24, 32, W_HIGH);
+  gfx->setFont(FONT_TEMP);
+  tx += textWidth(gfx, high) + 5;
+  drawTextCentredY(gfx, FONT_TEMP_LOW, deg(d["low"] | 0), tx, y + 32, 24, W_LOW);
+
+  // Summary.
+  gfx->setFont(FONT_MED);
+  String summary = fitText(gfx, d["summary"] | "", innerW);
+  drawTextCentredY(gfx, FONT_MED, summary, x + W_PAD, y + 59, 12, WHITE);
+
+  // Rain (left) and wind (right).
+  int chance = d["rain_chance"] | 0;
+  float mm = d["rain_mm"] | 0.0;
+  String rain = "Rain " + String(chance) + "%";
+  if (mm >= 0.1) rain += "  " + String(mm, 1) + "mm";
+  drawTextCentredY(gfx, FONT_SMALL, rain, x + W_PAD, y + 73, 10, chance >= 30 ? W_RAIN : W_DIM);
+  String wind = "Wind " + String((int)(d["wind"] | 0)) + " km/h";
+  gfx->setFont(FONT_SMALL);
+  drawTextCentredY(gfx, FONT_SMALL, wind, x + W_CARD_W - W_PAD - textWidth(gfx, wind), y + 73, 10, W_DIM);
+
+  gfx->drawFastHLine(x + W_PAD, y + 87, innerW, W_LINE);
+
+  // Morning / afternoon / evening.
+  const char *short_labels[] = {"Morn", "Aft", "Eve"};
+  JsonArray parts = d["parts"].as<JsonArray>();
+  int colW = innerW / 3;
+  for (int i = 0; i < 3 && i < (int)parts.size(); i++) {
+    JsonObject p = parts[i];
+    int cx = x + W_PAD + i * colW;
+    drawTextCentredY(gfx, FONT_SMALL, short_labels[i], cx + 2, y + 90, 9, W_DIM);
+    drawWeatherIcon(p["icon"] | "cloud", cx + 9, y + 106, 17);
+    if (!p["temp"].isNull()) {
+      drawTextCentredY(gfx, FONT_PART, deg(p["temp"].as<int>()), cx + 20, y + 98, 16, WHITE);
+    }
+    int pc = p["rain_chance"] | 0;
+    if (pc >= 10) {
+      drawTextCentredY(gfx, FONT_SMALL, String(pc) + "%", cx + 20, y + 115, 9, W_RAIN);
+    }
+  }
+
+  // What to wear.
+  String wear = d["wear"] | "";
+  const int pillY = y + 127, pillH = 18;
+  gfx->fillRoundRect(x + W_PAD, pillY, innerW, pillH, pillH / 2, wearColour(wear));
+  const uint8_t *font = FONT_PILL;
+  gfx->setFont(font);
+  if (textWidth(gfx, wear) > innerW - 12) { font = FONT_PILL_SM; gfx->setFont(font); }
+  wear = fitText(gfx, wear, innerW - 12);
+  drawTextCentredY(gfx, font, wear, x + W_PAD + (innerW - textWidth(gfx, wear)) / 2, pillY, pillH, WHITE);
+}
+
+// ---------- icons, drawn from shapes; size is roughly the width ----------
+const uint16_t ICON_SUN   = 0xFE45;  // warm yellow
+const uint16_t ICON_DROP  = 0x5D7F;  // light blue
+
+void drawSun(int cx, int cy, float k) {
+  for (int a = 0; a < 8; a++) {
+    float ang = a * PI / 4;
+    gfx->drawLine(cx + cos(ang) * 11 * k, cy + sin(ang) * 11 * k,
+                  cx + cos(ang) * 15 * k, cy + sin(ang) * 15 * k, ICON_SUN);
+  }
+  gfx->fillCircle(cx, cy, 8 * k, ICON_SUN);
+}
+
+void drawCloud(int cx, int cy, float k, uint16_t colour) {
+  gfx->fillCircle(cx - 7 * k, cy + 2 * k, 6 * k, colour);
+  gfx->fillCircle(cx + 1 * k, cy - 3 * k, 8.5 * k, colour);
+  gfx->fillCircle(cx + 9 * k, cy + 2 * k, 6 * k, colour);
+  gfx->fillRect(cx - 7 * k, cy + 2 * k, 16 * k, 6 * k + 1, colour);
+}
+
+void drawWeatherIcon(const String &kind, int cx, int cy, int size) {
+  float k = size / 34.0;
+  uint16_t cloud = gfx->color565(222, 228, 238);
+  uint16_t darkCloud = gfx->color565(140, 148, 162);
+
+  if (kind == "sun") {
+    drawSun(cx, cy, k * 1.1);
+  } else if (kind == "partly") {
+    drawSun(cx + 5 * k, cy - 6 * k, k * 0.8);
+    drawCloud(cx - 2 * k, cy + 4 * k, k * 0.9, cloud);
+  } else if (kind == "fog") {
+    for (int i = 0; i < 4; i++) {
+      int w = (i % 2 ? 22 : 28) * k;
+      gfx->fillRoundRect(cx - w / 2, cy - 9 * k + i * 6 * k, w, max(2, (int)(2.5 * k)), 1, cloud);
+    }
+  } else if (kind == "rain" || kind == "drizzle" || kind == "snow" || kind == "storm") {
+    drawCloud(cx, cy - 4 * k, k, kind == "storm" ? darkCloud : cloud);
+    for (int i = -1; i <= 1; i++) {
+      int dx = cx + i * 7 * k, dy = cy + 9 * k;
+      if (kind == "rain") {
+        gfx->drawLine(dx + 2 * k, dy, dx - 1 * k, dy + 6 * k, ICON_DROP);
+        gfx->drawLine(dx + 2 * k + 1, dy, dx - 1 * k + 1, dy + 6 * k, ICON_DROP);
+      } else if (kind == "drizzle") {
+        gfx->fillCircle(dx, dy + 3 * k, max(1, (int)(1.3 * k)), ICON_DROP);
+      } else if (kind == "snow") {
+        int r = max(2, (int)(2.5 * k));
+        gfx->drawLine(dx - r, dy + 3 * k, dx + r, dy + 3 * k, WHITE);
+        gfx->drawLine(dx, dy + 3 * k - r, dx, dy + 3 * k + r, WHITE);
+      }
+    }
+    if (kind == "storm") {
+      gfx->fillTriangle(cx + 1 * k, cy + 3 * k, cx + 6 * k, cy + 3 * k, cx - 2 * k, cy + 12 * k, ICON_SUN);
+      gfx->fillTriangle(cx - 1 * k, cy + 9 * k, cx + 5 * k, cy + 9 * k, cx - 3 * k, cy + 17 * k, ICON_SUN);
+    }
+  } else {  // cloud
+    drawCloud(cx, cy, k * 1.05, cloud);
+  }
+}
+
+// =====================================================================
 //                          SHARED DRAWING
 // =====================================================================
-// Bus display is dark, tube display is light.
+// Bus: black. Tube: white. Weather: navy.
 uint16_t screenBg() {
-  return currentMode == MODE_TUBE ? WHITE : BLACK;
+  if (currentMode == MODE_TUBE) return WHITE;
+  if (currentMode == MODE_WEATHER) return W_BG;
+  return BLACK;
 }
 
 uint16_t footerColour() {
-  return currentMode == MODE_TUBE ? COL_FOOTER : ORANGE;
+  if (currentMode == MODE_TUBE) return COL_FOOTER;
+  if (currentMode == MODE_WEATHER) return W_DIM;
+  return ORANGE;
 }
 
 void drawBottomRow(int countdown) {
@@ -697,6 +906,9 @@ void drawBottomRow(int countdown) {
 
   // Countdown (center)
   String cdText = "Update in " + String(countdown) + "s";
+  if (currentMode == MODE_WEATHER && weatherTitle.length()) {
+    cdText = weatherTitle + "  \xC2\xB7  " + cdText;  // "London · Update in 9s"
+  }
   drawTextCentredY(gfx, FONT_SMALL, cdText, (SCREEN_WIDTH - textWidth(gfx, cdText)) / 2,
                    BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
 

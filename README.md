@@ -1,18 +1,22 @@
 # esp32-board
 
 Flask service and ESP32 firmware for a small desk display that shows
-either upcoming TfL bus arrivals at a stop or tube line status. Which one
-it shows is picked on a web form served by the backend.
+upcoming TfL bus arrivals at a stop, tube line status, or today's and
+tomorrow's weather. Which one it shows is picked on a web form served by
+the backend, or with the board's BOOT button.
 
 Project contents
 - main.py — Flask service:
   - GET / — web form for everything configurable: which display, bus
     stop, number of buses, which bus route drives the LED and its
     red/amber minute thresholds, which tube lines are shown (up to 3)
-    and which line drives the LED. Saved to BOARD_SETTINGS_FILE
+    and which line drives the LED, weather location (looked up by name),
+    the hour from which tomorrow is highlighted, the umbrella rain-chance
+    threshold and the weather LED. Saved to BOARD_SETTINGS_FILE
     (default /data/settings.json).
   - GET /display — what the board fetches every 15s:
-    `{"mode": "bus" | "tube", "items": [...], "led": "green" | "amber" | "red" | "off"}`.
+    `{"mode": "bus" | "tube" | "weather", "items": [...], "led": "green" | "amber" | "red" | "blue" | "off"}`
+    (weather adds `"title"`, the place name).
     The server works out the LED colour from the form's LED settings.
   - POST /mode/next — step to the next display (the board's BOOT button)
   - GET /mode — the current display, `{"mode": "bus"}`
@@ -21,13 +25,18 @@ Project contents
     headline, severity, reason}`. `status` lists every current status,
     `headline` is the worst one, and `severity` is its TfL statusSeverity
     (10 = Good Service, 20 = Service Closed, lower = worse). Cached 60s.
+  - GET /weather — today and tomorrow from Open-Meteo (no key needed):
+    summary, icon, high/low, rain chance and mm (7am-10pm), wind, UV,
+    morning/afternoon/evening, a "what to wear" tip, whether an umbrella
+    is needed, and which day to focus on. Cached 10 min.
   - GET /health — simple health check
 - templates/settings.html — the web form
 - board/
   - board.ino — the firmware, with both displays (smooth Helvetica fonts
     from U8g2). Bus: route, destination and minutes on black. Tube: a
     card per line with its TfL colour, a status pill and scrolling
-    disruption details, on white. Both share the clock / countdown /
+    disruption details, on white. Weather: today and tomorrow cards with
+    drawn icons and the what-to-wear tip, on navy. All share the clock / countdown /
     last-fetch bottom row and show the LED colour the server sends.
     BOOT button: next display. RST button: reboot.
   - secrets.example.h — copy to secrets.h (git-ignored): Wi-Fi and

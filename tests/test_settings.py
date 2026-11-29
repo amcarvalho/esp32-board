@@ -33,7 +33,16 @@ class FakeTfl:
         resp = mock.Mock()
         resp.raise_for_status.return_value = None
         resp.ok, resp.status_code = True, 200
-        if path.endswith("/Arrivals"):
+        if url == main.WEATHER_API:
+            resp.json.return_value = forecast()
+        elif url == main.GEOCODING_API:
+            resp.json.return_value = {"results": [
+                {"name": "London", "admin1": "England", "country": "United Kingdom",
+                 "country_code": "GB", "latitude": 51.50853, "longitude": -0.12574},
+                {"name": "London", "admin1": "Ontario", "country": "Canada",
+                 "country_code": "CA", "latitude": 42.98339, "longitude": -81.23304},
+            ] if params["name"].lower() == "london" else []}
+        elif path.endswith("/Arrivals"):
             resp.json.return_value = self.arrivals
         elif path.startswith("/Line/"):
             wanted = path.split("/")[2].split(",")
@@ -51,6 +60,29 @@ def client(tmp_path):
     main._TFL_CACHE.clear()
     with mock.patch.object(main, "SETTINGS_FILE", str(tmp_path / "data" / "settings.json")):
         yield main.app.test_client()
+
+
+def forecast(today_rain=10, tomorrow_rain=80, today_feel=12.0, tomorrow_feel=3.0):
+    """Two days of Open-Meteo data: today dry and mild, tomorrow wet and cold."""
+    hours = [f"2026-11-{d}T{h:02d}:00" for d in (29, 30) for h in range(24)]
+    temp = [10.0 + (h % 24) / 4 for h in range(48)]
+    feel = [today_feel] * 24 + [tomorrow_feel] * 24
+    rain = [today_rain] * 24 + [tomorrow_rain] * 24
+    code = [2] * 24 + [61] * 24
+    return {
+        "utc_offset_seconds": 0,
+        "daily": {
+            "time": ["2026-11-29", "2026-11-30"], "weather_code": [2, 61],
+            "temperature_2m_max": [15.6, 9.2], "temperature_2m_min": [8.4, 4.0],
+            "precipitation_probability_max": [today_rain, tomorrow_rain],
+            "precipitation_sum": [0.0, 4.2], "wind_speed_10m_max": [12.0, 30.0],
+            "wind_gusts_10m_max": [20.0, 45.0], "uv_index_max": [1.0, 0.5],
+        },
+        "hourly": {"time": hours, "temperature_2m": temp, "apparent_temperature": feel,
+                   "precipitation_probability": rain, "weather_code": code,
+                   # Today: 2mm overnight only (shouldn't count); tomorrow: 0.3mm/h all day.
+                   "precipitation": [2.0 if h < 5 else 0.0 for h in range(24)] + [0.3] * 24},
+    }
 
 
 def _form(**overrides):
@@ -133,6 +165,7 @@ def test_unknown_stop_rejected(client):
 
 def test_next_mode_cycles(client):
     assert client.post("/mode/next").get_json() == {"mode": "tube"}
+    assert client.post("/mode/next").get_json() == {"mode": "weather"}
     assert client.post("/mode/next").get_json() == {"mode": "bus"}
     assert main.get_mode() == "bus"
 
@@ -207,3 +240,73 @@ def test_switching_display_keeps_other_settings(client):
         client.post("/", data=_form(mode="tube", led_route="57"))
     s = main.load_settings()
     assert s["mode"] == "tube" and s["bus"]["led_route"] == "57"
+
+
+
+# ---------- weather ----------
+
+@pytest.mark.parametrize("feel,rain,mm,snow,uv,gusts,tip", [
+    (2, 0, 0, False, 0, 0, "Warm coat"),
+    (8, 70, 3, False, 0, 0, "Coat + umbrella"),
+    (13, 20, 0, False, 0, 60, "Jacket + windproof"),
+    (17, 0, 0, False, 6, 0, "Light layer + sunscreen"),
+    (24, 60, 0, False, 7, 0, "T-shirt + umbrella + sunscreen"),
+    (-1, 40, 0, True, 0, 0, "Warm coat + boots"),
+])
+def test_what_to_wear(feel, rain, mm, snow, uv, gusts, tip):
+    assert main.what_to_wear(feel, rain, mm, snow, uv, gusts, rain_threshold=50) == tip
+
+
+def test_weather_cards(client):
+    main._WEATHER_CACHE.clear()
+    with mock.patch.object(main.requests, "get", FakeTfl()), \
+         mock.patch.object(main, "_local_hour", return_value=9):
+        today, tomorrow = main.get_weather()
+    assert today["label"] == "Today" and today["day"] == "Sun 29"
+    assert (today["summary"], today["icon"], today["high"], today["low"]) == ("Partly cloudy", "partly", 16, 8)
+    assert [p["label"] for p in today["parts"]] == ["Morning", "Afternoon", "Evening"]
+    assert today["parts"][0]["temp"] == 12  # mean of 07-11h: 11.75..12.75
+    assert today["wear"] == "Jacket" and not today["umbrella"]  # overnight rain ignored
+    assert today["rain_mm"] == 0 and tomorrow["rain_mm"] == 4.8
+    assert tomorrow["wear"] == "Warm coat + umbrella" and tomorrow["umbrella"]
+    assert today["focus"] and not tomorrow["focus"]
+
+
+@pytest.mark.parametrize("hour,focus,led", [(9, "Today", "green"), (19, "Tomorrow", "blue")])
+def test_weather_focus_and_led_follow_switch_hour(client, hour, focus, led):
+    main._WEATHER_CACHE.clear()
+    main.save_settings({**main.DEFAULT_SETTINGS, "mode": "weather"})
+    with mock.patch.object(main.requests, "get", FakeTfl()), \
+         mock.patch.object(main, "_local_hour", return_value=hour):
+        body = client.get("/display").get_json()
+    assert body["mode"] == "weather" and body["title"] == "London"
+    assert [d["label"] for d in body["items"] if d["focus"]] == [focus]
+    assert body["led"] == led
+
+
+def test_weather_led_off(client):
+    main._WEATHER_CACHE.clear()
+    main.save_settings({**main.DEFAULT_SETTINGS, "mode": "weather",
+                        "weather": {**main.DEFAULT_SETTINGS["weather"], "led": "off"}})
+    with mock.patch.object(main.requests, "get", FakeTfl()):
+        assert client.get("/display").get_json()["led"] == "off"
+
+
+def test_form_sets_weather_location_and_options(client):
+    with mock.patch.object(main.requests, "get", FakeTfl()):
+        resp = client.post("/", data=_form(mode="weather", location="London, Ontario",
+                                           switch_hour="20", rain_threshold="40", weather_led="off"))
+        assert resp.status_code == 302
+        html = client.get("/").get_data(as_text=True)
+    w = main.load_settings()["weather"]
+    assert w["location"]["region"] == "Ontario" and w["location"]["lat"] == 42.98339
+    assert (w["switch_hour"], w["rain_threshold"], w["led"]) == (20, 40, "off")
+    assert 'value="London, Ontario, Canada"' in html
+    assert 'value="20" selected' in html
+
+
+def test_unknown_place_rejected(client):
+    with mock.patch.object(main.requests, "get", FakeTfl()):
+        resp = client.post("/", data=_form(location="Nowhereville"))
+    assert resp.status_code == 400
+    assert "find a place called Nowhereville" in resp.get_data(as_text=True)
