@@ -30,11 +30,15 @@
  * - Up to 5 rows: route, destination, minutes until due
  * - Rows slide in when the list of routes/destinations changes
  *
- * TUBE display (light)
- * - A card per line: the line name on a block of its TfL colour (wipes in
- *   when the card changes), a status pill (green good / amber minor /
- *   red severe or closed / grey overnight), and disruption details that
- *   scroll when they don't fit
+ * TUBE display (light), 1 or 3 lines (set on the form; the board goes by
+ * how many lines the server sends)
+ * - 3 lines: a card per line: the line name on a block of its TfL colour
+ *   (wipes in when the card changes), a status pill (green good / amber
+ *   minor / red severe or closed / grey overnight), and disruption
+ *   details that scroll when they don't fit
+ * - 1 line: one big card with the name and pill on top and the disruption
+ *   details below in large wrapped text (smaller if needed; pages through
+ *   if it still doesn't fit)
  *
  * WEATHER display (light)
  * - Today and tomorrow side by side: drawn icon, high/low, summary, rain
@@ -63,6 +67,7 @@
 #include <ArduinoJson.h>
 #include <Adafruit_NeoPixel.h>
 #include <time.h>
+#include <vector>
 #include "secrets.h"  // WIFI_SSID, WIFI_PASSWORD, SERVER_URL
 
 // ================= PINS =================
@@ -94,6 +99,7 @@ Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
 #define FONT_PILL_SM  u8g2_font_helvB08_tr
 #define FONT_ROW      u8g2_font_helvB12_tr   // bus destination, messages
 #define FONT_BIG      u8g2_font_helvB14_tr   // bus route & due, tube line name
+#define FONT_HUGE     u8g2_font_helvB18_tr   // single tube line name
 #define FONT_MED      u8g2_font_helvR10_tr   // weather summary
 // _tf fonts include the degree sign.
 #define FONT_TEMP     u8g2_font_helvB24_tf   // weather high
@@ -175,6 +181,19 @@ int lineCount = 0;
 Arduino_Canvas *reasonCanvas[MAX_LINES];  // off-screen strips: no flicker
 int scrollOffset[MAX_LINES];
 int reasonWidth[MAX_LINES];
+
+// ---- tube, single line ----
+int tubeLayout = 0;             // 1 or 3 as currently drawn; 0 = nothing yet
+String singleKey;               // last single-line item drawn
+std::vector<String> singleText; // wrapped disruption text
+const uint8_t *singleFont = nullptr;
+int singleLineH = 0;
+int singlePerPage = 1;
+int singlePage = 0;
+int singlePages = 1;
+bool singleIsNote = false;      // "No reported disruption" etc.
+unsigned long lastPageAt = 0;
+const unsigned long PAGE_MS = 6000;
 
 // ---- weather ----
 String weatherKey;    // last items drawn, to redraw only on change
@@ -356,9 +375,14 @@ void loop() {
     drawBottomRow((int)remaining);
   }
 
-  if (currentMode == MODE_TUBE && now - lastScrollAt >= SCROLL_MS) {
+  if (currentMode == MODE_TUBE && tubeLayout == 3 && now - lastScrollAt >= SCROLL_MS) {
     lastScrollAt = now;
     for (int i = 0; i < lineCount; i++) drawReason(i, true);
+  }
+  if (currentMode == MODE_TUBE && tubeLayout == 1 && singlePages > 1 && now - lastPageAt >= PAGE_MS) {
+    lastPageAt = now;
+    singlePage = (singlePage + 1) % singlePages;
+    drawSingleText();
   }
 
   delay(5);
@@ -494,6 +518,8 @@ void fetchAndDisplay() {
     lastSecondShown = -1;  // redraw the bottom row in the new colours
     previousBusCount = 0;
     lineCount = 0;
+    tubeLayout = 0;
+    singleKey = "";
     weatherKey = "";
   }
 
@@ -642,6 +668,17 @@ bool isLight(Rgb c) {
 
 void showTube(JsonArray items) {
   int count = min(MAX_LINES, (int)items.size());
+  int layout = (count == 1) ? 1 : 3;
+  if (layout != tubeLayout) {
+    gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, screenBg());
+    lineCount = 0;
+    singleKey = "";
+    tubeLayout = layout;
+  }
+  if (layout == 1) {
+    showTubeSingle(items[0].as<JsonObject>());
+    return;
+  }
   for (int i = 0; i < count; i++) {
     JsonObject l = items[i];
     String name     = l["line"] | "?";
@@ -684,7 +721,7 @@ void drawCard(int i) {
   // Colour block wipes in from the left.
   for (int w = 14; ; w += 14) {
     if (w > BLOCK_W) w = BLOCK_W;
-    drawBlock(y, w, base);
+    drawBlock(CARD_X, y, w, CARD_H, base);
     if (w == BLOCK_W) break;
     delay(8);
   }
@@ -727,23 +764,161 @@ void drawCard(int i) {
 // Left part of a card, w pixels wide, rounded on the left only: a
 // vertical gradient from a lighter tint at the top to a slightly deeper
 // shade at the bottom.
-void drawBlock(int y, int w, Rgb base) {
+void drawBlock(int x, int y, int w, int h, Rgb base) {
   Rgb top = mix(base, {255, 255, 255}, 70);
   Rgb bottom = mix(base, {0, 0, 0}, 40);
   const int r = 7;
-  for (int row = 0; row < CARD_H; row++) {
-    Rgb c = (row < CARD_H / 2)
-      ? mix(top, base, row * 255 / (CARD_H / 2))
-      : mix(base, bottom, (row - CARD_H / 2) * 255 / (CARD_H - CARD_H / 2));
+  for (int row = 0; row < h; row++) {
+    Rgb c = (row < h / 2)
+      ? mix(top, base, row * 255 / (h / 2))
+      : mix(base, bottom, (row - h / 2) * 255 / (h - h / 2));
     // Inset for the rounded left corners.
     int inset = 0;
-    int dy = (row < r) ? r - 1 - row : (row >= CARD_H - r ? row - (CARD_H - r) : -1);
+    int dy = (row < r) ? r - 1 - row : (row >= h - r ? row - (h - r) : -1);
     if (dy >= 0) {
       while (inset < r && (r - 1 - inset) * (r - 1 - inset) + dy * dy > (r - 1) * (r - 1)) inset++;
     }
     if (w - inset > 0) {
-      gfx->drawFastHLine(CARD_X + inset, y + row, w - inset, gfx->color565(c.r, c.g, c.b));
+      gfx->drawFastHLine(x + inset, y + row, w - inset, gfx->color565(c.r, c.g, c.b));
     }
+  }
+}
+
+// ---------- single-line layout ----------
+const int S_X = 4, S_Y = 2, S_W = SCREEN_WIDTH - 8, S_H = 148;
+const int S_BAND_H = 50;    // top band: colour block + pill
+const int S_BLOCK_W = 176;  // colour block with the line name
+const int S_TEXT_X = S_X + 12;
+const int S_TEXT_Y = S_Y + S_BAND_H + 9;
+const int S_TEXT_W = S_W - 24;
+const int S_TEXT_H = S_Y + S_H - 6 - S_TEXT_Y;
+
+// Fonts tried for the disruption text, largest first, with line heights.
+const uint8_t *const S_FONTS[] = {u8g2_font_helvR14_tr, u8g2_font_helvR12_tr, u8g2_font_helvR10_tr};
+const int S_LINE_H[] = {18, 16, 13};
+
+// Word-wrap text into lines that fit maxW pixels in the current font.
+std::vector<String> wrapText(Arduino_GFX *g, const String &text, int maxW) {
+  std::vector<String> out;
+  String line;
+  int i = 0, n = text.length();
+  while (i < n) {
+    while (i < n && text[i] == ' ') i++;
+    int j = i;
+    while (j < n && text[j] != ' ') j++;
+    if (j == i) break;
+    String word = text.substring(i, j);
+    i = j;
+    String trial = line.length() ? line + " " + word : word;
+    if (textWidth(g, trial) <= maxW) {
+      line = trial;
+      continue;
+    }
+    if (line.length()) out.push_back(line);
+    // A single word wider than the line: cut it.
+    while (textWidth(g, word) > maxW && word.length() > 1) {
+      int k = word.length() - 1;
+      while (k > 1 && textWidth(g, word.substring(0, k)) > maxW) k--;
+      out.push_back(word.substring(0, k));
+      word = word.substring(k);
+    }
+    line = word;
+  }
+  if (line.length()) out.push_back(line);
+  return out;
+}
+
+void showTubeSingle(JsonObject l) {
+  String key;
+  serializeJson(l, key);
+  if (key == singleKey) return;  // unchanged: keep the current page
+  singleKey = key;
+
+  String name     = l["line"] | "?";
+  String headline = l["headline"] | (l["status"] | "Unknown");
+  String reason   = l["reason"] | "";
+  int severity    = l["severity"].isNull() ? -1 : l["severity"].as<int>();
+  Rgb base = parseColour(l["colour"] | "");
+  Level level = levelFor(severity);
+
+  // Card with shadow.
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, screenBg());
+  gfx->fillRoundRect(S_X, S_Y + 1, S_W, S_H, 9, COL_SHADOW);
+  gfx->fillRoundRect(S_X, S_Y, S_W, S_H, 9, COL_CARD);
+
+  // Colour block wipes in, then the line name, large.
+  for (int w = 22; ; w += 22) {
+    if (w > S_BLOCK_W) w = S_BLOCK_W;
+    drawBlock(S_X, S_Y, w, S_BAND_H, base);
+    if (w == S_BLOCK_W) break;
+    delay(8);
+  }
+  const uint8_t *nameFont = FONT_HUGE;
+  gfx->setFont(nameFont);
+  if (textWidth(gfx, name) > S_BLOCK_W - 14) { nameFont = FONT_BIG; gfx->setFont(nameFont); }
+  name = fitText(gfx, name, S_BLOCK_W - 14);
+  drawTextCentredY(gfx, nameFont, name, S_X + (S_BLOCK_W - textWidth(gfx, name)) / 2,
+                   S_Y, S_BAND_H, isLight(base) ? COL_TEXT : WHITE);
+
+  // Status pill, centred in the space right of the block.
+  int areaX = S_X + S_BLOCK_W + 8, areaW = S_X + S_W - 8 - areaX;
+  const uint8_t *pillFont = FONT_PILL;
+  gfx->setFont(pillFont);
+  if (textWidth(gfx, headline) + 30 > areaW) { pillFont = FONT_PILL_SM; gfx->setFont(pillFont); }
+  headline = fitText(gfx, headline, areaW - 30);
+  const int pillH = 26;
+  int pillW = textWidth(gfx, headline) + 30;
+  int pillX = areaX + (areaW - pillW) / 2, pillY = S_Y + (S_BAND_H - pillH) / 2;
+  uint16_t onPill = (level == MINOR) ? COL_TEXT : WHITE;
+  gfx->fillRoundRect(pillX, pillY, pillW, pillH, pillH / 2, levelColour(level));
+  gfx->fillCircle(pillX + 11, pillY + pillH / 2, 3, onPill);
+  drawTextCentredY(gfx, pillFont, headline, pillX + 20, pillY, pillH, onPill);
+
+  // Disruption details: the largest font that fits, else page through.
+  singleIsNote = reason.length() == 0;
+  String text = singleIsNote ? (level == CLOSED ? "Closed for the night" : (level == GOOD ? "No reported disruption" : ""))
+                             : reason;
+  int choice = 2;
+  for (int f = 0; f < 3; f++) {
+    gfx->setFont(S_FONTS[f]);
+    std::vector<String> lines = wrapText(gfx, text, S_TEXT_W);
+    if ((int)lines.size() * S_LINE_H[f] <= S_TEXT_H || f == 2) {
+      choice = f;
+      singleText = lines;
+      break;
+    }
+  }
+  singleFont = S_FONTS[choice];
+  singleLineH = S_LINE_H[choice];
+  singlePerPage = max(1, S_TEXT_H / singleLineH);
+  if ((int)singleText.size() > singlePerPage) {
+    singlePerPage = max(1, (S_TEXT_H - 12) / singleLineH);  // room for the "1/3" marker
+  }
+  singlePages = max(1, (int)((singleText.size() + singlePerPage - 1) / singlePerPage));
+  singlePage = 0;
+  lastPageAt = millis();
+  drawSingleText();
+}
+
+void drawSingleText() {
+  gfx->fillRect(S_TEXT_X - 2, S_TEXT_Y, S_TEXT_W + 4, S_TEXT_H + 2, COL_CARD);
+  gfx->setFont(singleFont);
+  gfx->setTextSize(1);
+  int first = singlePage * singlePerPage;
+  int count = min(singlePerPage, (int)singleText.size() - first);
+  // A short note sits in the middle; real details start at the top.
+  int top = singleIsNote ? S_TEXT_Y + (S_TEXT_H - count * singleLineH) / 2 : S_TEXT_Y;
+  for (int i = 0; i < count; i++) {
+    const String &line = singleText[first + i];
+    int x = singleIsNote ? S_TEXT_X + (S_TEXT_W - textWidth(gfx, line)) / 2 : S_TEXT_X;
+    drawTextCentredY(gfx, singleFont, line, x, top + i * singleLineH, singleLineH,
+                     singleIsNote ? COL_DIM : COL_TEXT);
+  }
+  if (singlePages > 1) {
+    String marker = String(singlePage + 1) + "/" + String(singlePages);
+    gfx->setFont(FONT_SMALL);
+    drawTextCentredY(gfx, FONT_SMALL, marker, S_X + S_W - 10 - textWidth(gfx, marker),
+                     S_Y + S_H - 12, 10, COL_DIM);
   }
 }
 

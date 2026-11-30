@@ -101,7 +101,7 @@ def _form(**overrides):
     form = {
         "mode": "bus", "stop_id": "490007938F", "results": "5",
         "led_route": "219", "red_within": "3", "amber_within": "5",
-        "line0": "northern", "line1": "victoria", "line2": "district", "led_line": "northern",
+        "tube_layout": "3", "line0": "northern", "line1": "victoria", "line2": "district", "led_slot": "0",
     }
     form.update(overrides)
     return form
@@ -113,7 +113,7 @@ def test_defaults(client):
     s = main.load_settings()
     assert s["mode"] == "bus"
     assert s["tube"]["lines"] == ["northern", "victoria", "district"]
-    assert s["tube"]["led_line"] == "northern"
+    assert s["tube"]["layout"] == 3 and s["tube"]["led_slot"] == 0
 
 
 def test_legacy_mode_file_is_read(client):
@@ -134,28 +134,30 @@ def test_form_renders_all_sections(client):
     with mock.patch.object(main.requests, "get", FakeTfl()):
         html = client.get("/").get_data(as_text=True)
     for needle in ('value="bus"', 'value="tube"', 'name="stop_id"', 'name="led_route"',
-                   'name="line0"', 'name="led_line"', "Update board"):
+                   'name="line0"', 'name="led_slot"', 'name="tube_layout"', "Update board"):
         assert needle in html
 
 
 def test_saving_form_stores_everything(client):
     with mock.patch.object(main.requests, "get", FakeTfl()):
-        resp = client.post("/", data=_form(mode="tube", led_route="57", line1="", line2="central",
-                                           led_line="central", red_within="2", amber_within="6"))
+        resp = client.post("/", data=_form(mode="tube", led_route="57", line1="jubilee", line2="central",
+                                           led_slot="2", red_within="2", amber_within="6"))
         assert resp.status_code == 302
         assert "Saved." in client.get(resp.headers["Location"]).get_data(as_text=True)
     s = main.load_settings()
     assert s["mode"] == "tube"
     assert s["bus"] == {"stop_id": "490007938F", "results": 5, "led_route": "57",
                         "red_within": 2, "amber_within": 6}
-    assert s["tube"] == {"lines": ["northern", "central"], "led_line": "central"}
+    assert s["tube"] == {"layout": 3, "lines": ["northern", "jubilee", "central"], "led_slot": 2}
 
 
 @pytest.mark.parametrize("overrides,message", [
     ({"mode": "tram"}, "Pick a display."),
     ({"red_within": "x"}, "Red must be a whole number"),
     ({"red_within": "6", "amber_within": "5"}, "Amber should be at least"),
-    ({"line0": "", "line1": "", "line2": ""}, "Pick at least one tube line."),
+    ({"line1": "northern"}, "Pick three different tube lines."),
+    ({"tube_layout": "2"}, "Pick 1 or 3 tube lines."),
+    ({"line0": "tram"}, "Pick a tube line for every slot."),
     ({"stop_id": ""}, "Enter a bus stop ID."),
 ])
 def test_invalid_form_saves_nothing(client, overrides, message):
@@ -202,7 +204,7 @@ def test_bus_led_green_when_route_not_coming(client):
 
 def test_tube_display_order_colour_and_led(client):
     main.save_settings({**main.DEFAULT_SETTINGS, "mode": "tube",
-                        "tube": {"lines": ["victoria", "district"], "led_line": "northern"}})
+                        "tube": {"layout": 3, "lines": ["victoria", "district", "northern"], "led_slot": 2}})
     tfl = FakeTfl(lines=[
         _line("district", "District", 10),
         _line("victoria", "Victoria", 10),
@@ -210,9 +212,9 @@ def test_tube_display_order_colour_and_led(client):
     ])
     with mock.patch.object(main.requests, "get", tfl):
         body = client.get("/display").get_json()
-    assert [i["line"] for i in body["items"]] == ["Victoria", "District"]
+    assert [i["line"] for i in body["items"]] == ["Victoria", "District", "Northern"]
     assert body["items"][0]["colour"] == "#0098D4"
-    assert body["led"] == "red"  # Northern isn't shown but drives the LED
+    assert body["led"] == "red"  # slot 3 (Northern) drives the LED
 
 
 def test_tube_led_green_on_good_service(client):
@@ -227,7 +229,7 @@ def test_form_loads_saved_values(client):
         "mode": "tube",
         "bus": {"stop_id": "490000077E", "results": 3, "led_route": "57",
                 "red_within": 2, "amber_within": 7},
-        "tube": {"lines": ["central", "jubilee"], "led_line": "jubilee"},
+        "tube": {"layout": 3, "lines": ["central", "jubilee", "bakerloo"], "led_slot": 1},
     })
     with mock.patch.object(main.requests, "get", FakeTfl()):
         html = client.get("/").get_data(as_text=True)
@@ -238,12 +240,13 @@ def test_form_loads_saved_values(client):
     for name, value in (("stop_id", "490000077E"), ("results", "3"), ("led_route", "57"),
                         ("red_within", "2"), ("amber_within", "7")):
         assert re.search(rf'name="{name}" value="{value}"', flat), name
-    # Line 1 = Central, Line 2 = Jubilee, Line 3 = None; LED = Jubilee.
-    selects = dict(re.findall(r'<select name="(\w+)">(.*?)</select>', flat))
+    # Lines Central, Jubilee, Bakerloo; LED follows slot 2 (Jubilee).
+    selects = dict(re.findall(r'<select name="(\w+)"[^>]*>(.*?)</select>', flat))
     assert 'value="central" selected' in selects["line0"]
     assert 'value="jubilee" selected' in selects["line1"]
-    assert " selected" not in selects["line2"]
-    assert 'value="jubilee" selected' in selects["led_line"]
+    assert 'value="bakerloo" selected' in selects["line2"]
+    assert 'name="led_slot" value="1" checked' in flat
+    assert 'name="tube_layout" value="3" checked' in flat
 
 
 def test_switching_display_keeps_other_settings(client):
@@ -440,3 +443,48 @@ def test_invalid_schedule_rejected(client, overrides, days, message):
         resp = client.post("/", data=MultiDict(form))
     assert resp.status_code == 400
     assert message in resp.get_data(as_text=True)
+
+
+
+# ---------- tube: 1 or 3 lines ----------
+
+def _tube_lines(*severities):
+    names = ("northern", "victoria", "district")
+    return [_line(l, l.title(), sev, "Good Service" if sev == 10 else "Severe Delays")
+            for l, sev in zip(names, severities)]
+
+
+def test_one_line_layout_shows_one_line_and_led_follows_it(client):
+    # LED slot points at District (severe), but with 1 line the LED follows Northern.
+    main.save_settings({**main.DEFAULT_SETTINGS, "mode": "tube",
+                        "tube": {"layout": 1, "lines": ["northern", "victoria", "district"], "led_slot": 2}})
+    with mock.patch.object(main.requests, "get", FakeTfl(lines=_tube_lines(10, 10, 6))):
+        body = client.get("/display").get_json()
+    assert [i["line"] for i in body["items"]] == ["Northern"]
+    assert body["led"] == "green"
+
+
+def test_three_line_layout_led_follows_chosen_slot(client):
+    main.save_settings({**main.DEFAULT_SETTINGS, "mode": "tube",
+                        "tube": {"layout": 3, "lines": ["northern", "victoria", "district"], "led_slot": 2}})
+    with mock.patch.object(main.requests, "get", FakeTfl(lines=_tube_lines(10, 10, 6))):
+        body = client.get("/display").get_json()
+    assert len(body["items"]) == 3 and body["led"] == "red"
+
+
+def test_saving_one_line_keeps_other_picks(client):
+    with mock.patch.object(main.requests, "get", FakeTfl()):
+        # With 1 line the hidden pickers still submit; duplicates are fine.
+        resp = client.post("/", data=_form(tube_layout="1", line0="central", line1="central", line2="district"))
+    assert resp.status_code == 302
+    assert main.load_settings()["tube"] == {"layout": 1, "lines": ["central", "central", "district"], "led_slot": 0}
+
+
+def test_old_tube_settings_are_migrated(client):
+    os.makedirs(os.path.dirname(main.SETTINGS_FILE))
+    with open(main.SETTINGS_FILE, "w") as f:
+        json.dump({"mode": "tube", "tube": {"lines": ["victoria", "central"], "led_line": "central"}}, f)
+    t = main.load_settings()["tube"]
+    assert t["layout"] == 3
+    assert t["lines"] == ["victoria", "central", "northern"]  # padded to three
+    assert t["led_slot"] == 1  # Central

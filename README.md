@@ -12,8 +12,9 @@ Project contents
     with chosen days (default weekdays 07:15-08:00, UK time), and how long
     a BOOT press wakes the screen (default 5 min). Then which display, bus
     stop, number of buses, which bus route drives the LED and its
-    red/amber minute thresholds, which tube lines are shown (up to 3)
-    and which line drives the LED, weather location (looked up by name),
+    red/amber minute thresholds, whether the tube display shows 1 line
+    (bigger text; the LED follows it) or 3 (you pick which one the LED
+    follows), weather location (looked up by name),
     the hour from which tomorrow is highlighted, the umbrella rain-chance
     threshold and the weather LED. Saved to BOARD_SETTINGS_FILE
     (default /data/settings.json).
@@ -41,7 +42,8 @@ Project contents
   - board.ino — the firmware, with both displays (smooth Helvetica fonts
     from U8g2). Bus: route, destination and minutes on black. Tube: a
     card per line with its TfL colour, a status pill and scrolling
-    disruption details, on white. Weather: today and tomorrow cards with
+    disruption details, on white; with 1 line, one big card with the
+    details in large wrapped text. Weather: today and tomorrow cards with
     drawn icons and the what-to-wear tip, on white. All share the clock / countdown /
     last-fetch bottom row and show the LED colour the server sends.
     Screen and LED follow the schedule. BOOT button: wakes the screen

@@ -115,6 +115,10 @@
     details.more[open] summary { display: none; }
     details.more + details.more:not([open]) { display: none; }
     details.more[open] + details.more:not([open]) { display: block; }
+    /* Tube: with 1 line, hide the extra pickers and the LED choice. */
+    form:has(input[name=tube_layout][value="1"]:checked) .three-only { display: none; }
+    form:has(input[name=tube_layout][value="3"]:checked) .one-only { display: none; }
+    form:has(input[name=tube_layout][value="1"]:checked) .tube-lines { grid-template-columns: 1fr; }
     .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .seg label.option { padding: 10px 12px; }
 
@@ -247,30 +251,43 @@
 
       <section data-for="tube">
         <h2>🚇 Tube status</h2>
-        <p class="hint">Up to {{ max_lines }} lines fit on the screen, shown in this order.</p>
-        <div class="row3">
+        <fieldset class="seg" style="margin-bottom:14px">
+          <legend>Lines shown</legend>
+          <label class="option">
+            <input type="radio" name="tube_layout" value="1" {% if s.tube.layout == 1 %}checked{% endif %}>
+            <span><span class="title">1 line</span><br><span class="desc">Bigger text</span></span>
+          </label>
+          <label class="option">
+            <input type="radio" name="tube_layout" value="3" {% if s.tube.layout == 3 %}checked{% endif %}>
+            <span><span class="title">3 lines</span><br><span class="desc">Shown in this order</span></span>
+          </label>
+        </fieldset>
+        <div class="row3 tube-lines">
           {% for i in range(max_lines) %}
-            {% set chosen = s.tube.lines[i] if i < s.tube.lines|length else "" %}
-            <label class="field">
-              <span>Line {{ i + 1 }}</span>
-              <select name="line{{ i }}">
-                {% if i > 0 %}<option value="">None</option>{% endif %}
+            <label class="field{% if i > 0 %} three-only{% endif %}">
+              <span><span class="three-only">Line {{ i + 1 }}</span><span class="one-only">Line</span></span>
+              <select name="line{{ i }}" data-slot="{{ i }}">
                 {% for id, (name, colour) in lines.items() %}
-                  <option value="{{ id }}" {% if id == chosen %}selected{% endif %}>{{ name }}</option>
+                  <option value="{{ id }}" {% if id == s.tube.lines[i] %}selected{% endif %}>{{ name }}</option>
                 {% endfor %}
               </select>
             </label>
           {% endfor %}
         </div>
-        <label class="field" style="margin-top:14px">
-          <span>LED follows line</span>
-          <select name="led_line">
-            {% for id, (name, colour) in lines.items() %}
-              <option value="{{ id }}" {% if id == s.tube.led_line %}selected{% endif %}>{{ name }}</option>
+        <div class="three-only" style="margin-top:14px">
+          <p class="field" style="margin:0 0 6px"><span>LED follows</span></p>
+          <div class="days" role="radiogroup" aria-label="LED follows">
+            {% for i in range(max_lines) %}
+              <label class="day">
+                <input type="radio" name="led_slot" value="{{ i }}" {% if i == s.tube.led_slot %}checked{% endif %}>
+                <span class="slot-name" data-slot="{{ i }}" style="padding:6px 12px">{{ lines[s.tube.lines[i]][0] }}</span>
+              </label>
             {% endfor %}
-          </select>
-        </label>
-        <p class="note"><i class="led g"></i> green with a good service, otherwise <i class="led r"></i> red.</p>
+          </div>
+        </div>
+        <p class="note" style="margin-top:12px">
+          <span class="one-only">The LED follows this line: </span><i class="led g"></i> green with a good service, otherwise <i class="led r"></i> red.
+        </p>
       </section>
 
       <section data-for="weather">
@@ -319,5 +336,14 @@
       {% endif %}
     </p>
   </main>
+  <script>
+    // Keep the "LED follows" buttons showing the lines currently picked.
+    document.querySelectorAll('select[data-slot]').forEach(sel => {
+      sel.addEventListener('change', () => {
+        const label = document.querySelector('.slot-name[data-slot="' + sel.dataset.slot + '"]');
+        if (label) label.textContent = sel.options[sel.selectedIndex].text;
+      });
+    });
+  </script>
 </body>
 </html>

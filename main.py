@@ -35,7 +35,7 @@ MODES = {
     "tube": {
         "name": "Tube status",
         "icon": "🚇",
-        "desc": "Status of up to 3 lines",
+        "desc": "Status of 1 or 3 lines",
     },
     "weather": {
         "name": "Weather",
@@ -67,6 +67,7 @@ LINES = {
     "windrush": ("Windrush", "#DC241F"),
 }
 MAX_TUBE_LINES = 3  # what fits on the screen
+TUBE_LAYOUTS = (1, 3)  # lines shown: one big card, or three cards
 
 # TfL statusSeverity values that count as running normally:
 # 10 Good Service, 18 No Step Free Access, 19 Information.
@@ -79,7 +80,9 @@ _env_lines = [
     l.strip().lower()
     for l in os.getenv("TFL_TUBE_LINES", "northern,victoria,district").split(",")
     if l.strip().lower() in LINES
-][:MAX_TUBE_LINES] or ["northern", "victoria", "district"]
+][:MAX_TUBE_LINES]
+if len(_env_lines) != MAX_TUBE_LINES:
+    _env_lines = ["northern", "victoria", "district"]
 
 LOCAL_TZ = ZoneInfo("Europe/London")
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -105,8 +108,11 @@ DEFAULT_SETTINGS = {
         "amber_within": 5,
     },
     "tube": {
+        # 1: one line, big text, the LED follows it. 3: three lines and
+        # led_slot (0-2) says which of them the LED follows.
+        "layout": 3,
         "lines": _env_lines,
-        "led_line": _env_lines[0],
+        "led_slot": 0,
     },
     "weather": {
         "location": {
@@ -155,7 +161,26 @@ def load_settings():
                 for key, value in saved[section].items():
                     if key in settings[section] and type(value) is type(settings[section][key]):
                         settings[section][key] = value
+        _migrate_tube(settings["tube"], saved.get("tube"))
     return settings
+
+
+def _migrate_tube(tube, saved):
+    """Keep tube settings valid: always 3 known lines, a valid layout and
+    LED slot. Older settings had 1-3 lines and an LED line by name."""
+    lines = [l for l in tube["lines"] if l in LINES][:MAX_TUBE_LINES]
+    for fallback in DEFAULT_SETTINGS["tube"]["lines"] + list(LINES):
+        if len(lines) == MAX_TUBE_LINES:
+            break
+        if fallback not in lines:
+            lines.append(fallback)
+    tube["lines"] = lines
+    if tube["layout"] not in TUBE_LAYOUTS:
+        tube["layout"] = 3
+    if isinstance(saved, dict) and "led_slot" not in saved and saved.get("led_line") in lines:
+        tube["led_slot"] = lines.index(saved["led_line"])
+    if not 0 <= tube["led_slot"] < MAX_TUBE_LINES:
+        tube["led_slot"] = 0
 
 
 def save_settings(settings):
@@ -336,15 +361,21 @@ def get_line_statuses(line_ids):
 
 
 def _tube_line_ids(cfg):
-    return [l for l in cfg["lines"] if l in LINES][:MAX_TUBE_LINES]
+    """The lines shown: the first one, or all three."""
+    return cfg["lines"][:cfg["layout"]]
+
+
+def tube_led_line(cfg):
+    """With one line the LED follows it; with three, the chosen slot."""
+    return cfg["lines"][0] if cfg["layout"] == 1 else cfg["lines"][cfg["led_slot"]]
 
 
 def get_tube_status(settings=None):
-    """Status of the configured lines, in the configured order."""
+    """Status of the shown lines, in order. One item means the board
+    draws the single-line layout."""
     cfg = (settings or load_settings())["tube"]
     shown = _tube_line_ids(cfg)
-    # Fetch the LED line in the same request, even if it isn't shown.
-    statuses = get_line_statuses(shown + [cfg["led_line"]])
+    statuses = get_line_statuses(shown)
     return [statuses[l] for l in shown if l in statuses]
 
 
@@ -352,8 +383,8 @@ def tube_led(settings=None):
     """Green if the LED line is running normally, red if not, off if its
     status is unknown."""
     cfg = (settings or load_settings())["tube"]
-    shown = _tube_line_ids(cfg)
-    status = get_line_statuses(shown + [cfg["led_line"]]).get(cfg["led_line"])
+    led_line = tube_led_line(cfg)
+    status = get_line_statuses(_tube_line_ids(cfg)).get(led_line)
     if not status or status["severity"] is None:
         return "off"
     return "green" if status["severity"] in GOOD_SEVERITIES else "red"
@@ -688,20 +719,30 @@ def _parse_form(form, current):
         errors.append("Amber should be at least as many minutes as red.")
 
     tube = s["tube"]
-    chosen = []
-    for i in range(MAX_TUBE_LINES):
-        line = form.get(f"line{i}", "").strip()
-        if line and line in LINES and line not in chosen:
-            chosen.append(line)
-    if not chosen:
-        errors.append("Pick at least one tube line.")
+    try:
+        layout = int(form.get("tube_layout", tube["layout"]))
+    except ValueError:
+        layout = 0
+    if layout in TUBE_LAYOUTS:
+        tube["layout"] = layout
     else:
-        tube["lines"] = chosen
-    led_line = form.get("led_line", tube["led_line"])
-    if led_line in LINES:
-        tube["led_line"] = led_line
+        errors.append("Pick 1 or 3 tube lines.")
+    # All three pickers are always submitted (two are just hidden with 1
+    # line), so switching back to 3 keeps your choices.
+    lines = [form.get(f"line{i}", tube["lines"][i]).strip() for i in range(MAX_TUBE_LINES)]
+    if any(l not in LINES for l in lines):
+        errors.append("Pick a tube line for every slot.")
+    elif tube["layout"] == 3 and len(set(lines)) < MAX_TUBE_LINES:
+        errors.append("Pick three different tube lines.")
     else:
-        errors.append("Pick a line for the LED.")
+        tube["lines"] = lines
+    try:
+        slot = int(form.get("led_slot", tube["led_slot"]))
+        if not 0 <= slot < MAX_TUBE_LINES:
+            raise ValueError
+        tube["led_slot"] = slot
+    except ValueError:
+        errors.append("Pick which line the LED follows.")
 
     weather = s["weather"]
     place = form.get("location", "").strip()
