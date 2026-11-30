@@ -21,8 +21,8 @@
  *
  * BUTTONS
  * - BOOT (GPIO9): screen off -> wake it. Screen on -> step to the next
- *   display (asks the server, so the form stays in sync). Long press is
- *   free for future use.
+ *   display (asks the server, so the form stays in sync). Hold for 0.8s
+ *   on the photo display -> next photo (other displays: free for later).
  * - RST: reboots the board (hardware, no code needed); the screen then
  *   shows for the wake time.
  *
@@ -233,6 +233,8 @@ bool awake() { return (long)(wakeUntil - millis()) > 0; }
 // ---- button ----
 bool buttonDown = false;
 unsigned long buttonChangedAt = 0;
+bool longPressDone = false;            // the current hold already acted
+const unsigned long LONG_PRESS_MS = 800;
 
 // =====================================================================
 //                            TEXT HELPERS
@@ -418,24 +420,56 @@ void loop() {
   delay(5);
 }
 
-// BOOT button: a short press (released within 1s) steps to the next
-// display. Longer holds do nothing for now, leaving room for a second
-// action later. Changes within 30ms of the last one are switch bounce.
+// BOOT button. A short press acts on release; a hold acts as soon as it
+// reaches LONG_PRESS_MS (no need to guess when to let go). Changes within
+// 30ms of the last one are switch bounce.
 void checkButton(unsigned long now) {
   bool down = digitalRead(BUTTON_PIN) == LOW;
-  if (down == buttonDown || now - buttonChangedAt < 30) return;
-  unsigned long held = now - buttonChangedAt;
-  buttonDown = down;
-  buttonChangedAt = now;
-  if (!down && held < 1000) {
-    if (!screenOn) {
-      wake();
-    } else {
-      // Outside the schedule, any press also restarts the wake time.
-      if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
-      nextDisplay();
+  if (down != buttonDown && now - buttonChangedAt >= 30) {
+    unsigned long held = now - buttonChangedAt;
+    buttonDown = down;
+    buttonChangedAt = now;
+    if (down) {
+      longPressDone = false;
+    } else if (!longPressDone && held < LONG_PRESS_MS) {
+      shortPress(now);
     }
+    return;
   }
+  if (buttonDown && !longPressDone && now - buttonChangedAt >= LONG_PRESS_MS) {
+    longPressDone = true;
+    longPress(now);
+  }
+}
+
+// Short press: wake the screen, or step to the next display.
+void shortPress(unsigned long now) {
+  if (!screenOn) {
+    wake();
+    return;
+  }
+  // Outside the schedule, any press also restarts the wake time.
+  if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
+  nextDisplay();
+}
+
+// Hold: wake the screen, or on the photo display skip to the next photo.
+void longPress(unsigned long now) {
+  if (!screenOn) {
+    wake();
+    return;
+  }
+  if (currentMode != MODE_PHOTO) return;  // free for other displays later
+  if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
+  Serial.println("Button: next photo");
+  drawBottomStatus("Next photo...");
+  String ignored;
+  if (!httpRequest(serverRoot + "/photo/next", true, ignored)) {
+    drawBottomStatus("Couldn't reach the server");
+    delay(1500);
+  }
+  fetchAndDisplay();
+  lastSecondShown = -1;
 }
 
 void wake() {

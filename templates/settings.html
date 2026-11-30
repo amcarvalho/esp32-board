@@ -355,10 +355,14 @@
           </select>
         </label>
         <label class="field">
-          <span>New photo every (minutes)</span>
-          <input type="number" name="photo_minutes" value="{{ s.photo.minutes }}" min="1" max="1440">
+          <span>New photo every</span>
+          <select name="photo_interval">
+            {% for secs, label in photo_intervals.items() %}
+              <option value="{{ secs }}" {% if secs == s.photo.interval %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
         </label>
-        <p class="note">The LED stays off on this display.</p>
+        <p class="note">Also a new photo each time the screen comes on. On the board, hold BOOT for a second to skip to the next photo. The LED stays off on this display.</p>
       </section>
 
       <button type="submit">Update board</button>

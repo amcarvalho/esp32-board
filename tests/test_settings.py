@@ -534,7 +534,7 @@ class FakeImmich:
 
 @pytest.fixture
 def immich_client(client):
-    main._PHOTO.update(id=None, taken=None, chosen_at=0, key=None)
+    main._PHOTO.update(id=None, taken=None, chosen_at=0, served_at=0, key=None, recent=[])
     main._PHOTO_PIXELS.clear()
     with mock.patch.object(main, "IMMICH_URL", "http://immich.test"), \
          mock.patch.object(main, "IMMICH_API_KEY", "test-key"):
@@ -587,8 +587,8 @@ def test_photo_from_album(immich_client):
     assert ("POST", "/api/search/random", {"size": 1, "type": "IMAGE", "albumIds": ["a1"]}) in fake.calls
 
 
-def test_photo_kept_until_minutes_pass(immich_client):
-    main.save_settings(_photo_settings(source="favorites", minutes=10))
+def test_photo_kept_until_interval_passes(immich_client):
+    main.save_settings(_photo_settings(source="favorites", interval=600))
     first = FakeImmich(favorites=[_asset("one")])
     second = FakeImmich(favorites=[_asset("two")])
     with mock.patch.object(main.requests, "request", first):
@@ -606,7 +606,7 @@ def test_photo_pixels_endpoint(immich_client):
 
 
 def test_photo_not_configured(client):
-    main._PHOTO.update(id=None, taken=None, chosen_at=0, key=None)
+    main._PHOTO.update(id=None, taken=None, chosen_at=0, served_at=0, key=None, recent=[])
     main.save_settings(_photo_settings())
     with mock.patch.object(main, "IMMICH_URL", ""), mock.patch.object(main, "IMMICH_API_KEY", ""), \
          mock.patch.object(main.requests, "get", FakeTfl()):
@@ -625,10 +625,10 @@ def test_form_saves_photo_settings_and_lists_albums(immich_client):
     albums = [{"id": "a2", "albumName": "Trips", "assetCount": 40}, {"id": "a1", "albumName": "Family", "assetCount": 12}]
     with mock.patch.object(main.requests, "request", FakeImmich(albums=albums)), \
          mock.patch.object(main.requests, "get", FakeTfl()):
-        resp = immich_client.post("/", data=_form(mode="photo", photo_source="album", photo_album="a2", photo_minutes="30"))
+        resp = immich_client.post("/", data=_form(mode="photo", photo_source="album", photo_album="a2", photo_interval="120"))
         assert resp.status_code == 302
         html = immich_client.get("/").get_data(as_text=True)
-    assert main.load_settings()["photo"] == {"source": "album", "album_id": "a2", "minutes": 30}
+    assert main.load_settings()["photo"] == {"source": "album", "album_id": "a2", "interval": 120}
     assert html.index("Family (12)") < html.index("Trips (40)")
     assert '<option value="a2" selected>Trips (40)</option>' in html
 
@@ -638,3 +638,69 @@ def test_album_source_needs_an_album(immich_client):
          mock.patch.object(main.requests, "get", FakeTfl()):
         resp = immich_client.post("/", data=_form(photo_source="album", photo_album=""))
     assert resp.status_code == 400 and "Pick an album" in resp.get_data(as_text=True)
+
+
+
+class SequenceImmich(FakeImmich):
+    """Favourites come back in a fixed order, one per random search."""
+
+    def __init__(self, ids):
+        super().__init__()
+        self.queue = list(ids)
+
+    def __call__(self, method, url, headers=None, params=None, json=None, timeout=None):
+        if url.endswith("/api/search/random"):
+            resp = mock.Mock(status_code=200, ok=True)
+            resp.json.return_value = [_asset(self.queue.pop(0))] if self.queue else []
+            return resp
+        return super().__call__(method, url, headers, params, json, timeout)
+
+
+def _shown(client):
+    return client.get("/display").get_json()["items"][0]["id"]
+
+
+def test_default_interval_is_30_seconds():
+    assert main.DEFAULT_SETTINGS["photo"]["interval"] == 30
+
+
+def test_photo_changes_after_30_seconds(immich_client):
+    main.save_settings(_photo_settings(source="favorites"))
+    with mock.patch.object(main.requests, "request", SequenceImmich(["a", "b"])):
+        assert _shown(immich_client) == "a"
+        main._PHOTO["chosen_at"] -= 29
+        assert _shown(immich_client) == "a"
+        main._PHOTO["chosen_at"] -= 2
+        assert _shown(immich_client) == "b"
+
+
+def test_new_photo_when_screen_comes_back_on(immich_client):
+    main.save_settings(_photo_settings(source="favorites", interval=3600))
+    with mock.patch.object(main.requests, "request", SequenceImmich(["a", "b"])):
+        assert _shown(immich_client) == "a"
+        # The board stops asking for the photo while the screen is off...
+        main._PHOTO["served_at"] -= main.PHOTO_ABSENT_SECONDS + 1
+        # ...and gets a new one when it's back on.
+        assert _shown(immich_client) == "b"
+
+
+def test_next_photo_endpoint(immich_client):
+    main.save_settings(_photo_settings(source="favorites", interval=3600))
+    with mock.patch.object(main.requests, "request", SequenceImmich(["a", "b"])):
+        assert _shown(immich_client) == "a"
+        assert immich_client.post("/photo/next").get_json() == {"id": "b"}
+        assert _shown(immich_client) == "b"
+
+
+def test_recent_photos_not_repeated(immich_client):
+    main.save_settings(_photo_settings(source="favorites"))
+    with mock.patch.object(main.requests, "request", SequenceImmich(["a", "a", "a", "c"])):
+        assert _shown(immich_client) == "a"
+        assert immich_client.post("/photo/next").get_json() == {"id": "c"}
+
+
+def test_old_minutes_setting_ignored(client):
+    os.makedirs(os.path.dirname(main.SETTINGS_FILE))
+    with open(main.SETTINGS_FILE, "w") as f:
+        json.dump({"photo": {"source": "favorites", "album_id": "", "minutes": 10}}, f)
+    assert main.load_settings()["photo"] == {"source": "favorites", "album_id": "", "interval": 30}

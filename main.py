@@ -143,8 +143,9 @@ DEFAULT_SETTINGS = {
         # "favorites": any favourite, "album": any photo in album_id.
         "source": "memories",
         "album_id": "",
-        # A new photo every this many minutes.
-        "minutes": 10,
+        # A new photo every this many seconds (the board checks in every
+        # 15s, so changes land within 15s of this).
+        "interval": 30,
     },
 }
 
@@ -612,7 +613,12 @@ PHOTO_SOURCES = {
     "favorites": "Random favourite",
     "album": "Random from an album",
 }
-_PHOTO = {"id": None, "taken": None, "chosen_at": 0, "key": None}
+PHOTO_INTERVALS = {15: "15 seconds", 30: "30 seconds", 60: "1 minute", 120: "2 minutes",
+                   300: "5 minutes", 600: "10 minutes", 1800: "30 minutes", 3600: "1 hour"}
+# If the board hasn't asked for the photo for this long, the screen was
+# off: show a new photo when it comes back on.
+PHOTO_ABSENT_SECONDS = 45
+_PHOTO = {"id": None, "taken": None, "chosen_at": 0, "served_at": 0, "key": None, "recent": []}
 _PHOTO_PIXELS = {}  # asset id -> RGB565 bytes (last couple only)
 
 
@@ -693,22 +699,43 @@ def years_ago(taken, today):
     return "1 month ago" if months == 1 else f"{months} months ago"
 
 
+def _choose_photo(cfg, key, now):
+    """Pick a new photo, avoiding the last few shown."""
+    asset = None
+    try:
+        for _ in range(4):
+            asset = pick_photo(cfg)
+            if not asset or asset["id"] not in _PHOTO["recent"]:
+                break
+    except (ImmichError, ValueError) as e:
+        print(f"Photo: {e}")
+        asset = None
+    if asset:
+        recent = (_PHOTO["recent"] + [asset["id"]])[-10:]
+        _PHOTO.update(id=asset["id"], taken=_taken(asset), chosen_at=now, key=key, recent=recent)
+    elif _PHOTO["key"] != key:
+        _PHOTO.update(id=None, taken=None, chosen_at=now, key=key)
+
+
+def next_photo(settings=None):
+    """Move on to another photo now (the board's long BOOT press)."""
+    cfg = (settings or load_settings())["photo"]
+    _choose_photo(cfg, (cfg["source"], cfg["album_id"]), time.time())
+
+
 def get_photo(settings=None):
-    """[{id, taken, ago, url}] for the current photo; a new one every
-    `minutes` or when the settings change. [] if none is available."""
+    """[{id, taken, ago, url}] for the current photo. A new one every
+    `interval` seconds, whenever the screen comes back on (the board
+    stopped asking for a while), or when the settings change. [] if none
+    is available."""
     cfg = (settings or load_settings())["photo"]
     key = (cfg["source"], cfg["album_id"])
     now = time.time()
-    if _PHOTO["id"] is None or _PHOTO["key"] != key or now - _PHOTO["chosen_at"] >= cfg["minutes"] * 60:
-        try:
-            asset = pick_photo(cfg)
-        except (ImmichError, ValueError) as e:
-            print(f"Photo: {e}")
-            asset = None
-        if asset:
-            _PHOTO.update(id=asset["id"], taken=_taken(asset), chosen_at=now, key=key)
-        elif _PHOTO["key"] != key:
-            _PHOTO.update(id=None, taken=None, chosen_at=now, key=key)
+    if (_PHOTO["id"] is None or _PHOTO["key"] != key
+            or now - _PHOTO["chosen_at"] >= cfg["interval"]
+            or now - _PHOTO["served_at"] >= PHOTO_ABSENT_SECONDS):
+        _choose_photo(cfg, key, now)
+    _PHOTO["served_at"] = now
     if not _PHOTO["id"]:
         return []
     taken = _PHOTO["taken"]
@@ -720,6 +747,12 @@ def get_photo(settings=None):
         "width": PHOTO_W,
         "height": PHOTO_H,
     }]
+
+
+@app.route("/photo/next", methods=["POST"])
+def photo_next():
+    next_photo()
+    return jsonify({"id": _PHOTO["id"]})
 
 
 def to_rgb565(image_bytes, width=PHOTO_W, height=PHOTO_H):
@@ -841,6 +874,7 @@ def _render_form(settings, errors=(), saved=False, status=200):
         max_windows=MAX_WINDOWS,
         screen_summary=screen_summary(settings),
         photo_sources=PHOTO_SOURCES,
+        photo_intervals=PHOTO_INTERVALS,
         albums=immich_albums(),
         immich_ready=bool(IMMICH_URL and IMMICH_API_KEY),
         errors=list(errors),
@@ -950,14 +984,13 @@ def _parse_form(form, current):
     photo["album_id"] = form.get("photo_album", photo["album_id"]).strip()
     if photo["source"] == "album" and not photo["album_id"]:
         errors.append("Pick an album for the photos.")
-    raw = form.get("photo_minutes", str(photo["minutes"])).strip()
     try:
-        value = int(raw)
-        if not 1 <= value <= 1440:
+        value = int(form.get("photo_interval", photo["interval"]))
+        if value not in PHOTO_INTERVALS:
             raise ValueError
-        photo["minutes"] = value
+        photo["interval"] = value
     except ValueError:
-        errors.append("Photo change time must be a whole number of minutes from 1 to 1440.")
+        errors.append("Pick how often the photo changes.")
 
     general = s["general"]
     screen = form.get("screen", general["screen"])

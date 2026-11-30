@@ -37,7 +37,10 @@ Project contents
     morning/afternoon/evening, a "what to wear" tip, whether an umbrella
     is needed, and which day to focus on. Cached 10 min.
   - GET /photo/<id>.rgb565 — the current photo, cropped to 320x155 and
-    converted to raw RGB565 (little-endian) for the board
+    converted to raw RGB565 (little-endian) for the board. A new photo
+    every 30s by default (set on the form), and each time the screen
+    comes on.
+  - POST /photo/next — skip to another photo (holding the BOOT button)
   - GET /health — simple health check
 - templates/settings.html — the web form
 - board/
@@ -49,7 +52,8 @@ Project contents
     drawn icons and the what-to-wear tip, on white. All share the clock / countdown /
     last-fetch bottom row and show the LED colour the server sends.
     Screen and LED follow the schedule. BOOT button: wakes the screen
-    when it's off, otherwise next display. RST button: reboot (the screen
+    when it's off, otherwise next display; hold it on the photo display
+    for the next photo. RST button: reboot (the screen
     then shows for the wake time).
   - secrets.example.h — copy to secrets.h (git-ignored): Wi-Fi and
     SERVER_URL only
