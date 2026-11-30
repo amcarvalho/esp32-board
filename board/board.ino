@@ -37,8 +37,8 @@
  *   minor / red severe or closed / grey overnight), and disruption
  *   details that scroll when they don't fit
  * - 1 line: one big card with the name and pill on top and the disruption
- *   details below in large wrapped text (smaller if needed; pages through
- *   if it still doesn't fit)
+ *   details below in large wrapped text, scrolling up smoothly in a loop
+ *   if it doesn't fit
  *
  * WEATHER display (light)
  * - Today and tomorrow side by side: drawn icon, high/low, summary, rain
@@ -183,17 +183,27 @@ int scrollOffset[MAX_LINES];
 int reasonWidth[MAX_LINES];
 
 // ---- tube, single line ----
+const int S_X = 4, S_Y = 2, S_W = SCREEN_WIDTH - 8, S_H = 148;
+const int S_BAND_H = 50;    // top band: colour block + pill
+const int S_BLOCK_W = 176;  // colour block with the line name
+const int S_TEXT_X = S_X + 12;
+const int S_TEXT_Y = S_Y + S_BAND_H + 7;
+const int S_TEXT_W = S_W - 24;
+const int S_TEXT_H = S_Y + S_H - 5 - S_TEXT_Y;
 int tubeLayout = 0;             // 1 or 3 as currently drawn; 0 = nothing yet
 String singleKey;               // last single-line item drawn
 std::vector<String> singleText; // wrapped disruption text
-const uint8_t *singleFont = nullptr;
-int singleLineH = 0;
-int singlePerPage = 1;
-int singlePage = 0;
-int singlePages = 1;
 bool singleIsNote = false;      // "No reported disruption" etc.
-unsigned long lastPageAt = 0;
-const unsigned long PAGE_MS = 6000;
+bool singleScrolls = false;     // text taller than the area
+int singleOffset = 0;           // scroll position in pixels
+unsigned long singleScrollAt = 0;
+unsigned long singlePauseUntil = 0;
+Arduino_Canvas *singleCanvas = nullptr;  // off-screen text area: no flicker
+#define FONT_REASON u8g2_font_helvR18_tr
+const int S_LINE_H = 23;                 // line height for FONT_REASON
+const unsigned long S_SCROLL_MS = 40;    // one pixel per tick
+const unsigned long S_PAUSE_MS = 2500;   // pause at the start of each loop
+const int S_SCROLL_GAP = 30;             // space before the text repeats
 
 // ---- weather ----
 String weatherKey;    // last items drawn, to redraw only on change
@@ -310,6 +320,9 @@ void setup() {
     scrollOffset[i] = 0;
     reasonWidth[i] = 0;
   }
+  singleCanvas = new Arduino_Canvas(S_TEXT_W, S_TEXT_H, gfx, S_TEXT_X, S_TEXT_Y);
+  singleCanvas->begin(GFX_SKIP_OUTPUT_BEGIN);
+  singleCanvas->setUTF8Print(true);
 
 #ifdef DISPLAY_URL
   displayUrl = DISPLAY_URL;
@@ -379,9 +392,12 @@ void loop() {
     lastScrollAt = now;
     for (int i = 0; i < lineCount; i++) drawReason(i, true);
   }
-  if (currentMode == MODE_TUBE && tubeLayout == 1 && singlePages > 1 && now - lastPageAt >= PAGE_MS) {
-    lastPageAt = now;
-    singlePage = (singlePage + 1) % singlePages;
+  if (currentMode == MODE_TUBE && tubeLayout == 1 && singleScrolls &&
+      (long)(now - singlePauseUntil) >= 0 && now - singleScrollAt >= S_SCROLL_MS) {
+    singleScrollAt = now;
+    int cycle = (int)singleText.size() * S_LINE_H + S_SCROLL_GAP;
+    singleOffset = (singleOffset + 1) % cycle;
+    if (singleOffset == 0) singlePauseUntil = now + S_PAUSE_MS;
     drawSingleText();
   }
 
@@ -785,17 +801,6 @@ void drawBlock(int x, int y, int w, int h, Rgb base) {
 }
 
 // ---------- single-line layout ----------
-const int S_X = 4, S_Y = 2, S_W = SCREEN_WIDTH - 8, S_H = 148;
-const int S_BAND_H = 50;    // top band: colour block + pill
-const int S_BLOCK_W = 176;  // colour block with the line name
-const int S_TEXT_X = S_X + 12;
-const int S_TEXT_Y = S_Y + S_BAND_H + 9;
-const int S_TEXT_W = S_W - 24;
-const int S_TEXT_H = S_Y + S_H - 6 - S_TEXT_Y;
-
-// Fonts tried for the disruption text, largest first, with line heights.
-const uint8_t *const S_FONTS[] = {u8g2_font_helvR14_tr, u8g2_font_helvR12_tr, u8g2_font_helvR10_tr};
-const int S_LINE_H[] = {18, 16, 13};
 
 // Word-wrap text into lines that fit maxW pixels in the current font.
 std::vector<String> wrapText(Arduino_GFX *g, const String &text, int maxW) {
@@ -878,48 +883,46 @@ void showTubeSingle(JsonObject l) {
   singleIsNote = reason.length() == 0;
   String text = singleIsNote ? (level == CLOSED ? "Closed for the night" : (level == GOOD ? "No reported disruption" : ""))
                              : reason;
-  int choice = 2;
-  for (int f = 0; f < 3; f++) {
-    gfx->setFont(S_FONTS[f]);
-    std::vector<String> lines = wrapText(gfx, text, S_TEXT_W);
-    if ((int)lines.size() * S_LINE_H[f] <= S_TEXT_H || f == 2) {
-      choice = f;
-      singleText = lines;
-      break;
-    }
-  }
-  singleFont = S_FONTS[choice];
-  singleLineH = S_LINE_H[choice];
-  singlePerPage = max(1, S_TEXT_H / singleLineH);
-  if ((int)singleText.size() > singlePerPage) {
-    singlePerPage = max(1, (S_TEXT_H - 12) / singleLineH);  // room for the "1/3" marker
-  }
-  singlePages = max(1, (int)((singleText.size() + singlePerPage - 1) / singlePerPage));
-  singlePage = 0;
-  lastPageAt = millis();
+  singleCanvas->setFont(FONT_REASON);
+  singleCanvas->setTextSize(1);
+  singleText = wrapText(singleCanvas, text, S_TEXT_W);
+  singleScrolls = (int)singleText.size() * S_LINE_H > S_TEXT_H;
+  singleOffset = 0;
+  singlePauseUntil = millis() + S_PAUSE_MS;
   drawSingleText();
 }
 
+// The text area, drawn off-screen then copied. When the text is taller
+// than the area it's drawn twice, one copy after the other, so the loop
+// is seamless.
 void drawSingleText() {
-  gfx->fillRect(S_TEXT_X - 2, S_TEXT_Y, S_TEXT_W + 4, S_TEXT_H + 2, COL_CARD);
-  gfx->setFont(singleFont);
-  gfx->setTextSize(1);
-  int first = singlePage * singlePerPage;
-  int count = min(singlePerPage, (int)singleText.size() - first);
-  // A short note sits in the middle; real details start at the top.
-  int top = singleIsNote ? S_TEXT_Y + (S_TEXT_H - count * singleLineH) / 2 : S_TEXT_Y;
-  for (int i = 0; i < count; i++) {
-    const String &line = singleText[first + i];
-    int x = singleIsNote ? S_TEXT_X + (S_TEXT_W - textWidth(gfx, line)) / 2 : S_TEXT_X;
-    drawTextCentredY(gfx, singleFont, line, x, top + i * singleLineH, singleLineH,
-                     singleIsNote ? COL_DIM : COL_TEXT);
+  Arduino_Canvas *c = singleCanvas;
+  c->fillScreen(COL_CARD);
+  c->setFont(FONT_REASON);
+  c->setTextSize(1);
+  c->setTextWrap(false);
+  int n = singleText.size();
+  int blockH = n * S_LINE_H;
+
+  if (singleIsNote) {
+    // Short note: centred, grey.
+    int top = (S_TEXT_H - blockH) / 2;
+    for (int i = 0; i < n; i++) {
+      int x = (S_TEXT_W - textWidth(c, singleText[i])) / 2;
+      drawTextCentredY(c, FONT_REASON, singleText[i], x, top + i * S_LINE_H, S_LINE_H, COL_DIM);
+    }
+  } else {
+    int copies = singleScrolls ? 2 : 1;
+    for (int k = 0; k < copies; k++) {
+      int base = k * (blockH + S_SCROLL_GAP) - singleOffset;
+      for (int i = 0; i < n; i++) {
+        int y = base + i * S_LINE_H;
+        if (y + S_LINE_H < 0 || y > S_TEXT_H) continue;  // off the area
+        drawTextCentredY(c, FONT_REASON, singleText[i], 0, y, S_LINE_H, COL_TEXT);
+      }
+    }
   }
-  if (singlePages > 1) {
-    String marker = String(singlePage + 1) + "/" + String(singlePages);
-    gfx->setFont(FONT_SMALL);
-    drawTextCentredY(gfx, FONT_SMALL, marker, S_X + S_W - 10 - textWidth(gfx, marker),
-                     S_Y + S_H - 12, 10, COL_DIM);
-  }
+  c->flush();
 }
 
 // What goes under the pill: the disruption reason, or a short note.
