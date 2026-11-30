@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The ESP32 board: dark body, white screen with three line-status
+       bars (Victoria, District, Central colours) and the green LED. -->
+  <rect x="3" y="9" width="58" height="46" rx="10" fill="#16181d"/>
+  <rect x="9" y="15" width="46" height="30" rx="4" fill="#ffffff"/>
+  <rect x="13" y="19" width="38" height="6" rx="2" fill="#0098D4"/>
+  <rect x="13" y="27" width="28" height="6" rx="2" fill="#00782A"/>
+  <rect x="13" y="35" width="33" height="6" rx="2" fill="#E32017"/>
+  <circle cx="51" cy="50" r="2.6" fill="#00C853"/>
+</svg>

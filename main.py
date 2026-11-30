@@ -1135,6 +1135,12 @@ def weather():
     return jsonify(get_weather())
 
 
+@app.route("/favicon.ico")
+def favicon():
+    """Browsers ask for this by default; the page links the SVG."""
+    return app.send_static_file("favicon-32.png")
+
+
 @app.route("/health")
 def health():
     return {"status": "ok"}

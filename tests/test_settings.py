@@ -763,3 +763,16 @@ def test_form_rotation_errors(client, ticked, message):
     with mock.patch.object(main.requests, "get", FakeTfl()):
         resp = client.post("/", data=form)
     assert resp.status_code == 400 and message in resp.get_data(as_text=True)
+
+
+# ---------- favicon ----------
+
+def test_favicon_files_served_and_linked(client):
+    for path, kind in (("/static/favicon.svg", "image/svg+xml"), ("/static/favicon-32.png", "image/png"),
+                       ("/static/apple-touch-icon.png", "image/png"), ("/favicon.ico", "image/png")):
+        resp = client.get(path)
+        assert resp.status_code == 200 and resp.mimetype == kind, path
+    with mock.patch.object(main.requests, "get", FakeTfl()):
+        html = client.get("/").get_data(as_text=True)
+    assert 'rel="icon" href="/static/favicon.svg"' in html
+    assert 'rel="apple-touch-icon" href="/static/apple-touch-icon.png"' in html

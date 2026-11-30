@@ -10,6 +10,7 @@ on:
     paths:
       - main.py
       - templates/**
+      - static/**
       - requirements.txt
       - Dockerfile
       - tests/**

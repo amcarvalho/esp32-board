@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy app code
 COPY main.py .
 COPY templates/ templates/
+COPY static/ static/
 
 # Chosen display mode is stored here; mount a volume to keep it.
 RUN mkdir -p /data
