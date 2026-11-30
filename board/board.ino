@@ -47,7 +47,13 @@
  * - The day that matters now (today, or tomorrow in the evening) has a
  *   blue outline; the place name is in the bottom row
  *
- * All displays have the same bottom row:
+ * PHOTO display (black)
+ * - A photo from the user's Immich library, already cropped to 320x155
+ *   and converted to RGB565 by the server; streamed and drawn row by row
+ *   (so it barely uses memory). Downloaded only when the photo changes.
+ * - Bottom row: date taken, "N years ago", clock.
+ *
+ * The other displays share this bottom row:
  *     Left: current London time HH:MM:SS
  *     Center: countdown to next fetch
  *     Right: last successful fetch HH:MM:SS
@@ -128,11 +134,12 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_WEATHER, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_WEATHER, MODE_PHOTO, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 String displayUrl;
 String nextModeUrl;
+String serverRoot;  // e.g. http://host:8008
 time_t lastFetchTime = 0;
 bool haveData = false;
 unsigned long nextFetchAt = 0;
@@ -204,6 +211,12 @@ const int S_LINE_H = 23;                 // line height for FONT_REASON
 const unsigned long S_SCROLL_MS = 40;    // one pixel per tick
 const unsigned long S_PAUSE_MS = 2500;   // pause at the start of each loop
 const int S_SCROLL_GAP = 30;             // space before the text repeats
+
+// ---- photo ----
+String photoId;       // photo on screen ("" = none yet)
+String photoTaken;    // e.g. "30 Nov 2019"
+String photoAgo;      // e.g. "7 years ago"
+uint16_t photoRow[320];
 
 // ---- weather ----
 String weatherKey;    // last items drawn, to redraw only on change
@@ -332,6 +345,7 @@ void setup() {
 #endif
   nextModeUrl = displayUrl;
   nextModeUrl.replace("/display", "/mode/next");
+  serverRoot = displayUrl.substring(0, displayUrl.lastIndexOf('/'));
 
   showMessage("Connecting to Wi-Fi...", ORANGE);
 
@@ -523,6 +537,7 @@ void fetchAndDisplay() {
   if (modeName == "bus") mode = MODE_BUS;
   else if (modeName == "tube") mode = MODE_TUBE;
   else if (modeName == "weather") mode = MODE_WEATHER;
+  else if (modeName == "photo") mode = MODE_PHOTO;
 
   bool switched = mode != currentMode || (mode == MODE_UNKNOWN && modeName != unknownModeName);
   if (switched) {
@@ -537,12 +552,14 @@ void fetchAndDisplay() {
     tubeLayout = 0;
     singleKey = "";
     weatherKey = "";
+    photoId = "";
   }
 
   JsonArray items = doc["items"].as<JsonArray>();
   if (mode == MODE_TUBE) showTube(items);
   else if (mode == MODE_BUS) showBuses(items, switched);
   else if (mode == MODE_WEATHER) showWeather(items, doc["title"] | "");
+  else if (mode == MODE_PHOTO) showPhoto(items);
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
   setLED(doc["led"] | "");
@@ -1136,16 +1153,86 @@ void drawWeatherIcon(const String &kind, int cx, int cy, int size) {
 }
 
 // =====================================================================
+//                               PHOTO
+// =====================================================================
+void showPhoto(JsonArray items) {
+  if (items.size() == 0) {
+    if (photoId != "none") {
+      photoId = "none";
+      photoTaken = photoAgo = "";
+      showMessage("No photo available", footerColour());
+      lastSecondShown = -1;
+    }
+    return;
+  }
+  JsonObject p = items[0];
+  String taken = p["taken"] | "";
+  String ago = p["ago"] | "";
+  if (taken != photoTaken || ago != photoAgo) {
+    photoTaken = taken;
+    photoAgo = ago;
+    lastSecondShown = -1;  // bottom row shows the date
+  }
+  String id = p["id"] | "";
+  if (id == photoId) return;
+  int w = min((int)(p["width"] | 320), 320);
+  int h = min((int)(p["height"] | 155), (int)BOTTOM_ROW_Y);
+  Serial.print("Photo: ");
+  Serial.println(id);
+  if (drawPhoto(serverRoot + String(p["url"] | ""), w, h)) {
+    photoId = id;
+  } else if (photoId == "" || photoId == "none") {
+    showMessage("Couldn't load the photo", footerColour());
+  }
+  // On failure the next fetch tries again.
+}
+
+// Stream raw RGB565 pixels (little-endian, row by row) onto the screen.
+bool drawPhoto(const String &url, int w, int h) {
+  HTTPClient http;
+  http.setTimeout(10000);
+  http.begin(url);
+  if (http.GET() != HTTP_CODE_OK) {
+    http.end();
+    return false;
+  }
+  WiFiClient *stream = http.getStreamPtr();
+  uint8_t *bytes = (uint8_t *)photoRow;
+  const size_t need = w * 2;
+  for (int y = 0; y < h; y++) {
+    size_t got = 0;
+    unsigned long lastData = millis();
+    while (got < need) {
+      int avail = stream->available();
+      if (avail > 0) {
+        got += stream->readBytes(bytes + got, min((size_t)avail, need - got));
+        lastData = millis();
+      } else if (!http.connected() || millis() - lastData > 5000) {
+        http.end();
+        return false;
+      } else {
+        delay(1);
+      }
+    }
+    gfx->draw16bitRGBBitmap(0, y, photoRow, w, 1);
+  }
+  http.end();
+  return true;
+}
+
+// =====================================================================
 //                          SHARED DRAWING
 // =====================================================================
 // Bus: black. Tube and weather: white.
 uint16_t screenBg() {
+  if (currentMode == MODE_PHOTO) return BLACK;
   if (currentMode == MODE_TUBE) return WHITE;
   if (currentMode == MODE_WEATHER) return W_BG;
   return BLACK;
 }
 
 uint16_t footerColour() {
+  if (currentMode == MODE_PHOTO) return gfx->color565(190, 190, 190);
   if (currentMode == MODE_TUBE) return COL_FOOTER;
   if (currentMode == MODE_WEATHER) return COL_FOOTER;
   return ORANGE;
@@ -1158,6 +1245,26 @@ void drawBottomRow(int countdown) {
   uint16_t colour = footerColour();
   char buf[9];
   struct tm timeinfo;
+
+  if (currentMode == MODE_PHOTO) {
+    // Date taken (left), how long ago or the wake countdown (centre), clock (right).
+    drawTextCentredY(gfx, FONT_SMALL, photoTaken, 5, BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
+    String mid = photoAgo;
+    if (!scheduledOn && awake()) {
+      unsigned long left = (wakeUntil - millis()) / 1000;
+      char wbuf[24];
+      snprintf(wbuf, sizeof(wbuf), "Screen off in %lu:%02lu", left / 60, left % 60);
+      mid = wbuf;
+    }
+    drawTextCentredY(gfx, FONT_SMALL, mid, (SCREEN_WIDTH - textWidth(gfx, mid)) / 2,
+                     BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
+    time_t now = time(nullptr);
+    localtime_r(&now, &timeinfo);
+    snprintf(buf, sizeof(buf), "%02d:%02d", timeinfo.tm_hour, timeinfo.tm_min);
+    drawTextCentredY(gfx, FONT_SMALL, buf, SCREEN_WIDTH - 5 - textWidth(gfx, buf),
+                     BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
+    return;
+  }
 
   // Current time (left)
   time_t now = time(nullptr);

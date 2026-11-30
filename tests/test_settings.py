@@ -180,6 +180,7 @@ def test_unknown_stop_rejected(client):
 def test_next_mode_cycles(client):
     assert client.post("/mode/next").get_json() == {"mode": "tube"}
     assert client.post("/mode/next").get_json() == {"mode": "weather"}
+    assert client.post("/mode/next").get_json() == {"mode": "photo"}
     assert client.post("/mode/next").get_json() == {"mode": "bus"}
     assert main.get_mode() == "bus"
 
@@ -488,3 +489,152 @@ def test_old_tube_settings_are_migrated(client):
     assert t["layout"] == 3
     assert t["lines"] == ["victoria", "central", "northern"]  # padded to three
     assert t["led_slot"] == 1  # Central
+
+
+
+# ---------- photo (Immich) ----------
+import io
+from datetime import date
+from PIL import Image
+
+
+def _jpeg(colour=(255, 0, 0), size=(64, 48)):
+    buf = io.BytesIO()
+    Image.new("RGB", size, colour).save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def _asset(asset_id, when="2019-11-30T10:00:00.000Z", kind="IMAGE"):
+    return {"id": asset_id, "type": kind, "localDateTime": when, "isTrashed": False}
+
+
+class FakeImmich:
+    """Stands in for requests.request against Immich."""
+
+    def __init__(self, memories=(), favorites=(), album=(), albums=(), status=200):
+        self.memories, self.favorites, self.album = list(memories), list(favorites), list(album)
+        self.albums, self.status, self.calls = list(albums), status, []
+
+    def __call__(self, method, url, headers=None, params=None, json=None, timeout=None):
+        path = url[len(main.IMMICH_URL):]
+        self.calls.append((method, path, json))
+        assert headers == {"x-api-key": "test-key"}
+        resp = mock.Mock(status_code=self.status, ok=self.status == 200)
+        if path == "/api/memories":
+            resp.json.return_value = [{"assets": self.memories}] if self.memories else []
+        elif path == "/api/search/random":
+            pool = self.album if json.get("albumIds") else self.favorites
+            resp.json.return_value = pool[:1]
+        elif path == "/api/albums":
+            resp.json.return_value = self.albums
+        elif path.endswith("/thumbnail"):
+            resp.content = _jpeg()
+        return resp
+
+
+@pytest.fixture
+def immich_client(client):
+    main._PHOTO.update(id=None, taken=None, chosen_at=0, key=None)
+    main._PHOTO_PIXELS.clear()
+    with mock.patch.object(main, "IMMICH_URL", "http://immich.test"), \
+         mock.patch.object(main, "IMMICH_API_KEY", "test-key"):
+        yield client
+
+
+def _photo_settings(**photo):
+    return {**main.DEFAULT_SETTINGS, "mode": "photo", "photo": {**main.DEFAULT_SETTINGS["photo"], **photo}}
+
+
+def test_to_rgb565_crops_and_packs_little_endian():
+    pixels = main.to_rgb565(_jpeg((255, 0, 0), size=(800, 200)))
+    assert len(pixels) == 320 * 155 * 2
+    assert pixels[0:2] == bytes([0x00, 0xF8])  # pure red = 0xF800
+
+
+@pytest.mark.parametrize("taken,ago", [
+    ("2019-11-30", "7 years ago"), ("2025-11-30", "1 year ago"), ("2025-12-01", "11 months ago"),
+    ("2026-11-29", "Yesterday"), ("2026-11-20", "10 days ago"), ("2026-11-30", "Today"), (None, ""),
+])
+def test_years_ago(taken, ago):
+    assert main.years_ago(taken, date(2026, 11, 30)) == ago
+
+
+def test_photo_on_this_day_skips_videos(immich_client):
+    main.save_settings(_photo_settings())
+    fake = FakeImmich(memories=[_asset("vid", kind="VIDEO"), _asset("img1")])
+    with mock.patch.object(main.requests, "request", fake):
+        body = immich_client.get("/display").get_json()
+    assert body["mode"] == "photo" and body["led"] == "off"
+    item = body["items"][0]
+    assert item["id"] == "img1" and item["url"] == "/photo/img1.rgb565"
+    assert (item["taken"], item["ago"]) == ("30 Nov 2019", "7 years ago")
+
+
+def test_photo_memories_fall_back_to_favourite(immich_client):
+    main.save_settings(_photo_settings())
+    fake = FakeImmich(memories=[], favorites=[_asset("fav", "2022-06-01T09:00:00.000Z")])
+    with mock.patch.object(main.requests, "request", fake):
+        item = immich_client.get("/display").get_json()["items"][0]
+    assert item["id"] == "fav"
+    assert ("POST", "/api/search/random", {"size": 1, "type": "IMAGE", "isFavorite": True}) in fake.calls
+
+
+def test_photo_from_album(immich_client):
+    main.save_settings(_photo_settings(source="album", album_id="a1"))
+    fake = FakeImmich(album=[_asset("alb")])
+    with mock.patch.object(main.requests, "request", fake):
+        assert immich_client.get("/display").get_json()["items"][0]["id"] == "alb"
+    assert ("POST", "/api/search/random", {"size": 1, "type": "IMAGE", "albumIds": ["a1"]}) in fake.calls
+
+
+def test_photo_kept_until_minutes_pass(immich_client):
+    main.save_settings(_photo_settings(source="favorites", minutes=10))
+    first = FakeImmich(favorites=[_asset("one")])
+    second = FakeImmich(favorites=[_asset("two")])
+    with mock.patch.object(main.requests, "request", first):
+        assert immich_client.get("/display").get_json()["items"][0]["id"] == "one"
+    with mock.patch.object(main.requests, "request", second):
+        assert immich_client.get("/display").get_json()["items"][0]["id"] == "one"
+        main._PHOTO["chosen_at"] -= 601
+        assert immich_client.get("/display").get_json()["items"][0]["id"] == "two"
+
+
+def test_photo_pixels_endpoint(immich_client):
+    with mock.patch.object(main.requests, "request", FakeImmich()):
+        resp = immich_client.get("/photo/abc.rgb565")
+    assert resp.status_code == 200 and len(resp.data) == 320 * 155 * 2
+
+
+def test_photo_not_configured(client):
+    main._PHOTO.update(id=None, taken=None, chosen_at=0, key=None)
+    main.save_settings(_photo_settings())
+    with mock.patch.object(main, "IMMICH_URL", ""), mock.patch.object(main, "IMMICH_API_KEY", ""), \
+         mock.patch.object(main.requests, "get", FakeTfl()):
+        assert client.get("/display").get_json()["items"] == []
+        assert "Immich isn" in client.get("/").get_data(as_text=True)
+
+
+def test_bad_key_shown_on_form(immich_client):
+    with mock.patch.object(main.requests, "request", FakeImmich(status=401)), \
+         mock.patch.object(main.requests, "get", FakeTfl()):
+        html = immich_client.get("/").get_data(as_text=True)
+    assert "rejected the API key" in html
+
+
+def test_form_saves_photo_settings_and_lists_albums(immich_client):
+    albums = [{"id": "a2", "albumName": "Trips", "assetCount": 40}, {"id": "a1", "albumName": "Family", "assetCount": 12}]
+    with mock.patch.object(main.requests, "request", FakeImmich(albums=albums)), \
+         mock.patch.object(main.requests, "get", FakeTfl()):
+        resp = immich_client.post("/", data=_form(mode="photo", photo_source="album", photo_album="a2", photo_minutes="30"))
+        assert resp.status_code == 302
+        html = immich_client.get("/").get_data(as_text=True)
+    assert main.load_settings()["photo"] == {"source": "album", "album_id": "a2", "minutes": 30}
+    assert html.index("Family (12)") < html.index("Trips (40)")
+    assert '<option value="a2" selected>Trips (40)</option>' in html
+
+
+def test_album_source_needs_an_album(immich_client):
+    with mock.patch.object(main.requests, "request", FakeImmich()), \
+         mock.patch.object(main.requests, "get", FakeTfl()):
+        resp = immich_client.post("/", data=_form(photo_source="album", photo_album=""))
+    assert resp.status_code == 400 and "Pick an album" in resp.get_data(as_text=True)

@@ -1,12 +1,15 @@
 import copy
+import io
 import json
 import os
+import random
 import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import requests
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request, url_for
+from PIL import Image, ImageOps
 
 TFL_APP_ID = os.getenv("TFL_APP_ID")
 TFL_APP_KEY = os.getenv("TFL_APP_KEY")
@@ -41,6 +44,11 @@ MODES = {
         "name": "Weather",
         "icon": "🌤️",
         "desc": "Today and tomorrow, to decide what to wear",
+    },
+    "photo": {
+        "name": "Photo",
+        "icon": "🖼️",
+        "desc": "A photo from your Immich library",
     },
 }
 
@@ -129,6 +137,14 @@ DEFAULT_SETTINGS = {
         # "rain": LED blue if an umbrella is needed on the highlighted day,
         # green if not. "off": LED off.
         "led": "rain",
+    },
+    "photo": {
+        # "memories": on this day in past years (falls back to favourites),
+        # "favorites": any favourite, "album": any photo in album_id.
+        "source": "memories",
+        "album_id": "",
+        # A new photo every this many minutes.
+        "minutes": 10,
     },
 }
 
@@ -587,6 +603,156 @@ def weather_led(days, settings=None):
     return "blue" if focus["umbrella"] else "green"
 
 
+# ================= PHOTO (IMMICH) =================
+IMMICH_URL = os.getenv("IMMICH_URL", "").rstrip("/")
+IMMICH_API_KEY = os.getenv("IMMICH_API_KEY", "")
+PHOTO_W, PHOTO_H = 320, 155  # the screen above the bottom row
+PHOTO_SOURCES = {
+    "memories": "On this day (past years), else a favourite",
+    "favorites": "Random favourite",
+    "album": "Random from an album",
+}
+_PHOTO = {"id": None, "taken": None, "chosen_at": 0, "key": None}
+_PHOTO_PIXELS = {}  # asset id -> RGB565 bytes (last couple only)
+
+
+class ImmichError(Exception):
+    pass
+
+
+def immich(method, path, **kwargs):
+    if not (IMMICH_URL and IMMICH_API_KEY):
+        raise ImmichError("Immich isn't set up (IMMICH_URL / IMMICH_API_KEY).")
+    try:
+        r = requests.request(method, IMMICH_URL + path, headers={"x-api-key": IMMICH_API_KEY},
+                             timeout=10, **kwargs)
+    except requests.RequestException as e:
+        raise ImmichError(f"Can't reach Immich: {e}") from e
+    if r.status_code in (401, 403):
+        raise ImmichError("Immich rejected the API key.")
+    if not r.ok:
+        raise ImmichError(f"Immich error {r.status_code}.")
+    return r
+
+
+def immich_albums():
+    """[(id, "Name (N)")], or None if Immich isn't set up or reachable."""
+    try:
+        albums = immich("GET", "/api/albums").json()
+    except (ImmichError, ValueError):
+        return None
+    albums.sort(key=lambda a: a.get("albumName", "").lower())
+    return [(a["id"], f'{a.get("albumName", "Untitled")} ({a.get("assetCount", 0)})') for a in albums]
+
+
+def _images(assets):
+    return [a for a in assets or [] if a.get("type") == "IMAGE" and not a.get("isTrashed")]
+
+
+def _random_photo(**filters):
+    body = {"size": 1, "type": "IMAGE", **filters}
+    found = _images(immich("POST", "/api/search/random", json=body).json())
+    return found[0] if found else None
+
+
+def _memory_photo(today):
+    memories = immich("GET", "/api/memories", params={"for": today.isoformat()}).json()
+    candidates = [a for m in memories or [] for a in _images(m.get("assets"))]
+    return random.choice(candidates) if candidates else None
+
+
+def pick_photo(cfg, today=None):
+    """An Immich asset dict for the configured source, or None."""
+    today = today or _local_now().date()
+    if cfg["source"] == "album" and cfg["album_id"]:
+        return _random_photo(albumIds=[cfg["album_id"]])
+    if cfg["source"] == "memories":
+        return _memory_photo(today) or _random_photo(isFavorite=True)
+    return _random_photo(isFavorite=True)
+
+
+def _taken(asset):
+    """The local date the photo was taken, "YYYY-MM-DD", if known."""
+    when = asset.get("localDateTime") or asset.get("fileCreatedAt") or ""
+    return when[:10] or None
+
+
+def years_ago(taken, today):
+    if not taken:
+        return ""
+    t = datetime.strptime(taken, "%Y-%m-%d").date()
+    years = today.year - t.year - ((today.month, today.day) < (t.month, t.day))
+    if years >= 1:
+        return "1 year ago" if years == 1 else f"{years} years ago"
+    days = (today - t).days
+    if days <= 0:
+        return "Today"
+    if days < 31:
+        return "Yesterday" if days == 1 else f"{days} days ago"
+    months = (today.year - t.year) * 12 + today.month - t.month - (today.day < t.day)
+    return "1 month ago" if months == 1 else f"{months} months ago"
+
+
+def get_photo(settings=None):
+    """[{id, taken, ago, url}] for the current photo; a new one every
+    `minutes` or when the settings change. [] if none is available."""
+    cfg = (settings or load_settings())["photo"]
+    key = (cfg["source"], cfg["album_id"])
+    now = time.time()
+    if _PHOTO["id"] is None or _PHOTO["key"] != key or now - _PHOTO["chosen_at"] >= cfg["minutes"] * 60:
+        try:
+            asset = pick_photo(cfg)
+        except (ImmichError, ValueError) as e:
+            print(f"Photo: {e}")
+            asset = None
+        if asset:
+            _PHOTO.update(id=asset["id"], taken=_taken(asset), chosen_at=now, key=key)
+        elif _PHOTO["key"] != key:
+            _PHOTO.update(id=None, taken=None, chosen_at=now, key=key)
+    if not _PHOTO["id"]:
+        return []
+    taken = _PHOTO["taken"]
+    return [{
+        "id": _PHOTO["id"],
+        "taken": datetime.strptime(taken, "%Y-%m-%d").strftime("%-d %b %Y") if taken else "",
+        "ago": years_ago(taken, _local_now().date()),
+        "url": f"/photo/{_PHOTO['id']}.rgb565",
+        "width": PHOTO_W,
+        "height": PHOTO_H,
+    }]
+
+
+def to_rgb565(image_bytes, width=PHOTO_W, height=PHOTO_H):
+    """Crop to fill width x height and return raw RGB565 pixels,
+    little-endian, row by row: what the board's display takes."""
+    img = Image.open(io.BytesIO(image_bytes))
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    img = ImageOps.fit(img, (width, height), method=Image.Resampling.LANCZOS)
+    rgb = img.tobytes()  # r, g, b, r, g, b, ...
+    out = bytearray(width * height * 2)
+    for p in range(width * height):
+        r, g, b = rgb[3 * p], rgb[3 * p + 1], rgb[3 * p + 2]
+        v = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
+        out[2 * p] = v & 0xFF
+        out[2 * p + 1] = v >> 8
+    return bytes(out)
+
+
+@app.route("/photo/<asset_id>.rgb565")
+def photo_pixels(asset_id):
+    if asset_id not in _PHOTO_PIXELS:
+        try:
+            preview = immich("GET", f"/api/assets/{asset_id}/thumbnail", params={"size": "preview"}).content
+            pixels = to_rgb565(preview)
+        except (ImmichError, OSError) as e:
+            print(f"Photo {asset_id}: {e}")
+            abort(502)
+        while len(_PHOTO_PIXELS) >= 2:
+            _PHOTO_PIXELS.pop(next(iter(_PHOTO_PIXELS)))
+        _PHOTO_PIXELS[asset_id] = pixels
+    return Response(_PHOTO_PIXELS[asset_id], mimetype="application/octet-stream")
+
+
 # ================= SCREEN SCHEDULE =================
 def _local_now():
     return datetime.now(LOCAL_TZ)
@@ -674,6 +840,9 @@ def _render_form(settings, errors=(), saved=False, status=200):
         day_names=DAY_NAMES,
         max_windows=MAX_WINDOWS,
         screen_summary=screen_summary(settings),
+        photo_sources=PHOTO_SOURCES,
+        albums=immich_albums(),
+        immich_ready=bool(IMMICH_URL and IMMICH_API_KEY),
         errors=list(errors),
         saved=saved,
         seen_ago=_seen_ago(),
@@ -772,6 +941,24 @@ def _parse_form(form, current):
     if led in ("rain", "off"):
         weather["led"] = led
 
+    photo = s["photo"]
+    source = form.get("photo_source", photo["source"])
+    if source in PHOTO_SOURCES:
+        photo["source"] = source
+    else:
+        errors.append("Pick where photos come from.")
+    photo["album_id"] = form.get("photo_album", photo["album_id"]).strip()
+    if photo["source"] == "album" and not photo["album_id"]:
+        errors.append("Pick an album for the photos.")
+    raw = form.get("photo_minutes", str(photo["minutes"])).strip()
+    try:
+        value = int(raw)
+        if not 1 <= value <= 1440:
+            raise ValueError
+        photo["minutes"] = value
+    except ValueError:
+        errors.append("Photo change time must be a whole number of minutes from 1 to 1440.")
+
     general = s["general"]
     screen = form.get("screen", general["screen"])
     if screen in ("always", "schedule"):
@@ -853,6 +1040,8 @@ def display():
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)
         body["title"] = settings["weather"]["location"]["name"]
+    elif settings["mode"] == "photo":
+        body["items"], body["led"] = get_photo(settings), "off"
     else:
         body["items"], body["led"] = get_next_buses(settings), bus_led(settings)
     return jsonify(body)

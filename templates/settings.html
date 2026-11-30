@@ -119,6 +119,10 @@
     form:has(input[name=tube_layout][value="1"]:checked) .three-only { display: none; }
     form:has(input[name=tube_layout][value="3"]:checked) .one-only { display: none; }
     form:has(input[name=tube_layout][value="1"]:checked) .tube-lines { grid-template-columns: 1fr; }
+    /* Photo: album picker only for "Random from an album". */
+    .album-pick { display: none; }
+    form:has(input[name=photo_source][value=album]:checked) .album-pick,
+    form.show-all .album-pick { display: grid; }
     .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .seg label.option { padding: 10px 12px; }
 
@@ -321,6 +325,40 @@
           </select>
         </label>
         <p class="note">Based on the highlighted day.</p>
+      </section>
+
+      <section data-for="photo">
+        <h2>🖼️ Photo</h2>
+        {% if not immich_ready %}
+          <p class="msg err">Immich isn't connected: the server needs IMMICH_URL and IMMICH_API_KEY.</p>
+        {% elif albums is none %}
+          <p class="msg err">Can't reach Immich, or it rejected the API key.</p>
+        {% else %}
+          <p class="hint">From your Immich library. Videos are skipped.</p>
+        {% endif %}
+        <fieldset style="margin-bottom:14px">
+          <legend>Photos from</legend>
+          {% for key, label in photo_sources.items() %}
+            <label class="option">
+              <input type="radio" name="photo_source" value="{{ key }}" {% if key == s.photo.source %}checked{% endif %}>
+              <span class="title">{{ label }}</span>
+            </label>
+          {% endfor %}
+        </fieldset>
+        <label class="field album-pick">
+          <span>Album</span>
+          <select name="photo_album">
+            <option value="">Choose an album</option>
+            {% for id, label in (albums or []) %}
+              <option value="{{ id }}" {% if id == s.photo.album_id %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field">
+          <span>New photo every (minutes)</span>
+          <input type="number" name="photo_minutes" value="{{ s.photo.minutes }}" min="1" max="1440">
+        </label>
+        <p class="note">The LED stays off on this display.</p>
       </section>
 
       <button type="submit">Update board</button>

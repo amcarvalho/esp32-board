@@ -1,8 +1,8 @@
 # esp32-board
 
 Flask service and ESP32 firmware for a small desk display that shows
-upcoming TfL bus arrivals at a stop, tube line status, or today's and
-tomorrow's weather. Which one it shows is picked on a web form served by
+upcoming TfL bus arrivals at a stop, tube line status, today's and
+tomorrow's weather, or a photo from an Immich library. Which one it shows is picked on a web form served by
 the backend, or with the board's BOOT button.
 
 Project contents
@@ -36,6 +36,8 @@ Project contents
     summary, icon, high/low, rain chance and mm (7am-10pm), wind, UV,
     morning/afternoon/evening, a "what to wear" tip, whether an umbrella
     is needed, and which day to focus on. Cached 10 min.
+  - GET /photo/<id>.rgb565 — the current photo, cropped to 320x155 and
+    converted to raw RGB565 (little-endian) for the board
   - GET /health — simple health check
 - templates/settings.html — the web form
 - board/
@@ -73,6 +75,9 @@ Environment variables (runtime)
 - TFL_TUBE_LINES — optional first-run default tube lines; default northern,victoria,district
 - BOARD_SETTINGS_FILE — optional, where the form's settings are saved; default /data/settings.json (mount a volume on /data to keep it)
 - BOARD_LED_ROUTE — optional first-run default for the bus LED route
+- IMMICH_URL — Immich server for the photo display, e.g. http://192.168.1.78:2283
+- IMMICH_API_KEY — Immich API key (keep it in a .env file next to the
+  compose file, not in git)
 - PORT — optional, defaults to 8000 (main.py default)
 
 ESP32 secrets (board/)
