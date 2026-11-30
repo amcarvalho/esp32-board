@@ -107,6 +107,9 @@ DEFAULT_SETTINGS = {
         "windows": [{"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]}],
         # The BOOT button (or a reboot) turns the screen on for this long.
         "wake_minutes": 5,
+        # Displays the BOOT button rotates through (in MODES order). The
+        # one showing ("mode") is always one of these.
+        "displays": list(MODES),
     },
     "bus": {
         "stop_id": os.getenv("TFL_STOP_ID", ""),
@@ -179,7 +182,18 @@ def load_settings():
                     if key in settings[section] and type(value) is type(settings[section][key]):
                         settings[section][key] = value
         _migrate_tube(settings["tube"], saved.get("tube"))
+    _fix_displays(settings)
     return settings
+
+
+def _fix_displays(settings):
+    """Keep the rotation list valid (known displays, in MODES order, at
+    least one) and the display showing inside it."""
+    general = settings["general"]
+    chosen = [m for m in MODES if m in general["displays"]] or list(MODES)
+    general["displays"] = chosen
+    if settings["mode"] not in chosen:
+        settings["mode"] = chosen[0]
 
 
 def _migrate_tube(tube, saved):
@@ -893,6 +907,14 @@ def _parse_form(form, current):
         s["mode"] = mode
     else:
         errors.append("Pick a display.")
+    if "displays_shown" in form:  # the rotation tick boxes were on the page
+        chosen = [m for m in MODES if m in form.getlist("displays")]
+        if not chosen:
+            errors.append("Tick at least one display for the rotation.")
+        else:
+            s["general"]["displays"] = chosen
+            if s["mode"] not in chosen:
+                errors.append(f"The display showing ({MODES[s['mode']]['name']}) must be ticked for the rotation.")
 
     bus = s["bus"]
     stop_id = form.get("stop_id", bus["stop_id"]).strip().upper()
@@ -1087,11 +1109,14 @@ def mode():
 
 @app.route("/mode/next", methods=["POST"])
 def next_mode():
-    """Step to the next display (the board's button calls this)."""
-    order = list(MODES)
-    current = get_mode()
-    new = order[(order.index(current) + 1) % len(order)]
-    set_mode(new)
+    """Step to the next display in the rotation (the board's button calls
+    this). The new one is saved as the display showing."""
+    settings = load_settings()
+    order = settings["general"]["displays"]
+    current = settings["mode"]
+    new = order[(order.index(current) + 1) % len(order)] if current in order else order[0]
+    settings["mode"] = new
+    save_settings(settings)
     return jsonify({"mode": new})
 
 

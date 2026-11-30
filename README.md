@@ -10,7 +10,8 @@ Project contents
   - GET / — web form for everything configurable. General (all
     displays): screen always on, or on a schedule of up to 3 time windows
     with chosen days (default weekdays 07:15-08:00, UK time), and how long
-    a BOOT press wakes the screen (default 5 min). Then which display, bus
+    a BOOT press wakes the screen (default 5 min). Which displays the BOOT
+    button rotates through (default all). Then which display, bus
     stop, number of buses, which bus route drives the LED and its
     red/amber minute thresholds, whether the tube display shows 1 line
     (bigger text; the LED follows it) or 3 (you pick which one the LED
@@ -25,7 +26,8 @@ Project contents
     `{"mode": "bus" | "tube" | "weather", "items": [...], "led": "green" | "amber" | "red" | "blue" | "off"}`
     (weather adds `"title"`, the place name).
     The server works out the LED colour from the form's LED settings.
-  - POST /mode/next — step to the next display (the board's BOOT button)
+  - POST /mode/next — step to the next display in the rotation (the
+    board's BOOT button); it becomes the display showing
   - GET /mode — the current display, `{"mode": "bus"}`
   - GET /buses — next arrival of each route at the configured stop
   - GET /tube — the configured lines as `{line, colour, status,

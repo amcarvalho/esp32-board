@@ -123,6 +123,18 @@
     .album-pick { display: none; }
     form:has(input[name=photo_source][value=album]:checked) .album-pick,
     form.show-all .album-pick { display: grid; }
+    /* Display rows: the option, plus an "In rotation" tick box. */
+    .mode-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: stretch; }
+    .mode-row:has(.rot input:not(:checked)) label.option { opacity: .55; }
+    label.rot { position: relative; cursor: pointer; display: flex; }
+    label.rot input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+    label.rot span {
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      width: 78px; padding: 0 8px; border: 2px solid var(--border); border-radius: 12px;
+      font-size: .78rem; font-weight: 600; line-height: 1.2; color: var(--dim);
+    }
+    label.rot input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
+    label.rot input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
     .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .seg label.option { padding: 10px 12px; }
 
@@ -201,19 +213,26 @@
 
       <section>
         <h2>Display</h2>
-        <p class="hint">Its settings are below. While the screen is on, the board's BOOT button also steps through these.</p>
+        <p class="hint">Pick what's showing now, and tick the displays the board's BOOT button rotates through. Their settings are below.</p>
+        <input type="hidden" name="displays_shown" value="1">
         <fieldset>
           <legend>Display</legend>
           {% for key, m in modes.items() %}
-            <label class="option">
-              <input type="radio" name="mode" value="{{ key }}" {% if key == s.mode %}checked{% endif %}>
-              <span class="icon" aria-hidden="true">{{ m.icon }}</span>
-              <span>
-                <span class="title">{{ m.name }}</span><br>
-                <span class="desc">{{ m.desc }}</span>
-              </span>
-              {% if key == s.mode %}<span class="current">Showing</span>{% endif %}
-            </label>
+            <div class="mode-row">
+              <label class="option">
+                <input type="radio" name="mode" value="{{ key }}" {% if key == s.mode %}checked{% endif %}>
+                <span class="icon" aria-hidden="true">{{ m.icon }}</span>
+                <span>
+                  <span class="title">{{ m.name }}</span><br>
+                  <span class="desc">{{ m.desc }}</span>
+                </span>
+                {% if key == s.mode %}<span class="current">Showing</span>{% endif %}
+              </label>
+              <label class="rot" title="Include {{ m.name }} when the BOOT button rotates displays">
+                <input type="checkbox" name="displays" value="{{ key }}" {% if key in s.general.displays %}checked{% endif %}>
+                <span>In rotation</span>
+              </label>
+            </div>
           {% endfor %}
         </fieldset>
       </section>

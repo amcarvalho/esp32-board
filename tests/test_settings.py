@@ -236,8 +236,8 @@ def test_form_loads_saved_values(client):
         html = client.get("/").get_data(as_text=True)
     import re
     flat = re.sub(r"\s+", " ", html)
-    assert 'value="tube" checked' in flat
-    assert 'value="bus" checked' not in flat
+    assert 'name="mode" value="tube" checked' in flat
+    assert 'name="mode" value="bus" checked' not in flat
     for name, value in (("stop_id", "490000077E"), ("results", "3"), ("led_route", "57"),
                         ("red_within", "2"), ("amber_within", "7")):
         assert re.search(rf'name="{name}" value="{value}"', flat), name
@@ -418,7 +418,7 @@ def test_form_saves_and_loads_windows(client):
         assert resp.status_code == 302
         html = client.get("/").get_data(as_text=True)
     g = main.load_settings()["general"]
-    assert g == {"screen": "schedule", "wake_minutes": 10, "windows": [
+    assert g == {"screen": "schedule", "wake_minutes": 10, "displays": list(main.MODES), "windows": [
         {"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]},
         {"start": "21:30", "end": "23:00", "days": [5, 6]},
     ]}
@@ -704,3 +704,62 @@ def test_old_minutes_setting_ignored(client):
     with open(main.SETTINGS_FILE, "w") as f:
         json.dump({"photo": {"source": "favorites", "album_id": "", "minutes": 10}}, f)
     assert main.load_settings()["photo"] == {"source": "favorites", "album_id": "", "interval": 30}
+
+
+# ---------- displays in rotation ----------
+
+def _with_displays(mode, displays):
+    s = copy_settings()
+    s["mode"] = mode
+    s["general"]["displays"] = displays
+    return s
+
+
+def copy_settings():
+    import copy
+    return copy.deepcopy(main.DEFAULT_SETTINGS)
+
+
+def test_all_displays_in_rotation_by_default(client):
+    assert main.load_settings()["general"]["displays"] == ["bus", "tube", "weather", "photo"]
+
+
+def test_button_rotates_only_through_ticked_displays(client):
+    main.save_settings(_with_displays("tube", ["tube", "photo"]))
+    assert client.post("/mode/next").get_json() == {"mode": "photo"}
+    assert client.post("/mode/next").get_json() == {"mode": "tube"}
+    assert client.post("/mode/next").get_json() == {"mode": "photo"}
+    assert main.get_mode() == "photo"  # where you stop stays as the display
+
+
+def test_display_outside_rotation_is_corrected(client):
+    # E.g. an older settings file: showing bus, but only tube/photo ticked.
+    main.save_settings(_with_displays("bus", ["photo", "tube"]))
+    s = main.load_settings()
+    assert s["mode"] == "tube" and s["general"]["displays"] == ["tube", "photo"]
+    assert client.post("/mode/next").get_json() == {"mode": "photo"}
+
+
+def test_form_saves_rotation(client):
+    form = MultiDict(list(_form(mode="photo", displays_shown="1").items())
+                     + [("displays", "tube"), ("displays", "photo")])
+    with mock.patch.object(main.requests, "get", FakeTfl()):
+        assert client.post("/", data=form).status_code == 302
+        html = client.get("/").get_data(as_text=True)
+    s = main.load_settings()
+    assert s["mode"] == "photo" and s["general"]["displays"] == ["tube", "photo"]
+    import re
+    flat = re.sub(r"\s+", " ", html)
+    assert 'name="displays" value="tube" checked' in flat
+    assert 'name="displays" value="bus" >' in flat
+
+
+@pytest.mark.parametrize("ticked,message", [
+    (["tube", "photo"], "must be ticked for the rotation"),  # showing bus, not ticked
+    ([], "Tick at least one display"),
+])
+def test_form_rotation_errors(client, ticked, message):
+    form = MultiDict(list(_form(mode="bus", displays_shown="1").items()) + [("displays", d) for d in ticked])
+    with mock.patch.object(main.requests, "get", FakeTfl()):
+        resp = client.post("/", data=form)
+    assert resp.status_code == 400 and message in resp.get_data(as_text=True)
