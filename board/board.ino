@@ -255,6 +255,9 @@ void showScreen() { gfx->flush(); }
 int textWidth(Arduino_GFX *g, const String &s) {
   int16_t x1, y1;
   uint16_t w, h;
+  // With wrapping on, the library caps the measured width at the canvas
+  // width, so long text looks like it fits. Never wrap here.
+  g->setTextWrap(false);
   g->getTextBounds(s, 0, 0, &x1, &y1, &w, &h);
   return w;
 }
@@ -317,6 +320,7 @@ void setup() {
   }
   tft->invertDisplay(true);
   gfx->setUTF8Print(true);  // TfL text can contain non-ASCII; unknown glyphs are skipped
+  gfx->setTextWrap(false);  // we wrap text ourselves
   gfx->fillScreen(BLACK);
 
   COL_CARD   = gfx->color565(238, 241, 245);
