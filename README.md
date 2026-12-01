@@ -24,7 +24,8 @@ It's made of two parts:
 
 Every display has the same bottom row: the time, a countdown to the next
 update, and when data last arrived (the photo display shows when the photo
-was taken instead).
+was taken instead). If the board loses its connection, the middle of that
+row turns red: "No Wi-Fi since 20:31" or "Server offline since 20:31".
 
 ## The buttons
 
@@ -126,8 +127,12 @@ page. `./board.sh monitor` shows its log if something isn't working.
 
 ## Troubleshooting
 
-- **"Can't reach the server":** check `SERVER_URL` in `board/secrets.h`
-  and that the container is running (`docker compose ps`).
+- **"Can't reach the server"** (at start-up) or **"Server offline since…"**
+  (in red at the bottom): check that the container is running
+  (`docker compose ps`) and `SERVER_URL` in `board/secrets.h`. The board
+  keeps showing the last data it had and recovers by itself; the LED stays
+  off meanwhile.
+- **"No Wi-Fi since…":** the board lost your Wi-Fi; it keeps retrying.
 - **The screen is dark:** it's probably outside the schedule. Press BOOT,
   or check the General tab.
 - **Photo display says Immich isn't connected:** set `IMMICH_URL` and

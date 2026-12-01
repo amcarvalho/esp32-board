@@ -180,6 +180,11 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
   `getTextBounds`.
 - Each display keeps a small "last drawn" state and only redraws when its
   data changes.
+- **Offline:** after `OFFLINE_AFTER` (2) failed check-ins in a row,
+  `isOffline()` is true: the bottom row shows `offlineText()` in red
+  ("No Wi-Fi since…" / "Server offline since…", from `lastFetchTime`), the
+  LED turns off and `httpRequest()` makes one attempt instead of three. The
+  next good check-in clears it.
 
 ## Shipping
 

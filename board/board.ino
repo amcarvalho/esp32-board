@@ -58,6 +58,13 @@
  *     Center: countdown to next fetch
  *     Right: last successful fetch HH:MM:SS
  *
+ * OFFLINE NOTICE
+ * - After 2 failed check-ins in a row the bottom row says, in red, "No
+ *   Wi-Fi since 20:31" or "Server offline since 20:31" (when data last
+ *   arrived), the LED turns off (its colour would be stale) and each
+ *   check-in tries once instead of three times, so the BOOT button stays
+ *   responsive. The first good check-in clears it.
+ *
  * LIVE PREVIEW
  * - Everything is drawn into a full-screen buffer in memory (gfx, a
  *   320x170 canvas) and pushed to the display with showScreen(). The small
@@ -152,6 +159,12 @@ String nextModeUrl;
 String serverRoot;  // e.g. http://host:8008
 time_t lastFetchTime = 0;
 bool haveData = false;
+
+// ---- offline notice ----
+int failedFetches = 0;         // check-ins in a row that failed
+const int OFFLINE_AFTER = 2;   // ~30s: one blip doesn't count
+bool offlineNoWifi = false;    // Wi-Fi down (vs. server not answering)
+time_t firstFailureAt = 0;
 unsigned long nextFetchAt = 0;
 unsigned long lastScrollAt = 0;
 long lastSecondShown = -1;
@@ -248,6 +261,20 @@ const unsigned long LONG_PRESS_MS = 800;
 
 // Push the full-screen buffer to the display.
 void showScreen() { gfx->flush(); }
+
+bool isOffline() { return failedFetches >= OFFLINE_AFTER; }
+
+// "No Wi-Fi since 20:31" / "Server offline since 20:31": when data last
+// arrived (or when it first failed, if it never did).
+String offlineText() {
+  time_t since = lastFetchTime ? lastFetchTime : firstFailureAt;
+  struct tm t;
+  localtime_r(&since, &t);
+  char buf[40];
+  snprintf(buf, sizeof(buf), "%s since %02d:%02d",
+           offlineNoWifi ? "No Wi-Fi" : "Server offline", t.tm_hour, t.tm_min);
+  return String(buf);
+}
 
 // =====================================================================
 //                            TEXT HELPERS
@@ -524,7 +551,8 @@ void screenOnNow() {
 //                               NETWORK
 // =====================================================================
 bool httpRequest(const String &url, bool post, String &payload) {
-  const int maxRetries = 3;
+  // Offline: one quick attempt, so the loop (and BOOT) stays responsive.
+  const int maxRetries = isOffline() ? 1 : 3;
   for (int attempt = 1; attempt <= maxRetries; attempt++) {
     if (WiFi.status() != WL_CONNECTED) {
       WiFi.reconnect();
@@ -564,17 +592,23 @@ void fetchAndDisplay() {
   String payload;
   String url = awake() ? displayUrl + "?wake=1" : displayUrl;
   if (!httpRequest(url, false, payload)) {
-    // Keep the last good screen; the stale "last fetch" time in the
-    // bottom row shows it's out of date.
+    // Keep the last good screen; the bottom row says it's out of date.
+    noteFailure();
     if (!haveData && screenOn) showMessage("Can't reach the server", RED);
     return;
   }
 
   JsonDocument doc;
   if (deserializeJson(doc, payload)) {
+    noteFailure();
     if (!haveData && screenOn) showMessage("Unexpected reply from server", RED);
     return;
   }
+  if (isOffline()) {
+    Serial.println("Back online");
+    lastSecondShown = -1;  // bottom row back to normal
+  }
+  failedFetches = 0;
 
   wakeMinutes = doc["wake_minutes"] | wakeMinutes;
   scheduledOn = String(doc["screen"] | "on") == "on";
@@ -627,6 +661,19 @@ void fetchAndDisplay() {
   haveData = true;
   lastFetchTime = time(nullptr);
   if (wantScreenshot) uploadScreenshot();
+}
+
+// A check-in failed. After OFFLINE_AFTER in a row: offline notice in the
+// bottom row and LED off (its colour would be stale).
+void noteFailure() {
+  if (failedFetches == 0) firstFailureAt = time(nullptr);
+  failedFetches++;
+  offlineNoWifi = WiFi.status() != WL_CONNECTED;
+  if (failedFetches == OFFLINE_AFTER) {
+    Serial.println(offlineText());
+    setLED("off");
+  }
+  if (isOffline()) lastSecondShown = -1;  // redraw the bottom row now
 }
 
 // The server decides the colour; see the LED settings on the web form.
@@ -1314,14 +1361,18 @@ void drawBottomRow(int countdown) {
     // Date taken (left), how long ago or the wake countdown (centre), clock (right).
     drawTextCentredY(gfx, FONT_SMALL, photoTaken, 5, BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
     String mid = photoAgo;
-    if (!scheduledOn && awake()) {
+    uint16_t midColour = colour;
+    if (isOffline()) {
+      mid = offlineText();
+      midColour = COL_SEVERE;
+    } else if (!scheduledOn && awake()) {
       unsigned long left = (wakeUntil - millis()) / 1000;
       char wbuf[24];
       snprintf(wbuf, sizeof(wbuf), "Screen off in %lu:%02lu", left / 60, left % 60);
       mid = wbuf;
     }
     drawTextCentredY(gfx, FONT_SMALL, mid, (SCREEN_WIDTH - textWidth(gfx, mid)) / 2,
-                     BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
+                     BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, midColour);
     time_t now = time(nullptr);
     localtime_r(&now, &timeinfo);
     snprintf(buf, sizeof(buf), "%02d:%02d", timeinfo.tm_hour, timeinfo.tm_min);
@@ -1339,7 +1390,12 @@ void drawBottomRow(int countdown) {
 
   // Countdown (center)
   String cdText = "Update in " + String(countdown) + "s";
-  if (!scheduledOn && awake()) {
+  uint16_t cdColour = colour;
+  if (isOffline()) {
+    // Offline: say so in red instead of the countdown.
+    cdText = offlineText();
+    cdColour = COL_SEVERE;
+  } else if (!scheduledOn && awake()) {
     // Woken by the button: show when the screen goes off instead.
     unsigned long left = (wakeUntil - millis()) / 1000;
     char wbuf[24];
@@ -1349,7 +1405,7 @@ void drawBottomRow(int countdown) {
     cdText = weatherTitle + "  \xC2\xB7  " + cdText;  // "London · Update in 9s"
   }
   drawTextCentredY(gfx, FONT_SMALL, cdText, (SCREEN_WIDTH - textWidth(gfx, cdText)) / 2,
-                   BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
+                   BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, cdColour);
 
   // Last fetch (right)
   if (lastFetchTime != 0) {
