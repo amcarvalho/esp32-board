@@ -224,6 +224,10 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
 
 - **Firmware:** flash over USB with `./board.sh flash`. There's no
   over-the-air update yet.
+- **Public address (optional):** the settings page can be published
+  through a Cloudflare Tunnel route (a "Published application" pointing at
+  the server's port 8008). Cloudflare provides HTTPS; add Cloudflare Access
+  for a login. The board doesn't use it.
 
 ## Adding a display
 

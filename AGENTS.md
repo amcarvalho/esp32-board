@@ -92,6 +92,10 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   `/preview.png`. The board must be awake: a reboot (flash) wakes it for
   5 minutes.
 - Check the serial log for `Guru Meditation` / panics after flashing.
+- The server may also be published on the internet (Cloudflare Tunnel, no
+  login). Treat everything it serves as public: never add secrets or
+  personal data to pages or endpoints without asking, and never write the
+  public address into the repository.
 
 ## Conventions
 

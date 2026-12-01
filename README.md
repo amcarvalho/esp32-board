@@ -57,9 +57,13 @@ Changes reach the board within about 15 seconds. Outside the schedule the
 screen and LED are off, and the server doesn't call TfL, the weather
 service or Immich.
 
-The page has no password, so keep it on your home network. If you want it
-from outside, use a VPN such as Tailscale rather than exposing it to the
-internet.
+The page has no password. To use it from outside your home, publish it
+through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+(a "Published application" route pointing at `http://<server>:8008`) or
+use a VPN such as Tailscale. A public address without a login lets anyone
+who finds it change the board's settings and see its screenshots, so add
+Cloudflare Access in front if that matters to you. The board itself always
+talks to the server over your home network.
 
 ## Getting it running
 
