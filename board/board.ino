@@ -76,7 +76,7 @@
  * unlike the scaled-up 5x7 built-in font).
  *
  * SERVER ADDRESSES
- * - SERVER_URL in secrets.h is the server on the home network. Optionally
+ * - SERVER_URL in config.h is the server on the home network. Optionally
  *   PUBLIC_SERVER_URL is the same server's public (HTTPS) address, e.g.
  *   through a Cloudflare Tunnel. Only the part before the path is used.
  * - On start-up the board tries home first, then public. When the one in
@@ -85,8 +85,16 @@
  * - HTTPS is verified against the ESP32 core's built-in CA bundle.
  * - Every request says which one is in use (header X-Board-Via).
  *
- * secrets.h: WIFI_SSID, WIFI_PASSWORD, SERVER_URL, optional
- * PUBLIC_SERVER_URL (a #define). Flash with ./board.sh flash.
+ * FIRST BOOT (provisioning.ino)
+ * - Every board runs the same firmware. On first boot it creates its own
+ *   ID and secret, then opens a setup hotspot and shows a QR code that
+ *   joins it; a setup page on the phone asks for the home Wi-Fi, which is
+ *   stored on the board only. Hold BOOT for 10 seconds at any time to
+ *   forget the Wi-Fi and set up again. (Holding BOOT while powering on
+ *   enters the chip's flashing mode instead, so that can't be used.)
+ *
+ * config.h (git-ignored): SERVER_URL, optional PUBLIC_SERVER_URL (both
+ * #defines or const char*). Flash with ./board.sh flash.
  */
 
 #include <U8g2lib.h>  // fonts; must come before Arduino_GFX_Library.h
@@ -97,7 +105,13 @@
 #include <Adafruit_NeoPixel.h>
 #include <time.h>
 #include <vector>
-#include "secrets.h"  // WIFI_SSID, WIFI_PASSWORD, SERVER_URL
+#include <Preferences.h>
+#include <WebServer.h>
+#include <DNSServer.h>
+#include <esp_random.h>
+#include "qrcode.h"   // ESP-IDF's QR code generator (ships with the core)
+#include <algorithm>
+#include "config.h"   // SERVER_URL, optional PUBLIC_SERVER_URL (git-ignored)
 
 // ================= PINS =================
 #define TFT_CS    7
@@ -163,6 +177,13 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
 enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_WEATHER, MODE_PHOTO, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
+// ---- identity and Wi-Fi (provisioning.ino) ----
+String boardId;          // 8 characters, e.g. K7M29QX4 (shown as K7M2-9QX4)
+String boardSecret;      // 64 hex characters, never shown
+String wifiSsid, wifiPass;
+const unsigned long WIFI_RESET_COUNTDOWN_MS = 3000;  // countdown appears
+const unsigned long WIFI_RESET_HOLD_MS = 10000;      // Wi-Fi forgotten
+
 // ---- server addresses ----
 String homeRoot;           // e.g. http://192.168.1.78:8008
 String publicRoot;         // e.g. https://board.example.com ("" if not set)
@@ -270,10 +291,15 @@ bool awake() { return (long)(wakeUntil - millis()) > 0; }
 bool buttonDown = false;
 unsigned long buttonChangedAt = 0;
 bool longPressDone = false;            // the current hold already acted
+bool wifiCountdownShown = false;       // "keep holding to set up new Wi-Fi"
 const unsigned long LONG_PRESS_MS = 800;
 
 // Push the full-screen buffer to the display.
 void showScreen() { gfx->flush(); }
+
+// Defined in tube.ino. Arduino doesn't generate prototypes for functions
+// returning std::vector, so declare it here for the other sketch files.
+std::vector<String> wrapText(Arduino_GFX *g, const String &text, int maxW);
 
 bool isOffline() { return failedFetches >= OFFLINE_AFTER; }
 
@@ -407,12 +433,11 @@ void setup() {
 #endif
   serverRoot = homeRoot;
 
-  showMessage("Connecting to Wi-Fi...", ORANGE);
-
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-  }
+  WiFi.mode(WIFI_STA);  // radio on first: the ID is made from real randomness
+  loadIdentity();
+  Serial.printf("Board ID: %s\n", formattedId().c_str());
+  if (!loadWifi()) runSetupPortal();  // first boot: never returns
+  connectSavedWifi();
 
   showMessage("Wi-Fi connected", ORANGE);
   Serial.println("\nWiFi Connected!");
@@ -502,6 +527,13 @@ void checkButton(unsigned long now) {
   if (buttonDown && !longPressDone && now - buttonChangedAt >= LONG_PRESS_MS) {
     longPressDone = true;
     longPress(now);
+  }
+  // Still holding: from 3 s a countdown, at 10 s the Wi-Fi is forgotten.
+  if (buttonDown && screenOn) {
+    if (checkWifiResetHold(now - buttonChangedAt)) wifiCountdownShown = true;
+  } else if (wifiCountdownShown) {
+    wifiCountdownShown = false;
+    lastSecondShown = -1;  // let go early: normal bottom row again
   }
 }
 

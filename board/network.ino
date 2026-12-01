@@ -19,6 +19,7 @@ void beginRequest(HTTPClient &http, const String &url) {
   http.begin(url);
   if (url.startsWith("https://")) http.useBuiltinCACertBundle();
   http.addHeader("X-Board-Via", usingPublic ? "public" : "home");
+  http.addHeader("X-Board-Id", boardId);  // the secret stays on the board for now (phase 2)
 }
 
 // Quick reachability check: GET <root>/health within a couple of seconds.

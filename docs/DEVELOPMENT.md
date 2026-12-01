@@ -48,7 +48,8 @@ changing anything on the settings page never needs a reflash.
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
 | `board/bus.ino` · `tube.ino` · `weather.ino` · `photo.ino` | One display each |
 | `board/drawing.ino` | Themes, bottom row, small canvases, screenshot upload |
-| `board/secrets.example.h` | Template for `board/secrets.h` (Wi-Fi + server URL; git-ignored) |
+| `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
+| `board/config.example.h` | Template for `board/config.h`: server addresses, the same for every board (git-ignored) |
 | `board.sh` | Build, flash and monitor the board with arduino-cli |
 | `Dockerfile`, `requirements.txt` | The server image; dependencies pinned to exact versions |
 | `requirements-dev.txt` | Adds pytest for tests and local development |
@@ -176,6 +177,25 @@ program; it uses about 40%).
 The sketch is several `.ino` files in `board/`. Arduino joins them
 (`board.ino` first, then the rest alphabetically) before compiling, so they
 share globals. Keep shared state and every type in `board.ino`.
+
+### First boot and identity
+
+Every board runs the same firmware; nothing personal is compiled in.
+
+- On first boot the board creates an 8-character ID (Crockford base32,
+  shown as `K7M2-9QX4`) and a 256-bit secret, stored in NVS
+  (`Preferences` namespace `board`). Requests send the ID as
+  `X-Board-Id`; the secret isn't used until phase 2.
+- With no saved Wi-Fi (namespace `wifi`), `runSetupPortal()` scans for
+  networks, starts a WPA2 hotspot `ESP32-Board-<last 4 of ID>` with a new
+  random password, and draws a `WIFI:` QR code that joins it. A DNS
+  catch-all and redirects make phones open the setup page (captive
+  portal). On success the board saves the Wi-Fi and restarts.
+- Holding BOOT for 10 s (countdown from 3 s) forgets the Wi-Fi and
+  restarts into setup. Holding BOOT at power-on can't be used: GPIO9 is a
+  strapping pin, so the chip would enter its flashing mode.
+- QR codes come from ESP-IDF's `qrcode` component (`esp_qrcode_generate`),
+  which ships with the core.
 
 ### Hardware
 

@@ -33,6 +33,7 @@ row turns red: "No Wi-Fi since 20:31" or "Server offline since 20:31".
 |---|---|---|
 | **BOOT** (press) | Turns the screen on for 5 minutes | Switches to the next display |
 | **BOOT** (hold for a second) | Turns the screen on | On the photo display: next photo |
+| **BOOT** (hold for 10 seconds) | Forgets the Wi-Fi and starts setup again (countdown from 3 seconds) | Same |
 | **RST** | Restarts the board; the screen then stays on for 5 minutes | Same |
 
 The BOOT button only rotates through the displays you've ticked "In
@@ -115,31 +116,46 @@ brew install arduino-cli
 ```
 
 ```bash
-cp board/secrets.example.h board/secrets.h
+cp board/config.example.h board/config.h
 ```
 
-Edit `board/secrets.h` with your Wi-Fi name and password, and set
-`SERVER_URL` to `http://<server>:8008/buses`. If the server is also
-published on the internet (see "The settings page"), add its public
-address as `PUBLIC_SERVER_URL`: the board then uses it whenever it's away
-from your home network, and switches back by itself at home. That file
-stays on your machine; git ignores it. Then:
+Edit `board/config.h` and set `SERVER_URL` to `http://<server>:8008`. If
+the server is also published on the internet (see "The settings page"),
+add its public address as `PUBLIC_SERVER_URL`: the board then uses it
+whenever it's away from your home network, and switches back by itself at
+home. These are the same for every board; git ignores the file. Then:
 
 ```bash
 ./board.sh flash
 ```
 
-The board connects to Wi-Fi and shows the display chosen on the settings
-page. `./board.sh monitor` shows its log if something isn't working.
+### 3. First start: Wi-Fi
+
+The firmware has no Wi-Fi details in it. On first start the board makes
+its own Wi-Fi hotspot and its screen shows a QR code:
+
+1. Scan the QR code with your phone's camera. It joins the board's
+   hotspot (`ESP32-Board-` followed by four characters).
+2. A setup page opens by itself (if not, go to `192.168.4.1`). Pick your
+   home Wi-Fi and type its password.
+3. The board connects, shows "Connected", and restarts into the display
+   chosen on the settings page.
+
+The Wi-Fi password is stored on the board only. To change network, **hold
+BOOT for 10 seconds** (a countdown appears after 3): the board forgets the
+Wi-Fi and shows the setup screen again. `./board.sh monitor` shows the
+board's log if something isn't working.
 
 ## Troubleshooting
 
 - **"Can't reach the server"** (at start-up) or **"Server offline since…"**
   (in red at the bottom): check that the container is running
-  (`docker compose ps`) and `SERVER_URL` in `board/secrets.h`. The board
+  (`docker compose ps`) and `SERVER_URL` in `board/config.h`. The board
   keeps showing the last data it had and recovers by itself; the LED stays
   off meanwhile.
-- **"No Wi-Fi since…":** the board lost your Wi-Fi; it keeps retrying.
+- **"No Wi-Fi since…"** or **"Can't connect to <network>":** the board
+  can't reach your Wi-Fi and keeps retrying. To use a different network,
+  hold BOOT for 10 seconds.
 - **The screen is dark:** it's probably outside the schedule. Press BOOT,
   or check the General tab.
 - **Photo display says Immich isn't connected:** set `IMMICH_URL` and

@@ -50,7 +50,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   Open-Meteo / Immich call behind a cache.
 - **Tests for server changes:** fake HTTP with the existing `FakeTfl` /
   `FakeImmich` helpers and pin time by patching `clock.local_now`.
-- **Secrets never in git or in output:** `board/secrets.h` (Wi-Fi), the
+- **Secrets never in git or in output:** `board/config.h` (server addresses), the
   server's `.env` (Immich key) and the TfL key in its compose file. Print
   variable names, not values.
 - **Ask before pushing to `main`.** A push builds and publishes the
@@ -62,7 +62,11 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 ## Firmware gotchas (all learned the hard way)
 
 - **The sketch is several `.ino` files** joined by Arduino (`board.ino`
-  first). Keep shared state and every `enum`/`struct` in `board.ino`.
+  first, then alphabetically). Keep shared state and every `enum`/`struct`
+  in `board.ino`. Functions returning `std::vector` get no generated
+  prototype: declare them in `board.ino` (see `wrapText`).
+- **No per-board or personal data in the firmware.** Wi-Fi is set up on
+  the board (provisioning.ino); the ID and secret are generated on it.
 - **Arduino generates function prototypes** and inserts them before the
   first function in the file. Declare every `enum`/`struct` used in a
   function signature near the top, before any function definition, or the
@@ -70,7 +74,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 - **Measure text with `textWidth()`,** never raw `getTextBounds()`: with
   text wrapping on (the library default) widths are capped at the canvas
   width, so long text "fits" and never wraps or scrolls.
-- **Server addresses live only in `board/secrets.h`** (git-ignored):
+- **Server addresses live only in `board/config.h`** (git-ignored):
   `SERVER_URL` (home) and optional `PUBLIC_SERVER_URL`. Build every request
   URL from `serverRoot` and open it with `beginRequest()` (HTTPS
   verification + the `X-Board-Via` header).

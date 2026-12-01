@@ -9,8 +9,8 @@
 #   ./board.sh monitor            # show the board's serial output (Ctrl-C to stop)
 #   ./board.sh setup              # one-off: install the esp32 core and libraries
 #
-# Needs arduino-cli (brew install arduino-cli) and board/secrets.h; copy
-# board/secrets.example.h to start one.
+# Needs arduino-cli (brew install arduino-cli) and board/config.h; copy
+# board/config.example.h to start one. Wi-Fi is set up on the board itself.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,9 +37,12 @@ find_port() {
 }
 
 check_secrets() {
-  [[ -f "$SKETCH/secrets.h" ]] || die "missing board/secrets.h (copy board/secrets.example.h and fill it in)"
-  if grep -q '"YOUR_WIFI_' "$SKETCH/secrets.h"; then
-    die "fill in WIFI_SSID and WIFI_PASSWORD in board/secrets.h first"
+  [[ -f "$SKETCH/config.h" ]] || die "missing board/config.h (copy board/config.example.h and fill it in)"
+  if grep -q 'your.server.ip' "$SKETCH/config.h"; then
+    die "set SERVER_URL in board/config.h first"
+  fi
+  if [[ -f "$SKETCH/secrets.h" ]]; then
+    echo "note: board/secrets.h is no longer used (Wi-Fi is set up on the board); you can delete it"
   fi
 }
 
