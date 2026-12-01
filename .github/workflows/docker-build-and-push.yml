@@ -9,9 +9,11 @@ on:
     # (board/, board.sh) and docs changes don't trigger a build.
     paths:
       - main.py
+      - esp32board/**
       - templates/**
       - static/**
       - requirements.txt
+      - requirements-dev.txt
       - Dockerfile
       - tests/**
       - .github/workflows/docker-build-and-push.yml
@@ -34,9 +36,10 @@ jobs:
         with:
           python-version: '3.13'
           cache: pip
+          cache-dependency-path: requirements-dev.txt
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
 
       - name: Run tests
         run: pytest -q

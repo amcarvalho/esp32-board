@@ -7,8 +7,9 @@ non-trivial changes.
 
 ## What this is
 
-An ESP32-C6 desk display (`board/board.ino`) driven by a Flask server
-(`main.py`, Docker on the home server `m`). The server decides everything
+An ESP32-C6 desk display (the sketch in `board/`) driven by a Flask server
+(the `esp32board/` package, started by `main.py`, Docker on the home server
+`m`). The server decides everything
 (display, items, LED colour, screen on/off); the board polls
 `GET /display` every 15 s and draws. Settings live in the server's
 settings file and are edited on the settings page; never hard-code them in
@@ -24,20 +25,27 @@ the firmware.
 ssh m 'cd ~/Containers/esp32-board && ./update.sh'   # deploy the latest image
 ```
 
-Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
+Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`.
 
 ## Rules
 
 - **Keep the contract in sync.** A change to `/display` (or any board
-  endpoint) needs the matching change in `board.ino`, and the firmware must
+  endpoint) needs the matching change in the firmware (`board/`), which must
   ignore unknown fields and show a message for unknown modes.
-- **Settings must load old files.** `load_settings()` merges over
+- **Settings must load old files.** `settings.load_settings()` merges over
   `DEFAULT_SETTINGS`; add migrations (see `_migrate_tube`, `_fix_displays`)
   rather than breaking saved settings on the server.
+- **Patchable names are read through their module:** call
+  `clock.local_now()`, `photo.immich_ready()`, `settings.load_settings()`;
+  don't copy them into other modules with `from x import y` if tests patch
+  them.
+- **Dependencies are pinned** in `requirements.txt` (runtime) and
+  `requirements-dev.txt` (adds pytest). Upgrade deliberately: change the
+  version, run the tests.
 - **No outside calls while the screen is off,** and keep every TfL /
   Open-Meteo / Immich call behind a cache.
 - **Tests for server changes:** fake HTTP with the existing `FakeTfl` /
-  `FakeImmich` helpers and pin time with `_local_now`.
+  `FakeImmich` helpers and pin time by patching `clock.local_now`.
 - **Secrets never in git or in output:** `board/secrets.h` (Wi-Fi), the
   server's `.env` (Immich key) and the TfL key in its compose file. Print
   variable names, not values.
@@ -49,6 +57,8 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 
 ## Firmware gotchas (all learned the hard way)
 
+- **The sketch is several `.ino` files** joined by Arduino (`board.ino`
+  first). Keep shared state and every `enum`/`struct` in `board.ino`.
 - **Arduino generates function prototypes** and inserts them before the
   first function in the file. Declare every `enum`/`struct` used in a
   function signature near the top, before any function definition, or the

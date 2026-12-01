@@ -9,7 +9,7 @@ It's made of two parts:
 
 - **The board:** a Waveshare ESP32-C6-LCD-1.9 (a 1.9" 320×170 colour
   screen with two RGB LEDs) running the firmware in `board/`.
-- **The server:** a small web app (`main.py`) that runs in Docker on a
+- **The server:** a small web app (`esp32board/`) that runs in Docker on a
   machine on your home network. It fetches the data, works out what the
   board should show, and serves the settings page.
 

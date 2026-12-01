@@ -2,12 +2,12 @@ import os
 import sys
 import pytest
 
-# Ensure repository root is on sys.path so `from main import ...` works in CI
+# Ensure repository root is on sys.path so `import esp32board` works in CI
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from main import _truncate_destination
+from esp32board.bus import _truncate_destination
 
 
 def test_truncate_with_comma():

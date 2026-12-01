@@ -1,0 +1,3 @@
+# Tests and local development (not installed in the server image).
+-r requirements.txt
+pytest==9.2.0

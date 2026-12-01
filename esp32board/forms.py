@@ -1,0 +1,169 @@
+"""Parsing and validating the settings form."""
+
+import copy
+from datetime import datetime
+
+import requests
+
+from .bus import stop_exists
+from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
+from .settings import LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, TUBE_LAYOUTS
+from .weather import describe_location, geocode
+
+def _parse_form(form, current):
+    """Settings from a submitted form, plus a list of problems."""
+    s = copy.deepcopy(current)
+    errors = []
+
+    mode = form.get("mode", s["mode"])
+    if mode in MODES:
+        s["mode"] = mode
+    else:
+        errors.append("Pick a display.")
+    if "displays_shown" in form:  # the rotation tick boxes were on the page
+        chosen = [m for m in MODES if m in form.getlist("displays")]
+        if not chosen:
+            errors.append("Tick at least one display for the rotation.")
+        else:
+            s["general"]["displays"] = chosen
+            if s["mode"] not in chosen:
+                errors.append(f"The display showing ({MODES[s['mode']]['name']}) must be ticked for the rotation.")
+
+    bus = s["bus"]
+    stop_id = form.get("stop_id", bus["stop_id"]).strip().upper()
+    if not stop_id:
+        errors.append("Enter a bus stop ID.")
+    elif stop_id != current["bus"]["stop_id"]:
+        exists = stop_exists(stop_id)
+        if exists is False:
+            errors.append(f"TfL doesn't know a stop with ID {stop_id}.")
+    bus["stop_id"] = stop_id
+    bus["led_route"] = form.get("led_route", bus["led_route"]).strip().upper()
+
+    for key, label, lo, hi in (
+        ("red_within", "Red", 0, 60),
+        ("amber_within", "Amber", 0, 60),
+        ("results", "Number of buses", 1, 5),
+    ):
+        raw = form.get(key, str(bus[key])).strip()
+        try:
+            value = int(raw)
+            if not lo <= value <= hi:
+                raise ValueError
+            bus[key] = value
+        except ValueError:
+            errors.append(f"{label} must be a whole number from {lo} to {hi}.")
+    if bus["amber_within"] < bus["red_within"]:
+        errors.append("Amber should be at least as many minutes as red.")
+
+    tube = s["tube"]
+    try:
+        layout = int(form.get("tube_layout", tube["layout"]))
+    except ValueError:
+        layout = 0
+    if layout in TUBE_LAYOUTS:
+        tube["layout"] = layout
+    else:
+        errors.append("Pick 1 or 3 tube lines.")
+    # All three pickers are always submitted (two are just hidden with 1
+    # line), so switching back to 3 keeps your choices.
+    lines = [form.get(f"line{i}", tube["lines"][i]).strip() for i in range(MAX_TUBE_LINES)]
+    if any(l not in LINES for l in lines):
+        errors.append("Pick a tube line for every slot.")
+    elif tube["layout"] == 3 and len(set(lines)) < MAX_TUBE_LINES:
+        errors.append("Pick three different tube lines.")
+    else:
+        tube["lines"] = lines
+    try:
+        slot = int(form.get("led_slot", tube["led_slot"]))
+        if not 0 <= slot < MAX_TUBE_LINES:
+            raise ValueError
+        tube["led_slot"] = slot
+    except ValueError:
+        errors.append("Pick which line the LED follows.")
+
+    weather = s["weather"]
+    place = form.get("location", "").strip()
+    if place and place.lower() != describe_location(weather["location"]).lower():
+        try:
+            found = geocode(place)
+        except requests.RequestException:
+            found = False
+            errors.append("Couldn't look up the weather location right now; try again.")
+        if found is None:
+            errors.append(f"Couldn't find a place called {place}.")
+        elif found:
+            weather["location"] = found
+    for key, label, lo, hi in (
+        ("switch_hour", "The hour to switch to tomorrow", 0, 23),
+        ("rain_threshold", "Umbrella rain chance", 0, 100),
+    ):
+        raw = form.get(key, str(weather[key])).strip()
+        try:
+            value = int(raw)
+            if not lo <= value <= hi:
+                raise ValueError
+            weather[key] = value
+        except ValueError:
+            errors.append(f"{label} must be a whole number from {lo} to {hi}.")
+    led = form.get("weather_led", weather["led"])
+    if led in ("rain", "off"):
+        weather["led"] = led
+
+    photo = s["photo"]
+    source = form.get("photo_source", photo["source"])
+    if source in PHOTO_SOURCES:
+        photo["source"] = source
+    else:
+        errors.append("Pick where photos come from.")
+    photo["album_id"] = form.get("photo_album", photo["album_id"]).strip()
+    if photo["source"] == "album" and not photo["album_id"]:
+        errors.append("Pick an album for the photos.")
+    try:
+        value = int(form.get("photo_interval", photo["interval"]))
+        if value not in PHOTO_INTERVALS:
+            raise ValueError
+        photo["interval"] = value
+    except ValueError:
+        errors.append("Pick how often the photo changes.")
+
+    general = s["general"]
+    screen = form.get("screen", general["screen"])
+    if screen in ("always", "schedule"):
+        general["screen"] = screen
+    else:
+        errors.append("Pick when the screen is on.")
+    if "win0_start" in form:  # the schedule fields were on the page
+        windows = []
+        for i in range(MAX_WINDOWS):
+            start = form.get(f"win{i}_start", "").strip()
+            end = form.get(f"win{i}_end", "").strip()
+            days = sorted({int(d) for d in form.getlist(f"win{i}_days") if d.isdigit() and 0 <= int(d) <= 6})
+            if not start and not end:
+                continue
+            label = f"Time window {i + 1}"
+            try:
+                datetime.strptime(start, "%H:%M")
+                datetime.strptime(end, "%H:%M")
+            except ValueError:
+                errors.append(f"{label} needs a start and end time.")
+                continue
+            if start == end:
+                errors.append(f"{label} starts and ends at the same time.")
+            elif not days:
+                errors.append(f"{label} needs at least one day.")
+            else:
+                windows.append({"start": start, "end": end, "days": days})
+        general["windows"] = windows
+    if general["screen"] == "schedule" and not general["windows"]:
+        errors.append("Add at least one time window, or choose Always on.")
+    raw = form.get("wake_minutes", str(general["wake_minutes"])).strip()
+    try:
+        value = int(raw)
+        if not 1 <= value <= 60:
+            raise ValueError
+        general["wake_minutes"] = value
+    except ValueError:
+        errors.append("Button wake time must be a whole number of minutes from 1 to 60.")
+
+    return s, errors

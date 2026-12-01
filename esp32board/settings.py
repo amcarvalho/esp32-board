@@ -1,0 +1,219 @@
+"""Displays, settings defaults, and loading/saving the settings file."""
+
+import copy
+import json
+import os
+
+def _env_int(name, default):
+    try:
+        return int(os.getenv(name, str(default)))
+    except ValueError:
+        return default
+
+
+# ================= DISPLAYS =================
+# What the board can show. Order matters: the board's button steps
+# through them in this order. Adding a display here also needs firmware
+# that knows how to draw it.
+MODES = {
+    "bus": {
+        "name": "Bus arrivals",
+        "icon": "🚌",
+        "desc": "Next buses from a stop",
+    },
+    "tube": {
+        "name": "Tube status",
+        "icon": "🚇",
+        "desc": "Status of 1 or 3 lines",
+    },
+    "weather": {
+        "name": "Weather",
+        "icon": "🌤️",
+        "desc": "Today and tomorrow, to decide what to wear",
+    },
+    "photo": {
+        "name": "Photo",
+        "icon": "🖼️",
+        "desc": "A photo from your Immich library",
+    },
+}
+
+# Lines that can be shown on the tube display: TfL line id -> (name, colour).
+LINES = {
+    "bakerloo": ("Bakerloo", "#B36305"),
+    "central": ("Central", "#E32017"),
+    "circle": ("Circle", "#FFD300"),
+    "district": ("District", "#00782A"),
+    "hammersmith-city": ("Hammersmith & City", "#F3A9BB"),
+    "jubilee": ("Jubilee", "#A0A5A9"),
+    "metropolitan": ("Metropolitan", "#9B0056"),
+    "northern": ("Northern", "#000000"),
+    "piccadilly": ("Piccadilly", "#003688"),
+    "victoria": ("Victoria", "#0098D4"),
+    "waterloo-city": ("Waterloo & City", "#95CDBA"),
+    "elizabeth": ("Elizabeth", "#6950A1"),
+    "dlr": ("DLR", "#00A4A7"),
+    "liberty": ("Liberty", "#61686B"),
+    "lioness": ("Lioness", "#FAA61A"),
+    "mildmay": ("Mildmay", "#006FE6"),
+    "suffragette": ("Suffragette", "#18A95D"),
+    "weaver": ("Weaver", "#9B0058"),
+    "windrush": ("Windrush", "#DC241F"),
+}
+MAX_TUBE_LINES = 3  # what fits on the screen
+TUBE_LAYOUTS = (1, 3)  # lines shown: one big card, or three cards
+
+# TfL statusSeverity values that count as running normally:
+# 10 Good Service, 18 No Step Free Access, 19 Information.
+GOOD_SEVERITIES = {10, 18, 19}
+
+# ================= SETTINGS =================
+# Everything configurable lives here and is edited on the form at /.
+# Environment variables only provide the first-run defaults.
+_env_lines = [
+    l.strip().lower()
+    for l in os.getenv("TFL_TUBE_LINES", "northern,victoria,district").split(",")
+    if l.strip().lower() in LINES
+][:MAX_TUBE_LINES]
+if len(_env_lines) != MAX_TUBE_LINES:
+    _env_lines = ["northern", "victoria", "district"]
+
+DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+MAX_WINDOWS = 3
+
+DEFAULT_SETTINGS = {
+    "mode": "bus",
+    # Applies to every display.
+    "general": {
+        # "always", or "schedule": on only during the windows below.
+        "screen": "schedule",
+        # Times are UK local time; days are 0 = Monday .. 6 = Sunday.
+        # A window may cross midnight (start later than end).
+        "windows": [{"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]}],
+        # The BOOT button (or a reboot) turns the screen on for this long.
+        "wake_minutes": 5,
+        # Displays the BOOT button rotates through (in MODES order). The
+        # one showing ("mode") is always one of these.
+        "displays": list(MODES),
+    },
+    "bus": {
+        "stop_id": os.getenv("TFL_STOP_ID", ""),
+        "results": _env_int("TFL_RESULTS_LIMIT", 5),
+        "led_route": os.getenv("BOARD_LED_ROUTE", ""),
+        "red_within": 3,
+        "amber_within": 5,
+    },
+    "tube": {
+        # 1: one line, big text, the LED follows it. 3: three lines and
+        # led_slot (0-2) says which of them the LED follows.
+        "layout": 3,
+        "lines": _env_lines,
+        "led_slot": 0,
+    },
+    "weather": {
+        "location": {
+            "name": "London",
+            "region": "England",
+            "country": "United Kingdom",
+            "lat": 51.50853,
+            "lon": -0.12574,
+        },
+        # From this hour the board highlights tomorrow instead of today.
+        "switch_hour": 18,
+        # Rain chance (%) from which an umbrella is suggested.
+        "rain_threshold": 50,
+        # "rain": LED blue if an umbrella is needed on the highlighted day,
+        # green if not. "off": LED off.
+        "led": "rain",
+    },
+    "photo": {
+        # "memories": on this day in past years (falls back to favourites),
+        # "favorites": any favourite, "album": any photo in album_id.
+        "source": "memories",
+        "album_id": "",
+        # A new photo every this many seconds (the board checks in every
+        # 15s, so changes land within 15s of this).
+        "interval": 30,
+    },
+}
+
+SETTINGS_FILE = os.getenv("BOARD_SETTINGS_FILE", "/data/settings.json")
+
+
+def _legacy_mode_file():
+    # Before settings.json, only the mode was saved, in mode.json.
+    return os.path.join(os.path.dirname(SETTINGS_FILE), "mode.json")
+
+
+def load_settings():
+    settings = copy.deepcopy(DEFAULT_SETTINGS)
+    saved = None
+    try:
+        with open(SETTINGS_FILE) as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        try:
+            with open(_legacy_mode_file()) as f:
+                saved = {"mode": json.load(f).get("mode")}
+        except (OSError, ValueError, AttributeError):
+            pass
+
+    if isinstance(saved, dict):
+        if saved.get("mode") in MODES:
+            settings["mode"] = saved["mode"]
+        for section in (k for k in settings if k != "mode"):
+            if isinstance(saved.get(section), dict):
+                for key, value in saved[section].items():
+                    if key in settings[section] and type(value) is type(settings[section][key]):
+                        settings[section][key] = value
+        _migrate_tube(settings["tube"], saved.get("tube"))
+    _fix_displays(settings)
+    return settings
+
+
+def _fix_displays(settings):
+    """Keep the rotation list valid (known displays, in MODES order, at
+    least one) and the display showing inside it."""
+    general = settings["general"]
+    chosen = [m for m in MODES if m in general["displays"]] or list(MODES)
+    general["displays"] = chosen
+    if settings["mode"] not in chosen:
+        settings["mode"] = chosen[0]
+
+
+def _migrate_tube(tube, saved):
+    """Keep tube settings valid: always 3 known lines, a valid layout and
+    LED slot. Older settings had 1-3 lines and an LED line by name."""
+    lines = [l for l in tube["lines"] if l in LINES][:MAX_TUBE_LINES]
+    for fallback in DEFAULT_SETTINGS["tube"]["lines"] + list(LINES):
+        if len(lines) == MAX_TUBE_LINES:
+            break
+        if fallback not in lines:
+            lines.append(fallback)
+    tube["lines"] = lines
+    if tube["layout"] not in TUBE_LAYOUTS:
+        tube["layout"] = 3
+    if isinstance(saved, dict) and "led_slot" not in saved and saved.get("led_line") in lines:
+        tube["led_slot"] = lines.index(saved["led_line"])
+    if not 0 <= tube["led_slot"] < MAX_TUBE_LINES:
+        tube["led_slot"] = 0
+
+
+def save_settings(settings):
+    os.makedirs(os.path.dirname(SETTINGS_FILE) or ".", exist_ok=True)
+    tmp = SETTINGS_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(settings, f, indent=2)
+    os.replace(tmp, SETTINGS_FILE)
+
+
+def get_mode():
+    return load_settings()["mode"]
+
+
+def set_mode(mode):
+    if mode not in MODES:
+        raise ValueError(f"unknown mode: {mode}")
+    settings = load_settings()
+    settings["mode"] = mode
+    save_settings(settings)

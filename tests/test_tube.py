@@ -2,13 +2,12 @@ import os
 import sys
 from unittest import mock
 
-# Ensure repository root is on sys.path so `import main` works in CI
+# Ensure repository root is on sys.path so `import esp32board` works in CI
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import main
-from main import summarise_line_status
+from esp32board.tube import summarise_line_status
 
 
 def test_good_service():

@@ -34,14 +34,24 @@ changing anything on the settings page never needs a reflash.
 
 | Path | What it is |
 |---|---|
-| `main.py` | The whole server: settings, TfL / Open-Meteo / Immich clients, the board API and the settings page |
+| `main.py` | Entry point (what Docker runs); the code is in `esp32board/` |
+| `esp32board/app.py` | The Flask app: settings page and every route |
+| `esp32board/settings.py` | Displays (`MODES`), lines, `DEFAULT_SETTINGS`, loading/saving and migrations |
+| `esp32board/forms.py` | Parsing and validating the settings form |
+| `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
+| `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
+| `esp32board/weather.py` · `photo.py` · `preview.py` | Weather, photo (Immich) and screenshots |
 | `templates/settings.html` | The settings page (Jinja; plain CSS and a little JavaScript, no build step) |
 | `static/` | Favicon and touch icon |
 | `tests/` | pytest suite for the server (all external APIs are faked) |
-| `board/board.ino` | The firmware: every display in one Arduino sketch |
+| `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
+| `board/network.ino` | Check-ins, button actions, offline notice, LED |
+| `board/bus.ino` · `tube.ino` · `weather.ino` · `photo.ino` | One display each |
+| `board/drawing.ino` | Themes, bottom row, small canvases, screenshot upload |
 | `board/secrets.example.h` | Template for `board/secrets.h` (Wi-Fi + server URL; git-ignored) |
 | `board.sh` | Build, flash and monitor the board with arduino-cli |
-| `Dockerfile`, `requirements.txt` | The server image |
+| `Dockerfile`, `requirements.txt` | The server image; dependencies pinned to exact versions |
+| `requirements-dev.txt` | Adds pytest for tests and local development |
 | `.github/workflows/docker-build-and-push.yml` | Tests, then builds and pushes the image to GHCR |
 
 ## The board ↔ server contract
@@ -103,7 +113,7 @@ weather.location {name, region, country, lat, lon} / switch_hour / rain_threshol
 photo.source / album_id / interval (seconds)
 ```
 
-`load_settings()` merges the file over `DEFAULT_SETTINGS`, drops unknown
+`settings.load_settings()` merges the file over `DEFAULT_SETTINGS`, drops unknown
 or wrongly typed keys, and repairs anything inconsistent (for example, a
 display outside the rotation). Environment variables only provide
 first-run defaults:
@@ -121,7 +131,7 @@ first-run defaults:
 ## Working on the server
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 ```
 
 ```bash
@@ -135,8 +145,8 @@ TFL_STOP_ID=490007938F BOARD_SETTINGS_FILE=/tmp/settings.json .venv/bin/python m
 ```
 
 - Flask caches templates, so restart it after editing `settings.html`.
-- Tests fake `requests.get` / `requests.request` and pin the clock with
-  `_local_now`; follow the existing fixtures (`client`, `immich_client`,
+- Tests fake `requests.get` / `requests.request` and pin the clock by
+  patching `clock.local_now`; follow the existing fixtures (`client`, `immich_client`,
   `FakeTfl`, `FakeImmich`) for new tests.
 - TfL, Open-Meteo and Immich responses are cached in memory (arrivals 20s,
   line status 60s, weather 10 min). Keep any new outside call behind a
@@ -153,6 +163,10 @@ TFL_STOP_ID=490007938F BOARD_SETTINGS_FILE=/tmp/settings.json .venv/bin/python m
 
 Target: `esp32:esp32:esp32c6` with the 8 MB partition scheme (3 MB for the
 program; it uses about 40%).
+
+The sketch is several `.ino` files in `board/`. Arduino joins them
+(`board.ino` first, then the rest alphabetically) before compiling, so they
+share globals. Keep shared state and every type in `board.ino`.
 
 ### Hardware
 
@@ -189,8 +203,8 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
 ## Shipping
 
 - **Server:** every push to `main` that touches server files (`main.py`,
-  `templates/`, `static/`, `requirements.txt`, `Dockerfile`, `tests/` or the
-  workflow) runs the tests, then builds an ARM-only image on GitHub's
+  `esp32board/`, `templates/`, `static/`, the requirements files,
+  `Dockerfile`, `tests/` or the workflow) runs the tests, then builds an ARM-only image on GitHub's
   native ARM runner (with layer caching, about 45 seconds) and pushes
   `ghcr.io/amcarvalho/esp32-board:latest` and `:<sha>`. Firmware and docs
   changes don't trigger a build. Then on the server:
@@ -204,16 +218,17 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
 
 ## Adding a display
 
-1. **Server:** add it to `MODES` (name, icon, description), add its
-   defaults to `DEFAULT_SETTINGS`, write a function that returns its items,
-   and a branch in `display()` that sets `items` and `led`. Add form parsing
-   in `_parse_form()`.
+1. **Server:** add it to `MODES` and its defaults to `DEFAULT_SETTINGS`
+   (`settings.py`), write a module that returns its items and LED colour,
+   add a branch in `display()` (`app.py`) and form parsing in
+   `_parse_form()` (`forms.py`).
 2. **Settings page:** add a `<section data-for="<mode>">` with its fields
    inside the Configuration tab. The display picker and rotation boxes pick
    up the new mode by themselves.
-3. **Firmware:** add a `Mode` value, map the name in `fetchAndDisplay()`,
-   write `show<Display>()` that draws into `gfx` and redraws only on change,
-   and set its colours in `screenBg()` / `footerColour()`. Until the
+3. **Firmware:** add a `Mode` value (`board.ino`), map the name in
+   `fetchAndDisplay()` (`network.ino`), write `show<Display>()` in a new
+   `<display>.ino` that draws into `gfx` and redraws only on change, and set
+   its colours in `screenBg()` / `footerColour()` (`drawing.ino`). Until the
    firmware knows it, the board shows "needs a firmware update".
 4. **Tests:** cover the items, the LED rule, and saving and loading its
    settings.
