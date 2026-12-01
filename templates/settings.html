@@ -142,6 +142,19 @@
     .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .seg label.option { padding: 10px 12px; }
 
+    /* Live preview of the board's screen. */
+    .preview-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .preview-head h2 { margin: 0; }
+    .bezel { background: #16181d; border-radius: 14px; padding: 10px; }
+    .bezel img { display: block; width: 100%; height: auto; aspect-ratio: 320 / 170; border-radius: 4px; image-rendering: pixelated; }
+    .preview-empty { margin: 0; aspect-ratio: 320 / 170; display: grid; place-items: center; color: #9198a5; font-size: .9rem; }
+    .preview .note { margin: 8px 0 0; }
+    button.small {
+      width: auto; padding: 6px 14px; border-radius: 9px; font-size: .85rem;
+      background: transparent; color: var(--accent); border: 1px solid var(--accent);
+    }
+    button.small:disabled { opacity: .5; cursor: default; }
+
     .foot { color: var(--dim); font-size: .85rem; margin-top: 18px; text-align: center; }
   </style>
 </head>
@@ -159,6 +172,19 @@
         <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
       </div>
     {% endif %}
+
+    <section class="preview">
+      <div class="preview-head">
+        <h2>On the board now</h2>
+        <button type="button" class="small" id="preview-refresh">Refresh</button>
+      </div>
+      <div class="bezel">
+        <img id="preview-img" alt="Screenshot of the board's screen" width="320" height="170"
+             {% if not preview_has_image %}hidden{% endif %} src="{{ '/preview.png' if preview_has_image else '' }}">
+        <p id="preview-empty" class="preview-empty" {% if preview_has_image %}hidden{% endif %}>No screenshot yet</p>
+      </div>
+      <p class="note" id="preview-status" aria-live="polite"></p>
+    </section>
 
     <form method="post" action="/" novalidate{% if errors %} class="show-all"{% endif %}>
       <section>
@@ -409,6 +435,51 @@
         if (label) label.textContent = sel.options[sel.selectedIndex].text;
       });
     });
+
+    // Live preview: ask the board for a screenshot, then wait for it. The
+    // board checks in every 15 seconds, so this can take a little while.
+    (() => {
+      const img = document.getElementById('preview-img');
+      const empty = document.getElementById('preview-empty');
+      const status = document.getElementById('preview-status');
+      const button = document.getElementById('preview-refresh');
+      const time = t => new Date(t * 1000).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+      let since = {{ preview_taken_at }};
+
+      function describe(st) {
+        const off = st.screen === 'off' ? ' The screen is off, so this is what it last showed.' : '';
+        return 'Taken at ' + time(st.taken_at) + '.' + off;
+      }
+
+      async function refresh() {
+        button.disabled = true;
+        status.textContent = 'Asking the board for a screenshot (it checks in every 15 seconds)...';
+        try {
+          await fetch('/preview/request', {method: 'POST'});
+          for (let i = 0; i < 20; i++) {
+            await new Promise(r => setTimeout(r, 2000));
+            const st = await (await fetch('/preview/status', {cache: 'no-store'})).json();
+            if (st.taken_at > since) {
+              since = st.taken_at;
+              img.src = '/preview.png?t=' + st.taken_at;
+              img.hidden = false;
+              empty.hidden = true;
+              status.textContent = describe(st);
+              return;
+            }
+          }
+          status.textContent = "The board didn't answer within 40 seconds. Is it on and connected?";
+        } catch (e) {
+          status.textContent = "Couldn't reach the server.";
+        } finally {
+          button.disabled = false;
+        }
+      }
+
+      button.addEventListener('click', refresh);
+      {% if preview_has_image %}status.textContent = describe({{ preview_status | tojson }});{% endif %}
+      refresh();
+    })();
   </script>
 </body>
 </html>

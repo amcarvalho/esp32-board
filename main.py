@@ -891,6 +891,9 @@ def _render_form(settings, errors=(), saved=False, status=200):
         photo_intervals=PHOTO_INTERVALS,
         albums=immich_albums(),
         immich_ready=bool(IMMICH_URL and IMMICH_API_KEY),
+        preview_has_image=_PREVIEW["png"] is not None,
+        preview_taken_at=_PREVIEW["taken_at"],
+        preview_status=preview_status_body(),
         errors=list(errors),
         saved=saved,
         seen_ago=_seen_ago(),
@@ -1087,6 +1090,8 @@ def display():
         "screen": "on" if on else "off",
         "wake_minutes": settings["general"]["wake_minutes"],
     }
+    if _PREVIEW["requested"]:
+        body["screenshot"] = True  # the board uploads its screen to /preview
     if not on and request.args.get("wake") != "1":
         return jsonify(body)
     if settings["mode"] == "tube":
@@ -1133,6 +1138,66 @@ def tube():
 @app.route("/weather")
 def weather():
     return jsonify(get_weather())
+
+
+# ================= LIVE PREVIEW =================
+# The form asks for a screenshot; the board sees "screenshot": true in its
+# next /display reply (within 15s) and uploads its screen buffer here.
+SCREEN_W, SCREEN_H = 320, 170
+_PREVIEW = {"requested": False, "requested_at": 0, "png": None, "taken_at": 0, "screen": None}
+
+
+def rgb565_to_png(raw, width=SCREEN_W, height=SCREEN_H):
+    """Raw little-endian RGB565 pixels -> PNG bytes."""
+    rgb = bytearray(width * height * 3)
+    for p in range(width * height):
+        v = raw[2 * p] | (raw[2 * p + 1] << 8)
+        r, g, b = (v >> 11) & 0x1F, (v >> 5) & 0x3F, v & 0x1F
+        rgb[3 * p] = (r << 3) | (r >> 2)
+        rgb[3 * p + 1] = (g << 2) | (g >> 4)
+        rgb[3 * p + 2] = (b << 3) | (b >> 2)
+    out = io.BytesIO()
+    Image.frombytes("RGB", (width, height), bytes(rgb)).save(out, "PNG")
+    return out.getvalue()
+
+
+@app.route("/preview/request", methods=["POST"])
+def preview_request():
+    _PREVIEW.update(requested=True, requested_at=time.time())
+    return jsonify(preview_status_body())
+
+
+@app.route("/preview", methods=["POST"])
+def preview_upload():
+    raw = request.get_data()
+    if len(raw) != SCREEN_W * SCREEN_H * 2:
+        return jsonify({"error": f"expected {SCREEN_W * SCREEN_H * 2} bytes"}), 400
+    _PREVIEW.update(png=rgb565_to_png(raw), taken_at=time.time(), requested=False,
+                    screen=request.headers.get("X-Screen", "on"))
+    return jsonify({"ok": True})
+
+
+def preview_status_body():
+    return {
+        "requested": _PREVIEW["requested"],
+        "taken_at": _PREVIEW["taken_at"],
+        "screen": _PREVIEW["screen"],
+        "has_image": _PREVIEW["png"] is not None,
+    }
+
+
+@app.route("/preview/status")
+def preview_status():
+    return jsonify(preview_status_body())
+
+
+@app.route("/preview.png")
+def preview_png():
+    if not _PREVIEW["png"]:
+        abort(404)
+    resp = Response(_PREVIEW["png"], mimetype="image/png")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @app.route("/favicon.ico")

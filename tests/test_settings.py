@@ -776,3 +776,55 @@ def test_favicon_files_served_and_linked(client):
         html = client.get("/").get_data(as_text=True)
     assert 'rel="icon" href="/static/favicon.svg"' in html
     assert 'rel="apple-touch-icon" href="/static/apple-touch-icon.png"' in html
+
+
+# ---------- live preview ----------
+
+@pytest.fixture
+def preview_client(client):
+    main._PREVIEW.update(requested=False, requested_at=0, png=None, taken_at=0, screen=None)
+    yield client
+
+
+def _red_screen():
+    return bytes([0x00, 0xF8]) * (320 * 170)  # RGB565 0xF800, little-endian
+
+
+def test_preview_flow(preview_client):
+    c = preview_client
+    assert c.get("/preview.png").status_code == 404
+    assert "screenshot" not in c.get("/display").get_json()
+
+    # The form asks; the board's next /display reply says so.
+    assert c.post("/preview/request").get_json()["requested"] is True
+    assert c.get("/display").get_json()["screenshot"] is True
+
+    # The board uploads its screen; the request is cleared.
+    resp = c.post("/preview", data=_red_screen(), headers={"X-Screen": "on"},
+                  content_type="application/octet-stream")
+    assert resp.status_code == 200
+    st = c.get("/preview/status").get_json()
+    assert st["has_image"] and not st["requested"] and st["screen"] == "on" and st["taken_at"] > 0
+    assert "screenshot" not in c.get("/display").get_json()
+
+    png = c.get("/preview.png")
+    assert png.mimetype == "image/png" and png.headers["Cache-Control"] == "no-store"
+    img = Image.open(io.BytesIO(png.data))
+    assert img.size == (320, 170) and img.getpixel((10, 10)) == (255, 0, 0)
+
+
+def test_preview_request_reaches_board_while_screen_off(preview_client):
+    preview_client.post("/preview/request")
+    with mock.patch.object(main, "_local_now", return_value=london(2026, 11, 29, 20, 0)):
+        body = preview_client.get("/display").get_json()
+    assert body["screen"] == "off" and body["screenshot"] is True
+
+
+def test_preview_wrong_size_rejected(preview_client):
+    assert preview_client.post("/preview", data=b"\x00" * 100).status_code == 400
+
+
+def test_form_shows_preview_card(preview_client):
+    with mock.patch.object(main.requests, "get", FakeTfl()):
+        html = preview_client.get("/").get_data(as_text=True)
+    assert "On the board now" in html and 'id="preview-refresh"' in html

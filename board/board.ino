@@ -58,6 +58,13 @@
  *     Center: countdown to next fetch
  *     Right: last successful fetch HH:MM:SS
  *
+ * LIVE PREVIEW
+ * - Everything is drawn into a full-screen buffer in memory (gfx, a
+ *   320x170 canvas) and pushed to the display with showScreen(). The small
+ *   scrolling-text areas draw straight to the display for smoothness and
+ *   are copied into the buffer too. When the server's reply says
+ *   "screenshot": true, the board uploads the buffer to POST /preview.
+ *
  * Text uses proportional Helvetica fonts from U8g2 (smooth at size,
  * unlike the scaled-up 5x7 built-in font).
  *
@@ -94,7 +101,10 @@
 
 // ================= DISPLAY ==============
 Arduino_DataBus *bus = new Arduino_HWSPI(TFT_DC, TFT_CS, TFT_SCLK, TFT_MOSI);
-Arduino_GFX *gfx = new Arduino_ST7789(bus, TFT_RST, 1, false, 170, 320, 35, 0, 35, 0);
+Arduino_GFX *tft = new Arduino_ST7789(bus, TFT_RST, 1, false, 170, 320, 35, 0, 35, 0);
+// Everything is drawn here first, then pushed to the display by show().
+// Keeping the whole screen in memory is what makes screenshots possible.
+Arduino_Canvas *gfx = new Arduino_Canvas(320, 170, tft);
 
 // ================= LED ==================
 Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
@@ -236,6 +246,9 @@ unsigned long buttonChangedAt = 0;
 bool longPressDone = false;            // the current hold already acted
 const unsigned long LONG_PRESS_MS = 800;
 
+// Push the full-screen buffer to the display.
+void showScreen() { gfx->flush(); }
+
 // =====================================================================
 //                            TEXT HELPERS
 // =====================================================================
@@ -280,6 +293,7 @@ void showMessage(const String &msg, uint16_t colour) {
   gfx->setTextSize(1);
   String m = fitText(gfx, msg, SCREEN_WIDTH - 20);
   drawTextCentredY(gfx, FONT_ROW, m, (SCREEN_WIDTH - textWidth(gfx, m)) / 2, 0, BOTTOM_ROW_Y, colour);
+  showScreen();
 }
 
 // =====================================================================
@@ -298,8 +312,10 @@ void setup() {
   pinMode(TFT_BL, OUTPUT);
   digitalWrite(TFT_BL, BL_ON);
 
-  gfx->begin();
-  gfx->invertDisplay(true);
+  if (!gfx->begin()) {
+    Serial.println("Not enough memory for the screen buffer");
+  }
+  tft->invertDisplay(true);
   gfx->setUTF8Print(true);  // TfL text can contain non-ASCII; unknown glyphs are skipped
   gfx->fillScreen(BLACK);
 
@@ -329,15 +345,17 @@ void setup() {
 
   for (int i = 0; i < MAX_LINES; i++) {
     int y = CARD_TOP + i * (CARD_H + CARD_GAP) + REASON_DY;
-    reasonCanvas[i] = new Arduino_Canvas(REASON_W, REASON_H, gfx, RIGHT_X, y);
+    reasonCanvas[i] = new Arduino_Canvas(REASON_W, REASON_H, tft, RIGHT_X, y);
     reasonCanvas[i]->begin(GFX_SKIP_OUTPUT_BEGIN);
     reasonCanvas[i]->setUTF8Print(true);
     scrollOffset[i] = 0;
     reasonWidth[i] = 0;
   }
-  singleCanvas = new Arduino_Canvas(S_TEXT_W, S_TEXT_H, gfx, S_TEXT_X, S_TEXT_Y);
+  singleCanvas = new Arduino_Canvas(S_TEXT_W, S_TEXT_H, tft, S_TEXT_X, S_TEXT_Y);
   singleCanvas->begin(GFX_SKIP_OUTPUT_BEGIN);
   singleCanvas->setUTF8Print(true);
+  Serial.printf("Memory after screen buffers: %u bytes free, largest block %u\n",
+                ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 
 #ifdef DISPLAY_URL
   displayUrl = DISPLAY_URL;
@@ -481,7 +499,7 @@ void wake() {
 void screenOff() {
   Serial.println("Screen off");
   digitalWrite(TFT_BL, BL_OFF);
-  gfx->displayOff();  // panel to sleep too
+  tft->displayOff();  // panel to sleep too
   strip.fill(strip.Color(0, 0, 0));
   strip.show();
   screenOn = false;
@@ -490,8 +508,9 @@ void screenOff() {
 void screenOnNow() {
   Serial.println("Screen on");
   currentMode = MODE_NONE;  // forces a full redraw below
-  gfx->displayOn();
+  tft->displayOn();
   gfx->fillScreen(BLACK);
+  showScreen();
   digitalWrite(TFT_BL, BL_ON);
   screenOn = true;
   lastSecondShown = -1;
@@ -555,8 +574,10 @@ void fetchAndDisplay() {
 
   wakeMinutes = doc["wake_minutes"] | wakeMinutes;
   scheduledOn = String(doc["screen"] | "on") == "on";
+  bool wantScreenshot = doc["screenshot"] | false;
   if (!scheduledOn && !awake()) {
     if (screenOn) screenOff();
+    if (wantScreenshot) uploadScreenshot();  // what it last showed
     return;
   }
   if (!screenOn) screenOnNow();
@@ -597,9 +618,11 @@ void fetchAndDisplay() {
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
   setLED(doc["led"] | "");
+  showScreen();
 
   haveData = true;
   lastFetchTime = time(nullptr);
+  if (wantScreenshot) uploadScreenshot();
 }
 
 // The server decides the colour; see the LED settings on the web form.
@@ -655,7 +678,8 @@ void showBuses(JsonArray items, bool forceAnimate) {
       for (int xOffset = -40; xOffset <= 0; xOffset += 8) {
         gfx->fillRect(0, y, SCREEN_WIDTH, BUS_ROW_H - 2, BLACK);
         drawBusRow(current[i], y, xOffset);
-        delay(12);
+        showScreen();
+        delay(4);
       }
     } else {
       drawBusRow(current[i], y, 0);
@@ -789,8 +813,8 @@ void drawCard(int i) {
   for (int w = 14; ; w += 14) {
     if (w > BLOCK_W) w = BLOCK_W;
     drawBlock(CARD_X, y, w, CARD_H, base);
+    showScreen();
     if (w == BLOCK_W) break;
-    delay(8);
   }
 
   // Line name centred in the block; smaller font if it doesn't fit.
@@ -906,8 +930,8 @@ void showTubeSingle(JsonObject l) {
   for (int w = 22; ; w += 22) {
     if (w > S_BLOCK_W) w = S_BLOCK_W;
     drawBlock(S_X, S_Y, w, S_BAND_H, base);
+    showScreen();
     if (w == S_BLOCK_W) break;
-    delay(8);
   }
   const uint8_t *nameFont = FONT_HUGE;
   gfx->setFont(nameFont);
@@ -973,7 +997,7 @@ void drawSingleText() {
       }
     }
   }
-  c->flush();
+  flushSub(c, S_TEXT_X, S_TEXT_Y, S_TEXT_W, S_TEXT_H);
 }
 
 // What goes under the pill: the disruption reason, or a short note.
@@ -1015,7 +1039,7 @@ void drawReason(int i, bool advance) {
     c->setCursor(0, baseline);
     c->print(text);
   }
-  c->flush();
+  flushSub(c, RIGHT_X, CARD_TOP + i * (CARD_H + CARD_GAP) + REASON_DY, REASON_W, REASON_H);
 }
 
 // =====================================================================
@@ -1249,8 +1273,10 @@ bool drawPhoto(const String &url, int w, int h) {
       }
     }
     gfx->draw16bitRGBBitmap(0, y, photoRow, w, 1);
+    if (y % 31 == 30) showScreen();  // reveal it as it arrives
   }
   http.end();
+  showScreen();
   return true;
 }
 
@@ -1297,6 +1323,7 @@ void drawBottomRow(int countdown) {
     snprintf(buf, sizeof(buf), "%02d:%02d", timeinfo.tm_hour, timeinfo.tm_min);
     drawTextCentredY(gfx, FONT_SMALL, buf, SCREEN_WIDTH - 5 - textWidth(gfx, buf),
                      BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
+    showScreen();
     return;
   }
 
@@ -1327,6 +1354,7 @@ void drawBottomRow(int countdown) {
     drawTextCentredY(gfx, FONT_SMALL, buf, SCREEN_WIDTH - 5 - textWidth(gfx, buf),
                      BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
   }
+  showScreen();
 }
 
 // One-off message in the bottom row (e.g. after a button press).
@@ -1336,4 +1364,26 @@ void drawBottomStatus(const String &msg) {
   gfx->setTextSize(1);
   drawTextCentredY(gfx, FONT_SMALL, msg, (SCREEN_WIDTH - textWidth(gfx, msg)) / 2,
                    BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, footerColour());
+  showScreen();
+}
+
+// A small canvas drawn straight to the display (scrolling text): also
+// copy it into the full-screen buffer so screenshots include it.
+void flushSub(Arduino_Canvas *c, int x, int y, int w, int h) {
+  c->flush();
+  gfx->draw16bitRGBBitmap(x, y, c->getFramebuffer(), w, h);
+}
+
+// Upload the full-screen buffer (raw RGB565, little-endian) for the live
+// preview on the form.
+void uploadScreenshot() {
+  HTTPClient http;
+  http.setTimeout(10000);
+  http.begin(serverRoot + "/preview");
+  http.addHeader("Content-Type", "application/octet-stream");
+  http.addHeader("X-Screen", screenOn ? "on" : "off");
+  int code = http.POST((uint8_t *)gfx->getFramebuffer(), SCREEN_WIDTH * 170 * 2);
+  http.end();
+  Serial.print("Screenshot upload: ");
+  Serial.println(code);
 }
