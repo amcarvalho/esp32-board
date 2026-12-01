@@ -138,10 +138,19 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest -q
 ```
 
-Run it locally (it serves on port 8000):
+Run it locally (it serves on port 8000) with Flask's development server:
 
 ```bash
 TFL_STOP_ID=490007938F BOARD_SETTINGS_FILE=/tmp/settings.json .venv/bin/python main.py
+```
+
+The image runs it with gunicorn instead: **one worker with 4 threads**.
+Keep it to one worker: the current photo, the caches, the latest screenshot
+and the board's last check-in are held in memory, and separate worker
+processes wouldn't share them. To try that locally:
+
+```bash
+.venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 1 --threads 4 --access-logfile - main:app
 ```
 
 - Flask caches templates, so restart it after editing `settings.html`.

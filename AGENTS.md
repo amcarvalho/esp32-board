@@ -42,6 +42,10 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 - **Dependencies are pinned** in `requirements.txt` (runtime) and
   `requirements-dev.txt` (adds pytest). Upgrade deliberately: change the
   version, run the tests.
+- **One gunicorn worker only** (threads are fine): state such as the
+  current photo, caches, the latest screenshot and the board's last
+  check-in lives in memory. Shared dicts are mutated in place; keep it
+  that way.
 - **No outside calls while the screen is off,** and keep every TfL /
   Open-Meteo / Immich call behind a cache.
 - **Tests for server changes:** fake HTTP with the existing `FakeTfl` /

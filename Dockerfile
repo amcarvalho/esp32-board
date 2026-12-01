@@ -18,8 +18,14 @@ COPY static/ static/
 RUN mkdir -p /data
 VOLUME /data
 
-# Expose the port
+# Show print() output in docker logs straight away.
+ENV PYTHONUNBUFFERED=1
+
 EXPOSE 8000
 
-# Run Flask
-CMD ["python", "main.py"]
+# gunicorn instead of Flask's development server. One worker on purpose:
+# the current photo, caches, the latest screenshot and the board's last
+# check-in live in memory and must be shared. Threads let the board and
+# the settings page be served at the same time. Request logs go to stdout.
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "4", \
+     "--timeout", "60", "--access-logfile", "-", "main:app"]
