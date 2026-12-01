@@ -1,0 +1,86 @@
+# AGENTS.md
+
+Guidance for AI coding agents working in this repository. Human docs:
+[README.md](README.md) (users) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+(architecture, API, adding a display). Read DEVELOPMENT.md before
+non-trivial changes.
+
+## What this is
+
+An ESP32-C6 desk display (`board/board.ino`) driven by a Flask server
+(`main.py`, Docker on the home server `m`). The server decides everything
+(display, items, LED colour, screen on/off); the board polls
+`GET /display` every 15 s and draws. Settings live in the server's
+settings file and are edited on the settings page; never hard-code them in
+the firmware.
+
+## Commands
+
+```bash
+.venv/bin/pytest -q                 # server tests; must pass before any commit
+./board.sh build                    # firmware compile check
+./board.sh flash                    # flash over USB (board on /dev/cu.usbmodem*)
+./board.sh monitor                  # serial log
+ssh m 'cd ~/Containers/esp32-board && ./update.sh'   # deploy the latest image
+```
+
+Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
+
+## Rules
+
+- **Keep the contract in sync.** A change to `/display` (or any board
+  endpoint) needs the matching change in `board.ino`, and the firmware must
+  ignore unknown fields and show a message for unknown modes.
+- **Settings must load old files.** `load_settings()` merges over
+  `DEFAULT_SETTINGS`; add migrations (see `_migrate_tube`, `_fix_displays`)
+  rather than breaking saved settings on the server.
+- **No outside calls while the screen is off,** and keep every TfL /
+  Open-Meteo / Immich call behind a cache.
+- **Tests for server changes:** fake HTTP with the existing `FakeTfl` /
+  `FakeImmich` helpers and pin time with `_local_now`.
+- **Secrets never in git or in output:** `board/secrets.h` (Wi-Fi), the
+  server's `.env` (Immich key) and the TfL key in its compose file. Print
+  variable names, not values.
+- **Ask before pushing to `main`.** A push builds and publishes the
+  server image; deploying is a separate `update.sh` on `m`. Firmware-only
+  and docs-only changes don't trigger a build.
+- Keep README.md, docs/DEVELOPMENT.md and this file accurate when behaviour
+  changes.
+
+## Firmware gotchas (all learned the hard way)
+
+- **Arduino generates function prototypes** and inserts them before the
+  first function in the file. Declare every `enum`/`struct` used in a
+  function signature near the top, before any function definition, or the
+  build fails with "does not name a type".
+- **Measure text with `textWidth()`,** never raw `getTextBounds()`: with
+  text wrapping on (the library default) widths are capped at the canvas
+  width, so long text "fits" and never wraps or scrolls.
+- **Backlight is GPIO15 and active-low** (`BL_ON` = LOW). GPIO10 is not
+  connected.
+- **Draw into `gfx`, then call `showScreen()`.** `gfx` is a full-screen
+  RAM canvas (what screenshots upload). Small scrolling canvases flush to
+  `tft` directly and must go through `flushSub()` to be copied into `gfx`.
+  `strip.show()` is the LED strip, not the screen.
+- **U8g2 fonts** put the cursor at the baseline and need `setTextSize(1)`;
+  `_tr` fonts are ASCII only, so use `_tf` for `°` or `·`.
+- Memory: about 200 KB is free after the screen buffers. Avoid more
+  full-screen buffers.
+
+## Verifying changes
+
+- **Server:** `pytest -q`, plus run it locally and look at the settings
+  page in a browser. Flask caches templates, so restart after editing
+  `settings.html`.
+- **Firmware:** you can't see the screen, so take a screenshot: once
+  deployed, `curl -X POST http://192.168.1.78:8008/preview/request`, wait
+  for `/preview/status` to show a new `taken_at` (up to 15 s), then fetch
+  `/preview.png`. The board must be awake: a reboot (flash) wakes it for
+  5 minutes.
+- Check the serial log for `Guru Meditation` / panics after flashing.
+
+## Conventions
+
+- Times are UK local (`Europe/London`) on both sides.
+- Plain CSS and vanilla JavaScript in the template; no build tooling.
+- The server image is ARM-only (the server is aarch64).

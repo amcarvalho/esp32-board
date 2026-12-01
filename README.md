@@ -1,124 +1,143 @@
 # esp32-board
 
-Flask service and ESP32 firmware for a small desk display that shows
-upcoming TfL bus arrivals at a stop, tube line status, today's and
-tomorrow's weather, or a photo from an Immich library. Which one it shows is picked on a web form served by
-the backend, or with the board's BOOT button.
+A small desk display that shows what you need at a glance: the next buses
+from a nearby stop, tube line status, today's and tomorrow's weather, or a
+photo from your Immich library. You choose what it shows, and when, on a
+settings page in your browser, or with a button on the board.
 
-Project contents
-- main.py — Flask service:
-  - GET / — web form for everything configurable. General (all
-    displays): screen always on, or on a schedule of up to 3 time windows
-    with chosen days (default weekdays 07:15-08:00, UK time), and how long
-    a BOOT press wakes the screen (default 5 min). Which displays the BOOT
-    button rotates through (default all). Then which display, bus
-    stop, number of buses, which bus route drives the LED and its
-    red/amber minute thresholds, whether the tube display shows 1 line
-    (bigger text; the LED follows it) or 3 (you pick which one the LED
-    follows), weather location (looked up by name),
-    the hour from which tomorrow is highlighted, the umbrella rain-chance
-    threshold and the weather LED. Saved to BOARD_SETTINGS_FILE
-    (default /data/settings.json).
-  - GET /display — what the board fetches every 15s. Includes
-    `"screen": "on" | "off"` (the schedule) and `"wake_minutes"`; while
-    off it returns only that and calls no outside APIs, unless the board
-    asks with `?wake=1` after a button press. Otherwise:
-    `{"mode": "bus" | "tube" | "weather", "items": [...], "led": "green" | "amber" | "red" | "blue" | "off"}`
-    (weather adds `"title"`, the place name).
-    The server works out the LED colour from the form's LED settings.
-  - POST /mode/next — step to the next display in the rotation (the
-    board's BOOT button); it becomes the display showing
-  - GET /mode — the current display, `{"mode": "bus"}`
-  - GET /buses — next arrival of each route at the configured stop
-  - GET /tube — the configured lines as `{line, colour, status,
-    headline, severity, reason}`. `status` lists every current status,
-    `headline` is the worst one, and `severity` is its TfL statusSeverity
-    (10 = Good Service, 20 = Service Closed, lower = worse). Cached 60s.
-  - GET /weather — today and tomorrow from Open-Meteo (no key needed):
-    summary, icon, high/low, rain chance and mm (7am-10pm), wind, UV,
-    morning/afternoon/evening, a "what to wear" tip, whether an umbrella
-    is needed, and which day to focus on. Cached 10 min.
-  - GET /photo/<id>.rgb565 — the current photo, cropped to 320x155 and
-    converted to raw RGB565 (little-endian) for the board. A new photo
-    every 30s by default (set on the form), and each time the screen
-    comes on.
-  - POST /photo/next — skip to another photo (holding the BOOT button)
-  - GET /health — simple health check
-- templates/settings.html — the web form
-- board/
-  - board.ino — the firmware, with both displays (smooth Helvetica fonts
-    from U8g2). Bus: route, destination and minutes on black. Tube: a
-    card per line with its TfL colour, a status pill and scrolling
-    disruption details, on white; with 1 line, one big card with the
-    details in large wrapped text. Weather: today and tomorrow cards with
-    drawn icons and the what-to-wear tip, on white. All share the clock / countdown /
-    last-fetch bottom row and show the LED colour the server sends.
-    Screen and LED follow the schedule. BOOT button: wakes the screen
-    when it's off, otherwise next display; hold it on the photo display
-    for the next photo. RST button: reboot (the screen
-    then shows for the wake time).
-  - secrets.example.h — copy to secrets.h (git-ignored): Wi-Fi and
-    SERVER_URL only
-- board.sh — `./board.sh flash` builds and flashes the board;
-  `./board.sh build`, `./board.sh monitor` (serial output),
-  `./board.sh setup` (one-off: arduino-cli esp32 core and libraries)
-- Dockerfile — container image build (if present)
-- .github/workflows/ — CI workflow(s) (if present)
+It's made of two parts:
 
-Key behavior
-- Settings live on the web form; environment variables only give first-run defaults.
-- TfL responses are cached in memory (arrivals 20s, line status 60s, stop names 1 day).
-- TfL credentials are read from environment variables:
-  - TFL_APP_ID, TFL_APP_KEY, TFL_STOP_ID
+- **The board:** a Waveshare ESP32-C6-LCD-1.9 (a 1.9" 320×170 colour
+  screen with two RGB LEDs) running the firmware in `board/`.
+- **The server:** a small web app (`main.py`) that runs in Docker on a
+  machine on your home network. It fetches the data, works out what the
+  board should show, and serves the settings page.
 
-Configuration
+## The displays
 
-Environment variables (runtime)
-- TFL_APP_ID — TfL app id (if required)
-- TFL_APP_KEY — TfL app key (if required)
-- TFL_STOP_ID — first-run default bus stop (then set on the form)
-- TFL_RESULTS_LIMIT — optional first-run default number of buses; default 5
-- TFL_TUBE_LINES — optional first-run default tube lines; default northern,victoria,district
-- BOARD_SETTINGS_FILE — optional, where the form's settings are saved; default /data/settings.json (mount a volume on /data to keep it)
-- BOARD_LED_ROUTE — optional first-run default for the bus LED route
-- IMMICH_URL — Immich server for the photo display, e.g. http://192.168.1.78:2283
-- IMMICH_API_KEY — Immich API key (keep it in a .env file next to the
-  compose file, not in git)
-- PORT — optional, defaults to 8000 (main.py default)
+| Display | What it shows | LED |
+|---|---|---|
+| 🚌 **Bus arrivals** | The next bus of each route at your stop: route, destination and minutes until due | Follows one route you pick: red when it's due within 3 min, amber within 5, otherwise green (both thresholds adjustable) |
+| 🚇 **Tube status** | 1 line in large text, or 3 lines as cards, each with a status badge. Disruption details scroll when they're too long | Green when the line it follows has a good service, otherwise red |
+| 🌤️ **Weather** | Today and tomorrow side by side: icon, high/low, rain chance, wind, morning/afternoon/evening, and a "what to wear" tip (coat, jacket, umbrella…). Today is highlighted until 18:00, then tomorrow | Blue if you'll need an umbrella on the highlighted day, otherwise green (or off) |
+| 🖼️ **Photo** | A photo from Immich: "on this day" in past years (or a favourite), a random favourite, or a random photo from an album. Changes every 30 seconds by default | Off |
 
-ESP32 secrets (board/)
-- Copy `board/secrets.example.h` → `board/secrets.h` and fill WiFi / API constants.
-- Do NOT commit `board/secrets.h` with real credentials.
+Every display has the same bottom row: the time, a countdown to the next
+update, and when data last arrived (the photo display shows when the photo
+was taken instead).
 
-Recommended .gitignore additions
-```text
-# filepath: /Users/amcarvalho/Documents/esp32-board/.gitignore
-.env
-board/secrets.h
+## The buttons
+
+| Button | Screen off | Screen on |
+|---|---|---|
+| **BOOT** (press) | Turns the screen on for 5 minutes | Switches to the next display |
+| **BOOT** (hold for a second) | Turns the screen on | On the photo display: next photo |
+| **RST** | Restarts the board; the screen then stays on for 5 minutes | Same |
+
+The BOOT button only rotates through the displays you've ticked "In
+rotation" on the settings page. Wherever you stop becomes the display
+showing.
+
+## The settings page
+
+Open `http://<server>:8008/` from any device on your home network. It has
+three tabs:
+
+- **Configuration:** which display is showing, which ones the BOOT button
+  rotates through, and each display's settings: bus stop and LED route,
+  tube lines (1 or 3) and LED line, weather location, photo source and how
+  often it changes.
+- **Screenshot:** what the board is showing right now (it takes up to 15
+  seconds to arrive).
+- **General:** when the screen is on (always, or on a schedule; by
+  default weekdays 07:15–08:00) and how long a BOOT press keeps it on.
+
+Changes reach the board within about 15 seconds. Outside the schedule the
+screen and LED are off, and the server doesn't call TfL, the weather
+service or Immich.
+
+The page has no password, so keep it on your home network. If you want it
+from outside, use a VPN such as Tailscale rather than exposing it to the
+internet.
+
+## Getting it running
+
+You'll need the board, a machine that runs Docker on the same network, a
+[TfL API key](https://api-portal.tfl.gov.uk/) (free), and for the photo
+display an Immich server with an API key.
+
+### 1. The server
+
+Create a folder with a `docker-compose.yml`:
+
+```yaml
+services:
+  esp32-board:
+    image: ghcr.io/amcarvalho/esp32-board:latest
+    ports:
+      - "8008:8000"
+    volumes:
+      - ./data:/data          # keeps your settings
+    environment:
+      - TFL_APP_ID=your-app-id
+      - TFL_APP_KEY=your-app-key
+      - TFL_STOP_ID=490007938F   # first bus stop; change it later on the page
+      # Optional, for the photo display:
+      - IMMICH_URL=http://your-immich-host:2283
+      - IMMICH_API_KEY=${IMMICH_API_KEY}   # from a .env file next to this one
+    restart: unless-stopped
 ```
 
-Run locally (Python)
+Then start it, and update it later the same way:
+
 ```bash
-# Install deps
-pip install Flask requests
-
-export TFL_APP_ID=...
-export TFL_APP_KEY=...
-export TFL_STOP_ID=490008660N
-# optional
-export TFL_RESULTS_LIMIT=5
-
-python main.py
-# then:
-curl http://localhost:8000/buses
+docker compose pull && docker compose up -d
 ```
 
-Docker (recommended: pass secrets at runtime)
+The image runs on ARM (aarch64) machines.
+
+### 2. The board
+
+On a Mac with [Homebrew](https://brew.sh), with the board plugged in over
+USB:
+
 ```bash
-# build
-docker build -t esp32-board .
-
-# run with runtime env (do not COPY .env into image)
-docker run -e TFL_APP_ID="$TFL_APP_ID" -e TFL_APP_KEY="$TFL_APP_KEY" \
-  -e TFL_STOP_ID="$TFL_STOP_ID" -e TFL_RESULTS_LIMIT=5 -p 8000:8000 esp32-board
+brew install arduino-cli
 ```
+
+```bash
+./board.sh setup
+```
+
+```bash
+cp board/secrets.example.h board/secrets.h
+```
+
+Edit `board/secrets.h` with your Wi-Fi name and password, and set
+`SERVER_URL` to `http://<server>:8008/buses`. That file stays on your
+machine; git ignores it. Then:
+
+```bash
+./board.sh flash
+```
+
+The board connects to Wi-Fi and shows the display chosen on the settings
+page. `./board.sh monitor` shows its log if something isn't working.
+
+## Troubleshooting
+
+- **"Can't reach the server":** check `SERVER_URL` in `board/secrets.h`
+  and that the container is running (`docker compose ps`).
+- **The screen is dark:** it's probably outside the schedule. Press BOOT,
+  or check the General tab.
+- **Photo display says Immich isn't connected:** set `IMMICH_URL` and
+  `IMMICH_API_KEY` for the container; the Photo section of the settings
+  page says what's wrong.
+- **Something looks wrong on the screen:** open the Screenshot tab to see
+  exactly what the board is drawing.
+
+## For developers
+
+How the parts fit together, running and testing locally, deploying, and
+adding a display: see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Notes for
+AI coding agents are in [AGENTS.md](AGENTS.md).

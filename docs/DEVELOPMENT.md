@@ -1,0 +1,215 @@
+# Developing esp32-board
+
+This covers how the project fits together, how to run and test it, how it
+ships, and how to add a display. For what it does and how to set it up as a
+user, see the [README](../README.md).
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    subgraph home[Home network]
+        board[ESP32 board<br/>board/board.ino]
+        browser[Browser<br/>settings page]
+        server[Flask server<br/>main.py in Docker]
+    end
+    tfl[TfL API]
+    meteo[Open-Meteo]
+    immich[Immich]
+
+    board -- "GET /display every 15s<br/>POST /mode/next, /photo/next<br/>POST /preview" --> server
+    browser -- "GET/POST /<br/>/preview/*" --> server
+    server --> tfl
+    server --> meteo
+    server --> immich
+```
+
+The **server does the thinking, the board just draws.** Every 15 seconds
+the board asks `GET /display` what to show. The reply names the display,
+carries ready-to-draw items, and says what colour the LED should be and
+whether the screen should be on. All settings live on the server, so
+changing anything on the settings page never needs a reflash.
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `main.py` | The whole server: settings, TfL / Open-Meteo / Immich clients, the board API and the settings page |
+| `templates/settings.html` | The settings page (Jinja; plain CSS and a little JavaScript, no build step) |
+| `static/` | Favicon and touch icon |
+| `tests/` | pytest suite for the server (all external APIs are faked) |
+| `board/board.ino` | The firmware: every display in one Arduino sketch |
+| `board/secrets.example.h` | Template for `board/secrets.h` (Wi-Fi + server URL; git-ignored) |
+| `board.sh` | Build, flash and monitor the board with arduino-cli |
+| `Dockerfile`, `requirements.txt` | The server image |
+| `.github/workflows/docker-build-and-push.yml` | Tests, then builds and pushes the image to GHCR |
+
+## The board ↔ server contract
+
+### `GET /display`
+
+```json
+{
+  "mode": "bus | tube | weather | photo",
+  "screen": "on | off",
+  "wake_minutes": 5,
+  "items": [ ... ],
+  "led": "green | amber | red | blue | off",
+  "title": "London",
+  "screenshot": true
+}
+```
+
+- `screen` is the schedule. When it's `off`, the reply has no `items` or
+  `led`, and the server makes no outside calls, unless the board asks
+  `/display?wake=1` because its button woke it.
+- `items` depends on `mode`: bus rows (`route`, `destination`,
+  `due_in_minutes`), tube lines (`line`, `colour`, `headline`, `severity`,
+  `reason`; one item means the 1-line layout), weather days (`label`,
+  `day`, `icon`, `high`, `low`, `rain_chance`, `wind`, `parts`, `wear`,
+  `focus`), or one photo (`id`, `url`, `taken`, `ago`, `width`, `height`).
+- `title` is only sent for weather (the place name, for the bottom row).
+- `screenshot: true` asks the board to upload its screen to `POST /preview`.
+
+### Other endpoints
+
+| Endpoint | Used by | Does |
+|---|---|---|
+| `GET /` · `POST /` | Browser | Settings page; saving validates everything and writes the settings file |
+| `POST /mode/next` | Board (BOOT press) | Next display in the rotation; it becomes the display showing |
+| `GET /mode` | Anyone | `{"mode": "..."}` |
+| `POST /photo/next` | Board (BOOT hold) | Skip to another photo |
+| `GET /photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
+| `POST /preview/request` | Settings page | Ask the board for a screenshot |
+| `POST /preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |
+| `GET /preview.png` · `GET /preview/status` | Settings page | The latest screenshot, and when it was taken |
+| `GET /buses` · `GET /tube` · `GET /weather` | Debugging | Each display's items on their own |
+| `GET /health` | Monitoring | `{"status": "ok"}` |
+
+## Settings
+
+Everything configurable is saved by the settings page to
+`BOARD_SETTINGS_FILE` (default `/data/settings.json`):
+
+```text
+mode                         display showing
+general.screen               "always" | "schedule"
+general.windows[]            {start, end, days[0-6]}  (UK time, may cross midnight)
+general.wake_minutes         BOOT wake time
+general.displays[]           displays in the BOOT rotation
+bus.stop_id / results / led_route / red_within / amber_within
+tube.layout (1|3) / lines[3] / led_slot
+weather.location {name, region, country, lat, lon} / switch_hour / rain_threshold / led
+photo.source / album_id / interval (seconds)
+```
+
+`load_settings()` merges the file over `DEFAULT_SETTINGS`, drops unknown
+or wrongly typed keys, and repairs anything inconsistent (for example, a
+display outside the rotation). Environment variables only provide
+first-run defaults:
+
+| Variable | Purpose |
+|---|---|
+| `TFL_APP_ID`, `TFL_APP_KEY` | TfL API credentials |
+| `TFL_STOP_ID` | First-run bus stop |
+| `TFL_RESULTS_LIMIT` | First-run number of buses (default 5) |
+| `TFL_TUBE_LINES` | First-run tube lines (default `northern,victoria,district`) |
+| `BOARD_LED_ROUTE` | First-run bus LED route |
+| `BOARD_SETTINGS_FILE` | Where settings are saved (default `/data/settings.json`) |
+| `IMMICH_URL`, `IMMICH_API_KEY` | Immich server for the photo display |
+
+## Working on the server
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+```
+
+```bash
+.venv/bin/pytest -q
+```
+
+Run it locally (it serves on port 8000):
+
+```bash
+TFL_STOP_ID=490007938F BOARD_SETTINGS_FILE=/tmp/settings.json .venv/bin/python main.py
+```
+
+- Flask caches templates, so restart it after editing `settings.html`.
+- Tests fake `requests.get` / `requests.request` and pin the clock with
+  `_local_now`; follow the existing fixtures (`client`, `immich_client`,
+  `FakeTfl`, `FakeImmich`) for new tests.
+- TfL, Open-Meteo and Immich responses are cached in memory (arrivals 20s,
+  line status 60s, weather 10 min). Keep any new outside call behind a
+  cache, and skip it while the screen is off.
+
+## Working on the firmware
+
+```bash
+./board.sh setup     # once: esp32 core + GFX Library for Arduino, ArduinoJson, Adafruit NeoPixel, U8g2
+./board.sh build     # compile only
+./board.sh flash     # compile and flash (finds the board on USB)
+./board.sh monitor   # serial log
+```
+
+Target: `esp32:esp32:esp32c6` with the 8 MB partition scheme (3 MB for the
+program; it uses about 40%).
+
+### Hardware
+
+| Part | Pin | Notes |
+|---|---|---|
+| ST7789 LCD (320×170) | MOSI 4, SCLK 5, CS 7, DC 6, RST 14 | Rotation 1, colours inverted |
+| LCD backlight | 15 | **Active-low** (LOW = on), through a P-channel MOSFET |
+| 2× WS2812 RGB LED | 3 | `NEO_RGB` order |
+| BOOT button | 9 | Active-low with pull-up |
+| RST button | EN | Hardware reset; not readable from code |
+| Blue LED | — | Battery charger status; not controllable |
+
+The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
+
+### How drawing works
+
+- Everything is drawn into `gfx`, a full-screen `Arduino_Canvas` in RAM
+  (about 108 KB), and pushed to the panel (`tft`) with `showScreen()`.
+  That buffer is what the live preview uploads.
+- Scrolling text uses small canvases that flush straight to the panel for
+  smoothness, then `flushSub()` copies them into `gfx` so screenshots stay
+  accurate.
+- Text uses U8g2 Helvetica fonts. The baseline is at the cursor; use
+  `drawTextCentredY()` / `textWidth()` / `fitText()` rather than raw
+  `getTextBounds`.
+- Each display keeps a small "last drawn" state and only redraws when its
+  data changes.
+
+## Shipping
+
+- **Server:** every push to `main` that touches server files (`main.py`,
+  `templates/`, `static/`, `requirements.txt`, `Dockerfile`, `tests/` or the
+  workflow) runs the tests, then builds an ARM-only image on GitHub's
+  native ARM runner (with layer caching, about 45 seconds) and pushes
+  `ghcr.io/amcarvalho/esp32-board:latest` and `:<sha>`. Firmware and docs
+  changes don't trigger a build. Then on the server:
+
+  ```bash
+  ssh m 'cd ~/Containers/esp32-board && ./update.sh'
+  ```
+
+- **Firmware:** flash over USB with `./board.sh flash`. There's no
+  over-the-air update yet.
+
+## Adding a display
+
+1. **Server:** add it to `MODES` (name, icon, description), add its
+   defaults to `DEFAULT_SETTINGS`, write a function that returns its items,
+   and a branch in `display()` that sets `items` and `led`. Add form parsing
+   in `_parse_form()`.
+2. **Settings page:** add a `<section data-for="<mode>">` with its fields
+   inside the Configuration tab. The display picker and rotation boxes pick
+   up the new mode by themselves.
+3. **Firmware:** add a `Mode` value, map the name in `fetchAndDisplay()`,
+   write `show<Display>()` that draws into `gfx` and redraws only on change,
+   and set its colours in `screenBg()` / `footerColour()`. Until the
+   firmware knows it, the board shows "needs a firmware update".
+4. **Tests:** cover the items, the LED rule, and saving and loading its
+   settings.
+5. Check it on the Screenshot tab.

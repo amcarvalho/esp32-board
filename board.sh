@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build and flash the ESP32 board. The firmware has both the bus and the
-# tube display; which one shows is chosen on the backend's web form
-# (http://<server>:8008/), not here.
+# Build and flash the ESP32 board. The firmware has every display (bus,
+# tube, weather, photo); which one shows is chosen on the settings page
+# (http://<server>:8008/) or with the BOOT button, not here.
 #
 #   ./board.sh flash              # build and flash (finds the board on USB)
 #   ./board.sh flash --port /dev/cu.usbmodem1101
