@@ -110,7 +110,7 @@ void flushSub(Arduino_Canvas *c, int x, int y, int w, int h) {
 void uploadScreenshot() {
   HTTPClient http;
   http.setTimeout(10000);
-  http.begin(serverRoot + "/preview");
+  beginRequest(http, serverRoot + "/preview");
   http.addHeader("Content-Type", "application/octet-stream");
   http.addHeader("X-Screen", screenOn ? "on" : "off");
   int code = http.POST((uint8_t *)gfx->getFramebuffer(), SCREEN_WIDTH * 170 * 2);

@@ -70,6 +70,10 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 - **Measure text with `textWidth()`,** never raw `getTextBounds()`: with
   text wrapping on (the library default) widths are capped at the canvas
   width, so long text "fits" and never wraps or scrolls.
+- **Server addresses live only in `board/secrets.h`** (git-ignored):
+  `SERVER_URL` (home) and optional `PUBLIC_SERVER_URL`. Build every request
+  URL from `serverRoot` and open it with `beginRequest()` (HTTPS
+  verification + the `X-Board-Via` header).
 - **Backlight is GPIO15 and active-low** (`BL_ON` = LOW). GPIO10 is not
   connected.
 - **Draw into `gfx`, then call `showScreen()`.** `gfx` is a full-screen

@@ -25,7 +25,7 @@ app = Flask(__name__, template_folder=str(ROOT / "templates"), static_folder=str
 
 # ================= WEB FORM =================
 # When the board last called /display, for the "last checked in" note.
-_BOARD_SEEN = {"timestamp": 0}
+_BOARD_SEEN = {"timestamp": 0, "via": None}  # via: "home" | "public" (X-Board-Via)
 
 
 def _seen_ago():
@@ -56,6 +56,7 @@ def _render_form(settings, errors=(), saved=False, status=200):
         errors=list(errors),
         saved=saved,
         seen_ago=_seen_ago(),
+        seen_via=_BOARD_SEEN["via"],
     ), status
 
 
@@ -83,6 +84,8 @@ def display():
     (and TfL / Open-Meteo aren't called) unless the board says it has been
     woken by its button: /display?wake=1."""
     _BOARD_SEEN["timestamp"] = time.time()
+    via = request.headers.get("X-Board-Via")
+    _BOARD_SEEN["via"] = via if via in ("home", "public") else None
     settings = load_settings()
     on = schedule_on(settings)
     body = {

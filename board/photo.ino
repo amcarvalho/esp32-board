@@ -41,7 +41,7 @@ void showPhoto(JsonArray items) {
 bool drawPhoto(const String &url, int w, int h) {
   HTTPClient http;
   http.setTimeout(10000);
-  http.begin(url);
+  beginRequest(http, url);
   if (http.GET() != HTTP_CODE_OK) {
     http.end();
     return false;

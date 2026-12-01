@@ -203,6 +203,13 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
   `getTextBounds`.
 - Each display keeps a small "last drawn" state and only redraws when its
   data changes.
+- **Server addresses:** `SERVER_URL` (home network) and the optional
+  `PUBLIC_SERVER_URL` (a `#define`, HTTPS). `chooseServer()` picks home if
+  `/health` answers, else public; after `OFFLINE_AFTER` failures
+  `switchServer()` tries the other one before declaring offline; on public
+  it re-checks home every 10 minutes. HTTPS uses the core's built-in CA
+  bundle (`useBuiltinCACertBundle()`). Every request sends
+  `X-Board-Via: home | public`, shown in the settings page footer.
 - **Offline:** after `OFFLINE_AFTER` (2) failed check-ins in a row,
   `isOffline()` is true: the bottom row shows `offlineText()` in red
   ("No Wi-Fi since…" / "Server offline since…", from `lastFetchTime`), the
@@ -226,8 +233,9 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
   over-the-air update yet.
 - **Public address (optional):** the settings page can be published
   through a Cloudflare Tunnel route (a "Published application" pointing at
-  the server's port 8008). Cloudflare provides HTTPS; add Cloudflare Access
-  for a login. The board doesn't use it.
+  the server's port 8008). Cloudflare provides HTTPS; Cloudflare Access
+  would add a login, but would also block the board when it uses the
+  public address.
 
 ## Adding a display
 

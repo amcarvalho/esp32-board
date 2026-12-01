@@ -119,8 +119,11 @@ cp board/secrets.example.h board/secrets.h
 ```
 
 Edit `board/secrets.h` with your Wi-Fi name and password, and set
-`SERVER_URL` to `http://<server>:8008/buses`. That file stays on your
-machine; git ignores it. Then:
+`SERVER_URL` to `http://<server>:8008/buses`. If the server is also
+published on the internet (see "The settings page"), add its public
+address as `PUBLIC_SERVER_URL`: the board then uses it whenever it's away
+from your home network, and switches back by itself at home. That file
+stays on your machine; git ignores it. Then:
 
 ```bash
 ./board.sh flash

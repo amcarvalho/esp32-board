@@ -829,3 +829,22 @@ def test_form_shows_preview_card(preview_client):
     with mock.patch.object(requests, "get", FakeTfl()):
         html = preview_client.get("/").get_data(as_text=True)
     assert "On the board now" in html and 'id="preview-refresh"' in html
+
+
+# ---------- which address the board uses ----------
+
+@pytest.mark.parametrize("header,shown", [
+    ("home", "over the home network"),
+    ("public", "over the internet"),
+    (None, None),
+])
+def test_footer_says_how_the_board_connects(client, header, shown):
+    headers = {"X-Board-Via": header} if header else {}
+    with mock.patch.object(requests, "get", FakeTfl()):
+        client.get("/display", headers=headers)
+        html = client.get("/").get_data(as_text=True)
+    assert "Board last checked in" in html
+    if shown:
+        assert shown in html
+    else:
+        assert "over the" not in html

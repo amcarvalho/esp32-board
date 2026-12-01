@@ -75,9 +75,18 @@
  * Text uses proportional Helvetica fonts from U8g2 (smooth at size,
  * unlike the scaled-up 5x7 built-in font).
  *
- * secrets.h: WIFI_SSID, WIFI_PASSWORD, SERVER_URL. The display URL is
- * SERVER_URL with "/buses" replaced by "/display", unless secrets.h
- * defines DISPLAY_URL. Flash with ./board.sh flash.
+ * SERVER ADDRESSES
+ * - SERVER_URL in secrets.h is the server on the home network. Optionally
+ *   PUBLIC_SERVER_URL is the same server's public (HTTPS) address, e.g.
+ *   through a Cloudflare Tunnel. Only the part before the path is used.
+ * - On start-up the board tries home first, then public. When the one in
+ *   use stops answering (OFFLINE_AFTER failed check-ins) it tries the
+ *   other; while on public it re-checks home every 10 minutes.
+ * - HTTPS is verified against the ESP32 core's built-in CA bundle.
+ * - Every request says which one is in use (header X-Board-Via).
+ *
+ * secrets.h: WIFI_SSID, WIFI_PASSWORD, SERVER_URL, optional
+ * PUBLIC_SERVER_URL (a #define). Flash with ./board.sh flash.
  */
 
 #include <U8g2lib.h>  // fonts; must come before Arduino_GFX_Library.h
@@ -154,9 +163,13 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
 enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_WEATHER, MODE_PHOTO, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
-String displayUrl;
-String nextModeUrl;
-String serverRoot;  // e.g. http://host:8008
+// ---- server addresses ----
+String homeRoot;           // e.g. http://192.168.1.78:8008
+String publicRoot;         // e.g. https://board.example.com ("" if not set)
+String serverRoot;         // the one in use
+bool usingPublic = false;
+unsigned long lastHomeCheck = 0;
+const unsigned long HOME_RECHECK_MS = 10UL * 60UL * 1000UL;
 time_t lastFetchTime = 0;
 bool haveData = false;
 
@@ -388,15 +401,11 @@ void setup() {
   Serial.printf("Memory after screen buffers: %u bytes free, largest block %u\n",
                 ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 
-#ifdef DISPLAY_URL
-  displayUrl = DISPLAY_URL;
-#else
-  displayUrl = SERVER_URL;
-  displayUrl.replace("/buses", "/display");
+  homeRoot = rootOf(SERVER_URL);
+#ifdef PUBLIC_SERVER_URL
+  publicRoot = rootOf(PUBLIC_SERVER_URL);
 #endif
-  nextModeUrl = displayUrl;
-  nextModeUrl.replace("/display", "/mode/next");
-  serverRoot = displayUrl.substring(0, displayUrl.lastIndexOf('/'));
+  serverRoot = homeRoot;
 
   showMessage("Connecting to Wi-Fi...", ORANGE);
 
@@ -409,9 +418,8 @@ void setup() {
   Serial.println("\nWiFi Connected!");
   Serial.print("IP: ");
   Serial.println(WiFi.localIP());
-  Serial.print("Display URL path: ");
-  Serial.println(displayUrl.substring(displayUrl.lastIndexOf('/')));
   delay(800);
+  chooseServer();
 
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
   setenv("TZ", "Europe/London", 1);
@@ -432,6 +440,12 @@ void loop() {
   unsigned long now = millis();
 
   checkButton(now);
+
+  // On the public address: every 10 minutes, see if home is reachable again.
+  if (usingPublic && now - lastHomeCheck >= HOME_RECHECK_MS) {
+    lastHomeCheck = now;
+    if (serverAnswers(homeRoot)) useServer(false, "home network is back");
+  }
 
   if ((long)(now - nextFetchAt) >= 0) {
     fetchAndDisplay();

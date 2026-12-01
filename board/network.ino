@@ -5,6 +5,58 @@
 // =====================================================================
 //                               NETWORK
 // =====================================================================
+// ---------- server addresses ----------
+// "http://192.168.1.78:8008/buses" -> "http://192.168.1.78:8008"
+String rootOf(const String &url) {
+  int start = url.indexOf("://");
+  int slash = url.indexOf('/', start < 0 ? 0 : start + 3);
+  return slash < 0 ? url : url.substring(0, slash);
+}
+
+// Start an HTTP(S) request. HTTPS is checked against the core's built-in
+// CA bundle; every request says which address the board is using.
+void beginRequest(HTTPClient &http, const String &url) {
+  http.begin(url);
+  if (url.startsWith("https://")) http.useBuiltinCACertBundle();
+  http.addHeader("X-Board-Via", usingPublic ? "public" : "home");
+}
+
+// Quick reachability check: GET <root>/health within a couple of seconds.
+bool serverAnswers(const String &root) {
+  if (root.length() == 0 || WiFi.status() != WL_CONNECTED) return false;
+  HTTPClient http;
+  http.setConnectTimeout(2000);
+  http.setTimeout(3000);
+  beginRequest(http, root + "/health");
+  int code = http.GET();
+  http.end();
+  return code == HTTP_CODE_OK;
+}
+
+void useServer(bool usePublic, const char *why) {
+  usingPublic = usePublic;
+  serverRoot = usePublic ? publicRoot : homeRoot;
+  lastHomeCheck = millis();
+  Serial.printf("Server: %s (%s)\n", usePublic ? "public address" : "home network", why);
+}
+
+// On start-up: home if it answers, else the public address, else stay on
+// home and let the offline notice show.
+void chooseServer() {
+  if (serverAnswers(homeRoot)) useServer(false, "answers");
+  else if (serverAnswers(publicRoot)) useServer(true, "home network not reachable");
+  else useServer(false, "nothing answers yet");
+}
+
+// The address in use stopped answering: try the other one.
+bool switchServer() {
+  if (publicRoot.length() == 0) return false;
+  String other = usingPublic ? homeRoot : publicRoot;
+  if (!serverAnswers(other)) return false;
+  useServer(!usingPublic, "the other address stopped answering");
+  return true;
+}
+
 bool httpRequest(const String &url, bool post, String &payload) {
   // Offline: one quick attempt, so the loop (and BOOT) stays responsive.
   const int maxRetries = isOffline() ? 1 : 3;
@@ -16,7 +68,7 @@ bool httpRequest(const String &url, bool post, String &payload) {
 
     HTTPClient http;
     http.setTimeout(5000);
-    http.begin(url);
+    beginRequest(http, url);
     int code = post ? http.POST("") : http.GET();
     if (code == HTTP_CODE_OK) {
       payload = http.getString();
@@ -33,7 +85,7 @@ void nextDisplay() {
   Serial.println("Button: next display");
   drawBottomStatus("Switching display...");
   String ignored;
-  if (!httpRequest(nextModeUrl, true, ignored)) {
+  if (!httpRequest(serverRoot + "/mode/next", true, ignored)) {
     drawBottomStatus("Couldn't reach the server");
     delay(1500);
   }
@@ -45,7 +97,7 @@ void fetchAndDisplay() {
   nextFetchAt = millis() + REFRESH_MS;
 
   String payload;
-  String url = awake() ? displayUrl + "?wake=1" : displayUrl;
+  String url = serverRoot + (awake() ? "/display?wake=1" : "/display");
   if (!httpRequest(url, false, payload)) {
     // Keep the last good screen; the bottom row says it's out of date.
     noteFailure();
@@ -125,6 +177,12 @@ void noteFailure() {
   failedFetches++;
   offlineNoWifi = WiFi.status() != WL_CONNECTED;
   if (failedFetches == OFFLINE_AFTER) {
+    // Before declaring offline, try the other address (home <-> public).
+    if (switchServer()) {
+      failedFetches = 0;
+      nextFetchAt = millis();  // check in again straight away
+      return;
+    }
     Serial.println(offlineText());
     setLED("off");
   }

@@ -452,10 +452,13 @@
     <p class="foot">
       {% if seen_ago is none %}
         The board hasn't checked in since the server started.
-      {% elif seen_ago < 60 %}
-        Board last checked in {{ seen_ago }}s ago.
       {% else %}
-        Board last checked in {{ seen_ago // 60 }} min ago.
+        {% set via = {"home": ", over the home network", "public": ", over the internet"}.get(seen_via, "") %}
+        {% if seen_ago < 60 %}
+          Board last checked in {{ seen_ago }}s ago{{ via }}.
+        {% else %}
+          Board last checked in {{ seen_ago // 60 }} min ago{{ via }}.
+        {% endif %}
       {% endif %}
     </p>
   </main>
