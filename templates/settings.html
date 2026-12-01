@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ESP32 Board</title>
+  <script>document.documentElement.classList.add('js');</script>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -142,6 +143,8 @@
     .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .seg label.option { padding: 10px 12px; }
 
+    [hidden] { display: none !important; }
+
     /* Live preview of the board's screen. */
     .preview-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
     .preview-head h2 { margin: 0; }
@@ -154,6 +157,23 @@
       background: transparent; color: var(--accent); border: 1px solid var(--accent);
     }
     button.small:disabled { opacity: .5; cursor: default; }
+
+    /* Tabs (without JavaScript, everything simply shows in one page). */
+    .tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 0 16px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 4px;
+    }
+    .tabs button {
+      width: 100%; padding: 9px 6px; border-radius: 9px; font-size: .9rem;
+      background: transparent; color: var(--dim);
+    }
+    .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+    .tabs button:hover { filter: none; color: var(--text); }
+    .tabs button[aria-selected="true"]:hover { color: #fff; }
+    .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    html:not(.js) .tabs { display: none; }
+    html.js .tab-panel:not(.active) { display: none; }
+    html.js #settings-form.on-shot > button[type=submit] { display: none; }
 
     .foot { color: var(--dim); font-size: .85rem; margin-top: 18px; text-align: center; }
   </style>
@@ -173,246 +193,258 @@
       </div>
     {% endif %}
 
-    <section class="preview">
-      <div class="preview-head">
-        <h2>On the board now</h2>
-        <button type="button" class="small" id="preview-refresh">Refresh</button>
-      </div>
-      <div class="bezel">
-        <img id="preview-img" alt="Screenshot of the board's screen" width="320" height="170"
-             {% if not preview_has_image %}hidden{% endif %} src="{{ '/preview.png' if preview_has_image else '' }}">
-        <p id="preview-empty" class="preview-empty" {% if preview_has_image %}hidden{% endif %}>No screenshot yet</p>
-      </div>
-      <p class="note" id="preview-status" aria-live="polite"></p>
-    </section>
+    <nav class="tabs" role="tablist" aria-label="Settings">
+      <button type="button" role="tab" id="tabbtn-config" aria-controls="tab-config" data-tab="config">Configuration</button>
+      <button type="button" role="tab" id="tabbtn-shot" aria-controls="tab-shot" data-tab="shot">Screenshot</button>
+      <button type="button" role="tab" id="tabbtn-general" aria-controls="tab-general" data-tab="general">General</button>
+    </nav>
 
-    <form method="post" action="/" novalidate{% if errors %} class="show-all"{% endif %}>
-      <section>
-        <h2>⚙️ General</h2>
-        <p class="hint">Applies to every display. {{ screen_summary }}</p>
-        <fieldset class="seg">
-          <legend>Screen</legend>
-          <label class="option">
-            <input type="radio" name="screen" value="always" {% if s.general.screen == "always" %}checked{% endif %}>
-            <span class="title">Always on</span>
-          </label>
-          <label class="option">
-            <input type="radio" name="screen" value="schedule" {% if s.general.screen == "schedule" %}checked{% endif %}>
-            <span class="title">On a schedule</span>
-          </label>
-        </fieldset>
+    <div class="tab-panel" id="tab-shot" role="tabpanel" aria-labelledby="tabbtn-shot">
+      <section class="preview">
+        <div class="preview-head">
+          <h2>On the board now</h2>
+          <button type="button" class="small" id="preview-refresh">Refresh</button>
+        </div>
+        <div class="bezel">
+          <img id="preview-img" alt="Screenshot of the board's screen" width="320" height="170"
+               {% if not preview_has_image %}hidden{% endif %} src="{{ '/preview.png' if preview_has_image else '' }}">
+          <p id="preview-empty" class="preview-empty" {% if preview_has_image %}hidden{% endif %}>No screenshot yet</p>
+        </div>
+        <p class="note" id="preview-status" aria-live="polite"></p>
+      </section>
+    </div>
 
-        <div class="schedule">
-          <p class="hint">The screen and LED are on during these times (UK time). Leave a window empty to skip it.</p>
-          {% for i in range(max_windows) %}
-            {% set w = s.general.windows[i] if i < s.general.windows|length else none %}
-            {% set folded = i > 0 and not w %}
-            {% if folded %}<details class="more"><summary>+ Add another time window</summary>{% endif %}
-            <div class="window">
-              <p class="window-title">Time window {{ i + 1 }}</p>
-              <div class="row">
-                <label class="field">
-                  <span>From</span>
-                  <input type="time" name="win{{ i }}_start" value="{{ w.start if w else '' }}">
+    <form method="post" action="/" id="settings-form" novalidate{% if errors %} class="show-all"{% endif %}>
+      <div class="tab-panel" id="tab-config" role="tabpanel" aria-labelledby="tabbtn-config">
+        <section>
+          <h2>Display</h2>
+          <p class="hint">Pick what's showing now, and tick the displays the board's BOOT button rotates through. Their settings are below.</p>
+          <input type="hidden" name="displays_shown" value="1">
+          <fieldset>
+            <legend>Display</legend>
+            {% for key, m in modes.items() %}
+              <div class="mode-row">
+                <label class="option">
+                  <input type="radio" name="mode" value="{{ key }}" {% if key == s.mode %}checked{% endif %}>
+                  <span class="icon" aria-hidden="true">{{ m.icon }}</span>
+                  <span>
+                    <span class="title">{{ m.name }}</span><br>
+                    <span class="desc">{{ m.desc }}</span>
+                  </span>
+                  {% if key == s.mode %}<span class="current">Showing</span>{% endif %}
                 </label>
-                <label class="field">
-                  <span>Until</span>
-                  <input type="time" name="win{{ i }}_end" value="{{ w.end if w else '' }}">
+                <label class="rot" title="Include {{ m.name }} when the BOOT button rotates displays">
+                  <input type="checkbox" name="displays" value="{{ key }}" {% if key in s.general.displays %}checked{% endif %}>
+                  <span>In rotation</span>
                 </label>
               </div>
-              <div class="days" role="group" aria-label="Days for time window {{ i + 1 }}">
-                {% for d in range(7) %}
-                  <label class="day">
-                    <input type="checkbox" name="win{{ i }}_days" value="{{ d }}"
-                      {% if (w and d in w.days) or (not w and d < 5) %}checked{% endif %}>
-                    <span>{{ day_names[d] }}</span>
-                  </label>
-                {% endfor %}
-              </div>
-            </div>
-            {% if folded %}</details>{% endif %}
-          {% endfor %}
-        </div>
+            {% endfor %}
+          </fieldset>
+        </section>
 
-        <label class="field" style="margin-top:14px">
-          <span>Button wake time (minutes)</span>
-          <input type="number" name="wake_minutes" value="{{ s.general.wake_minutes }}" min="1" max="60">
-        </label>
-        <p class="note">When the screen is off, the BOOT button turns it on for this long. RST reboots the board, and the screen also shows for this long after a reboot.</p>
-      </section>
-
-      <section>
-        <h2>Display</h2>
-        <p class="hint">Pick what's showing now, and tick the displays the board's BOOT button rotates through. Their settings are below.</p>
-        <input type="hidden" name="displays_shown" value="1">
-        <fieldset>
-          <legend>Display</legend>
-          {% for key, m in modes.items() %}
-            <div class="mode-row">
-              <label class="option">
-                <input type="radio" name="mode" value="{{ key }}" {% if key == s.mode %}checked{% endif %}>
-                <span class="icon" aria-hidden="true">{{ m.icon }}</span>
-                <span>
-                  <span class="title">{{ m.name }}</span><br>
-                  <span class="desc">{{ m.desc }}</span>
-                </span>
-                {% if key == s.mode %}<span class="current">Showing</span>{% endif %}
-              </label>
-              <label class="rot" title="Include {{ m.name }} when the BOOT button rotates displays">
-                <input type="checkbox" name="displays" value="{{ key }}" {% if key in s.general.displays %}checked{% endif %}>
-                <span>In rotation</span>
-              </label>
-            </div>
-          {% endfor %}
-        </fieldset>
-      </section>
-
-      <section data-for="bus">
-        <h2>🚌 Bus arrivals</h2>
-        <p class="hint">
-          The stop ID is the "naptan" code in the address of the stop's page on tfl.gov.uk,
-          e.g. 490007938F.
-        </p>
-        <div class="row">
-          <label class="field">
-            <span>Stop ID</span>
-            <input type="text" name="stop_id" value="{{ s.bus.stop_id }}" autocomplete="off" spellcheck="false">
-          </label>
-          <label class="field">
-            <span>Buses shown</span>
-            <input type="number" name="results" value="{{ s.bus.results }}" min="1" max="5">
-          </label>
-        </div>
-        {% if stop_name %}<p class="note ok" style="margin:-8px 0 14px">{{ stop_name }}</p>{% endif %}
-
-        <label class="field">
-          <span>LED follows route</span>
-          <input type="text" name="led_route" value="{{ s.bus.led_route }}" placeholder="e.g. 219 (empty: LED stays green)" autocomplete="off">
-        </label>
-        <div class="row">
-          <label class="field">
-            <span><i class="led r"></i> Red when due within</span>
-            <input type="number" name="red_within" value="{{ s.bus.red_within }}" min="0" max="60">
-          </label>
-          <label class="field">
-            <span><i class="led a"></i> Amber within</span>
-            <input type="number" name="amber_within" value="{{ s.bus.amber_within }}" min="0" max="60">
-          </label>
-        </div>
-        <p class="note">Minutes. Later than that, or not coming: <i class="led g"></i> green.</p>
-      </section>
-
-      <section data-for="tube">
-        <h2>🚇 Tube status</h2>
-        <fieldset class="seg" style="margin-bottom:14px">
-          <legend>Lines shown</legend>
-          <label class="option">
-            <input type="radio" name="tube_layout" value="1" {% if s.tube.layout == 1 %}checked{% endif %}>
-            <span><span class="title">1 line</span><br><span class="desc">Bigger text</span></span>
-          </label>
-          <label class="option">
-            <input type="radio" name="tube_layout" value="3" {% if s.tube.layout == 3 %}checked{% endif %}>
-            <span><span class="title">3 lines</span><br><span class="desc">Shown in this order</span></span>
-          </label>
-        </fieldset>
-        <div class="row3 tube-lines">
-          {% for i in range(max_lines) %}
-            <label class="field{% if i > 0 %} three-only{% endif %}">
-              <span><span class="three-only">Line {{ i + 1 }}</span><span class="one-only">Line</span></span>
-              <select name="line{{ i }}" data-slot="{{ i }}">
-                {% for id, (name, colour) in lines.items() %}
-                  <option value="{{ id }}" {% if id == s.tube.lines[i] %}selected{% endif %}>{{ name }}</option>
-                {% endfor %}
-              </select>
+        <section data-for="bus">
+          <h2>🚌 Bus arrivals</h2>
+          <p class="hint">
+            The stop ID is the "naptan" code in the address of the stop's page on tfl.gov.uk,
+            e.g. 490007938F.
+          </p>
+          <div class="row">
+            <label class="field">
+              <span>Stop ID</span>
+              <input type="text" name="stop_id" value="{{ s.bus.stop_id }}" autocomplete="off" spellcheck="false">
             </label>
-          {% endfor %}
-        </div>
-        <div class="three-only" style="margin-top:14px">
-          <p class="field" style="margin:0 0 6px"><span>LED follows</span></p>
-          <div class="days" role="radiogroup" aria-label="LED follows">
+            <label class="field">
+              <span>Buses shown</span>
+              <input type="number" name="results" value="{{ s.bus.results }}" min="1" max="5">
+            </label>
+          </div>
+          {% if stop_name %}<p class="note ok" style="margin:-8px 0 14px">{{ stop_name }}</p>{% endif %}
+
+          <label class="field">
+            <span>LED follows route</span>
+            <input type="text" name="led_route" value="{{ s.bus.led_route }}" placeholder="e.g. 219 (empty: LED stays green)" autocomplete="off">
+          </label>
+          <div class="row">
+            <label class="field">
+              <span><i class="led r"></i> Red when due within</span>
+              <input type="number" name="red_within" value="{{ s.bus.red_within }}" min="0" max="60">
+            </label>
+            <label class="field">
+              <span><i class="led a"></i> Amber within</span>
+              <input type="number" name="amber_within" value="{{ s.bus.amber_within }}" min="0" max="60">
+            </label>
+          </div>
+          <p class="note">Minutes. Later than that, or not coming: <i class="led g"></i> green.</p>
+        </section>
+
+        <section data-for="tube">
+          <h2>🚇 Tube status</h2>
+          <fieldset class="seg" style="margin-bottom:14px">
+            <legend>Lines shown</legend>
+            <label class="option">
+              <input type="radio" name="tube_layout" value="1" {% if s.tube.layout == 1 %}checked{% endif %}>
+              <span><span class="title">1 line</span><br><span class="desc">Bigger text</span></span>
+            </label>
+            <label class="option">
+              <input type="radio" name="tube_layout" value="3" {% if s.tube.layout == 3 %}checked{% endif %}>
+              <span><span class="title">3 lines</span><br><span class="desc">Shown in this order</span></span>
+            </label>
+          </fieldset>
+          <div class="row3 tube-lines">
             {% for i in range(max_lines) %}
-              <label class="day">
-                <input type="radio" name="led_slot" value="{{ i }}" {% if i == s.tube.led_slot %}checked{% endif %}>
-                <span class="slot-name" data-slot="{{ i }}" style="padding:6px 12px">{{ lines[s.tube.lines[i]][0] }}</span>
+              <label class="field{% if i > 0 %} three-only{% endif %}">
+                <span><span class="three-only">Line {{ i + 1 }}</span><span class="one-only">Line</span></span>
+                <select name="line{{ i }}" data-slot="{{ i }}">
+                  {% for id, (name, colour) in lines.items() %}
+                    <option value="{{ id }}" {% if id == s.tube.lines[i] %}selected{% endif %}>{{ name }}</option>
+                  {% endfor %}
+                </select>
               </label>
             {% endfor %}
           </div>
-        </div>
-        <p class="note" style="margin-top:12px">
-          <span class="one-only">The LED follows this line: </span><i class="led g"></i> green with a good service, otherwise <i class="led r"></i> red.
-        </p>
-      </section>
+          <div class="three-only" style="margin-top:14px">
+            <p class="field" style="margin:0 0 6px"><span>LED follows</span></p>
+            <div class="days" role="radiogroup" aria-label="LED follows">
+              {% for i in range(max_lines) %}
+                <label class="day">
+                  <input type="radio" name="led_slot" value="{{ i }}" {% if i == s.tube.led_slot %}checked{% endif %}>
+                  <span class="slot-name" data-slot="{{ i }}" style="padding:6px 12px">{{ lines[s.tube.lines[i]][0] }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+          <p class="note" style="margin-top:12px">
+            <span class="one-only">The LED follows this line: </span><i class="led g"></i> green with a good service, otherwise <i class="led r"></i> red.
+          </p>
+        </section>
 
-      <section data-for="weather">
-        <h2>🌤️ Weather</h2>
-        <p class="hint">Today and tomorrow side by side, with a tip on what to wear.</p>
-        <label class="field">
-          <span>Location</span>
-          <input type="text" name="location" value="{{ place }}" autocomplete="off" placeholder="e.g. London, or London, Ontario">
-        </label>
-        <p class="note" style="margin:-8px 0 14px">Add a region or country after a comma if the wrong place comes up.</p>
-        <div class="row">
+        <section data-for="weather">
+          <h2>🌤️ Weather</h2>
+          <p class="hint">Today and tomorrow side by side, with a tip on what to wear.</p>
           <label class="field">
-            <span>Show tomorrow from</span>
-            <select name="switch_hour">
-              {% for h in range(24) %}
-                <option value="{{ h }}" {% if h == s.weather.switch_hour %}selected{% endif %}>{{ "%02d:00" % h }}</option>
+            <span>Location</span>
+            <input type="text" name="location" value="{{ place }}" autocomplete="off" placeholder="e.g. London, or London, Ontario">
+          </label>
+          <p class="note" style="margin:-8px 0 14px">Add a region or country after a comma if the wrong place comes up.</p>
+          <div class="row">
+            <label class="field">
+              <span>Show tomorrow from</span>
+              <select name="switch_hour">
+                {% for h in range(24) %}
+                  <option value="{{ h }}" {% if h == s.weather.switch_hour %}selected{% endif %}>{{ "%02d:00" % h }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label class="field">
+              <span>Umbrella from rain chance</span>
+              <input type="number" name="rain_threshold" value="{{ s.weather.rain_threshold }}" min="0" max="100">
+            </label>
+          </div>
+          <p class="note" style="margin:-6px 0 14px">Until that hour the board highlights today; after it, tomorrow. Rain chance in %.</p>
+          <label class="field">
+            <span>LED</span>
+            <select name="weather_led">
+              <option value="rain" {% if s.weather.led == "rain" %}selected{% endif %}>Umbrella warning: blue if needed, otherwise green</option>
+              <option value="off" {% if s.weather.led == "off" %}selected{% endif %}>Off</option>
+            </select>
+          </label>
+          <p class="note">Based on the highlighted day.</p>
+        </section>
+
+        <section data-for="photo">
+          <h2>🖼️ Photo</h2>
+          {% if not immich_ready %}
+            <p class="msg err">Immich isn't connected: the server needs IMMICH_URL and IMMICH_API_KEY.</p>
+          {% elif albums is none %}
+            <p class="msg err">Can't reach Immich, or it rejected the API key.</p>
+          {% else %}
+            <p class="hint">From your Immich library. Videos are skipped.</p>
+          {% endif %}
+          <fieldset style="margin-bottom:14px">
+            <legend>Photos from</legend>
+            {% for key, label in photo_sources.items() %}
+              <label class="option">
+                <input type="radio" name="photo_source" value="{{ key }}" {% if key == s.photo.source %}checked{% endif %}>
+                <span class="title">{{ label }}</span>
+              </label>
+            {% endfor %}
+          </fieldset>
+          <label class="field album-pick">
+            <span>Album</span>
+            <select name="photo_album">
+              <option value="">Choose an album</option>
+              {% for id, label in (albums or []) %}
+                <option value="{{ id }}" {% if id == s.photo.album_id %}selected{% endif %}>{{ label }}</option>
               {% endfor %}
             </select>
           </label>
           <label class="field">
-            <span>Umbrella from rain chance</span>
-            <input type="number" name="rain_threshold" value="{{ s.weather.rain_threshold }}" min="0" max="100">
+            <span>New photo every</span>
+            <select name="photo_interval">
+              {% for secs, label in photo_intervals.items() %}
+                <option value="{{ secs }}" {% if secs == s.photo.interval %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
           </label>
-        </div>
-        <p class="note" style="margin:-6px 0 14px">Until that hour the board highlights today; after it, tomorrow. Rain chance in %.</p>
-        <label class="field">
-          <span>LED</span>
-          <select name="weather_led">
-            <option value="rain" {% if s.weather.led == "rain" %}selected{% endif %}>Umbrella warning: blue if needed, otherwise green</option>
-            <option value="off" {% if s.weather.led == "off" %}selected{% endif %}>Off</option>
-          </select>
-        </label>
-        <p class="note">Based on the highlighted day.</p>
-      </section>
+          <p class="note">Also a new photo each time the screen comes on. On the board, hold BOOT for a second to skip to the next photo. The LED stays off on this display.</p>
+        </section>
+      </div>
 
-      <section data-for="photo">
-        <h2>🖼️ Photo</h2>
-        {% if not immich_ready %}
-          <p class="msg err">Immich isn't connected: the server needs IMMICH_URL and IMMICH_API_KEY.</p>
-        {% elif albums is none %}
-          <p class="msg err">Can't reach Immich, or it rejected the API key.</p>
-        {% else %}
-          <p class="hint">From your Immich library. Videos are skipped.</p>
-        {% endif %}
-        <fieldset style="margin-bottom:14px">
-          <legend>Photos from</legend>
-          {% for key, label in photo_sources.items() %}
+      <div class="tab-panel" id="tab-general" role="tabpanel" aria-labelledby="tabbtn-general">
+        <section>
+          <h2>⚙️ General</h2>
+          <p class="hint">Applies to every display. {{ screen_summary }}</p>
+          <fieldset class="seg">
+            <legend>Screen</legend>
             <label class="option">
-              <input type="radio" name="photo_source" value="{{ key }}" {% if key == s.photo.source %}checked{% endif %}>
-              <span class="title">{{ label }}</span>
+              <input type="radio" name="screen" value="always" {% if s.general.screen == "always" %}checked{% endif %}>
+              <span class="title">Always on</span>
             </label>
-          {% endfor %}
-        </fieldset>
-        <label class="field album-pick">
-          <span>Album</span>
-          <select name="photo_album">
-            <option value="">Choose an album</option>
-            {% for id, label in (albums or []) %}
-              <option value="{{ id }}" {% if id == s.photo.album_id %}selected{% endif %}>{{ label }}</option>
+            <label class="option">
+              <input type="radio" name="screen" value="schedule" {% if s.general.screen == "schedule" %}checked{% endif %}>
+              <span class="title">On a schedule</span>
+            </label>
+          </fieldset>
+
+          <div class="schedule">
+            <p class="hint">The screen and LED are on during these times (UK time). Leave a window empty to skip it.</p>
+            {% for i in range(max_windows) %}
+              {% set w = s.general.windows[i] if i < s.general.windows|length else none %}
+              {% set folded = i > 0 and not w %}
+              {% if folded %}<details class="more"><summary>+ Add another time window</summary>{% endif %}
+              <div class="window">
+                <p class="window-title">Time window {{ i + 1 }}</p>
+                <div class="row">
+                  <label class="field">
+                    <span>From</span>
+                    <input type="time" name="win{{ i }}_start" value="{{ w.start if w else '' }}">
+                  </label>
+                  <label class="field">
+                    <span>Until</span>
+                    <input type="time" name="win{{ i }}_end" value="{{ w.end if w else '' }}">
+                  </label>
+                </div>
+                <div class="days" role="group" aria-label="Days for time window {{ i + 1 }}">
+                  {% for d in range(7) %}
+                    <label class="day">
+                      <input type="checkbox" name="win{{ i }}_days" value="{{ d }}"
+                        {% if (w and d in w.days) or (not w and d < 5) %}checked{% endif %}>
+                      <span>{{ day_names[d] }}</span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </div>
+              {% if folded %}</details>{% endif %}
             {% endfor %}
-          </select>
-        </label>
-        <label class="field">
-          <span>New photo every</span>
-          <select name="photo_interval">
-            {% for secs, label in photo_intervals.items() %}
-              <option value="{{ secs }}" {% if secs == s.photo.interval %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-        </label>
-        <p class="note">Also a new photo each time the screen comes on. On the board, hold BOOT for a second to skip to the next photo. The LED stays off on this display.</p>
-      </section>
+          </div>
+
+          <label class="field" style="margin-top:14px">
+            <span>Button wake time (minutes)</span>
+            <input type="number" name="wake_minutes" value="{{ s.general.wake_minutes }}" min="1" max="60">
+          </label>
+          <p class="note">When the screen is off, the BOOT button turns it on for this long. RST reboots the board, and the screen also shows for this long after a reboot.</p>
+        </section>
+      </div>
 
       <button type="submit">Update board</button>
     </form>
@@ -478,7 +510,42 @@
 
       button.addEventListener('click', refresh);
       {% if preview_has_image %}status.textContent = describe({{ preview_status | tojson }});{% endif %}
-      refresh();
+      window.previewRefresh = refresh;
+    })();
+    // Tabs: Configuration first; the last tab used is remembered (so it
+    // stays open after saving). Opening Screenshot asks for a fresh one.
+    (() => {
+      const buttons = [...document.querySelectorAll('.tabs [role=tab]')];
+      const form = document.getElementById('settings-form');
+      let shotRequested = false;
+      function select(name) {
+        buttons.forEach(b => {
+          const on = b.dataset.tab === name;
+          b.setAttribute('aria-selected', on);
+          b.tabIndex = on ? 0 : -1;
+          document.getElementById('tab-' + b.dataset.tab).classList.toggle('active', on);
+        });
+        form.classList.toggle('on-shot', name === 'shot');
+        try { sessionStorage.setItem('tab', name); } catch (e) {}
+        if (name === 'shot' && !shotRequested && window.previewRefresh) {
+          shotRequested = true;
+          window.previewRefresh();
+        }
+      }
+      buttons.forEach((b, i) => {
+        b.addEventListener('click', () => select(b.dataset.tab));
+        b.addEventListener('keydown', e => {
+          const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+          if (!step) return;
+          const next = buttons[(i + step + buttons.length) % buttons.length];
+          next.focus();
+          select(next.dataset.tab);
+        });
+      });
+      let start = 'config';
+      try { start = sessionStorage.getItem('tab') || 'config'; } catch (e) {}
+      if (!document.getElementById('tab-' + start)) start = 'config';
+      select(start);
     })();
   </script>
 </body>
