@@ -87,6 +87,12 @@ def current():
     return row["version"] if row else None
 
 
+def releases():
+    """Every uploaded release, newest first."""
+    with db.connect() as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM firmware_releases ORDER BY created_at DESC")]
+
+
 def release(version):
     with db.connect() as conn:
         row = conn.execute("SELECT * FROM firmware_releases WHERE version = ?", (version,)).fetchone()

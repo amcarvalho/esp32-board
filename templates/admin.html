@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Admin · ESP32 Board{% endblock %}
+{% block content %}
+    <a class="back" href="/">‹ Your boards</a>
+    <h1>Admin</h1>
+    <p class="sub">Every board on this server, and the firmware they run.</p>
+
+    <section>
+      <h2>Boards</h2>
+      <ul class="people admin-list">
+        {% for b in boards %}
+          <li>
+            <span>
+              <strong>{{ b.name or "Board " ~ b.code }}</strong>{% if b.name %} <span class="mono note">{{ b.code }}</span>{% endif %}<br>
+              <span class="note">
+                {{ b.owner or "not paired" }}{% if b.people > 1 %} + {{ b.people - 1 }} more{% endif %}
+                · {{ b.mode }} · {{ b.seen }}
+              </span><br>
+              <span class="note">
+                firmware <span class="mono">{{ b.firmware or "?" }}</span>
+                {% if b.failed %}<span class="err-text">· couldn't install {{ b.failed }}</span>{% endif %}
+              </span>
+            </span>
+          </li>
+        {% else %}
+          <li class="note">No boards yet.</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section>
+      <h2>Firmware</h2>
+      <p class="hint">A push to main uploads a new release, which every board installs at its next check-in. To go back, use an older one.</p>
+      <ul class="people">
+        {% for r in releases %}
+          <li>
+            <span class="mono">{{ r.version }}</span>
+            <span class="note">{{ (r.size / 1024) | round | int }} KB</span>
+            {% if r.version == current %}
+              <span class="role">Current</span>
+            {% else %}
+              <form method="post" action="/admin/firmware/{{ r.version }}/use" class="role"
+                    onsubmit="return confirm('Put every board on {{ r.version }}?')">
+                <button type="submit" class="linkbtn">Use this</button>
+              </form>
+            {% endif %}
+          </li>
+        {% else %}
+          <li class="note">No releases uploaded yet.</li>
+        {% endfor %}
+      </ul>
+    </section>
+{% endblock %}

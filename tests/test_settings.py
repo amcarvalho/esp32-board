@@ -12,7 +12,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import requests
-from esp32board import (accounts, app as server, boards, bus, clock, db, photo, preview, schedule, secretbox,
+from esp32board import (accounts, app as server, boards, bus, clock, db, mailer, photo, preview, schedule, secretbox,
                         settings, tfl, tube, weather)
 
 
@@ -92,6 +92,7 @@ def fresh(tmp_path):
     photo._PHOTOS.clear()
     photo._PHOTO_PIXELS.clear()
     preview._PREVIEWS.clear()
+    mailer.reset()
     with mock.patch.object(db, "DB_FILE", str(tmp_path / "data" / "board.db")), \
          mock.patch.object(settings, "SETTINGS_FILE", str(tmp_path / "data" / "settings.json")), \
          mock.patch.object(clock, "local_now", return_value=MONDAY_0730):

@@ -29,6 +29,13 @@ _PHOTOS = {}        # board id -> current photo state
 _PHOTO_PIXELS = {}  # (board id, asset id) -> RGB565 bytes (last few only)
 
 
+def forget(board_id):
+    """Drop a board's photo state and cached pixels (when it's removed)."""
+    _PHOTOS.pop(board_id, None)
+    for key in [k for k in _PHOTO_PIXELS if k[0] == board_id]:
+        del _PHOTO_PIXELS[key]
+
+
 def state(board_id):
     """This board's photo state (created on first use)."""
     return _PHOTOS.setdefault(board_id, {"id": None, "taken": None, "chosen_at": 0, "served_at": 0,

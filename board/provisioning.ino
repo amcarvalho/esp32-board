@@ -60,7 +60,7 @@ void saveWifi(const String &ssid, const String &pass) {
   prefs.end();
 }
 
-// BOOT held for 10 seconds: forget the Wi-Fi and restart into setup.
+// BOOT held for 10 seconds (and let go): forget the Wi-Fi and restart into setup.
 void forgetWifiAndRestart() {
   Serial.println("Forgetting Wi-Fi");
   Preferences prefs;
@@ -72,18 +72,47 @@ void forgetWifiAndRestart() {
   ESP.restart();
 }
 
-// While BOOT is held: after 3 s show a countdown, at 10 s forget the
-// Wi-Fi. Returns true while the countdown is showing.
+// BOOT held for 20 seconds: forget everything (Wi-Fi, ID and secret,
+// update history) and restart as a brand-new board. To the server it's a
+// new board with default settings that needs pairing; nothing of the old
+// owner's can reach the next one. The old record stays behind, unpaired.
+void factoryReset() {
+  Serial.println("Factory reset");
+  const char *spaces[] = {"wifi", "board", "ota"};
+  for (const char *name : spaces) {
+    Preferences prefs;
+    prefs.begin(name, false);
+    prefs.clear();
+    prefs.end();
+  }
+  showMessage("Reset. Restarting as a new board...", ORANGE);
+  delay(1500);
+  ESP.restart();
+}
+
+// While BOOT is held: from 3 s a countdown to 10 s; between 10 and 20 s
+// letting go forgets the Wi-Fi (wifiHoldReleased); at 20 s the board is
+// reset completely. Returns true while the countdown is showing.
 bool checkWifiResetHold(unsigned long heldMs) {
   if (heldMs < WIFI_RESET_COUNTDOWN_MS) return false;
-  if (heldMs >= WIFI_RESET_HOLD_MS) forgetWifiAndRestart();
-  int left = (WIFI_RESET_HOLD_MS - heldMs + 999) / 1000;
-  static int lastShown = -1;
-  if (left != lastShown) {
-    lastShown = left;
-    drawBottomStatus("Keep holding to set up new Wi-Fi: " + String(left));
+  if (heldMs >= FACTORY_RESET_HOLD_MS) factoryReset();
+  String text;
+  if (heldMs < WIFI_RESET_HOLD_MS) {
+    text = "Keep holding to set up new Wi-Fi: " + String((WIFI_RESET_HOLD_MS - heldMs + 999) / 1000);
+  } else {
+    text = "Let go: new Wi-Fi. Hold to reset all: " + String((FACTORY_RESET_HOLD_MS - heldMs + 999) / 1000);
+  }
+  static String lastShown;
+  if (text != lastShown) {
+    lastShown = text;
+    drawBottomStatus(text);
   }
   return true;
+}
+
+// BOOT let go after a hold: 10-20 s means "set up new Wi-Fi".
+void wifiHoldReleased(unsigned long heldMs) {
+  if (heldMs >= WIFI_RESET_HOLD_MS) forgetWifiAndRestart();
 }
 
 // Connect to the saved Wi-Fi. If it isn't available (router restarting,
@@ -99,6 +128,7 @@ void connectSavedWifi() {
     unsigned long now = millis();
     bool down = digitalRead(BUTTON_PIN) == LOW;
     if (down && !downSince) downSince = now;
+    if (!down && downSince) wifiHoldReleased(now - downSince);
     if (!down) downSince = 0;
     if (downSince) checkWifiResetHold(now - downSince);
 

@@ -200,3 +200,10 @@ a.btn.secondary { background: transparent; color: var(--accent); border: 1px sol
 .inline-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .inline-row button { width: auto; padding: 0 18px; height: 42px; border-radius: 10px; }
 
+
+/* Destructive actions and admin lists */
+button.danger { background: transparent; color: var(--err); border: 1px solid var(--err); width: auto; padding: 0 18px; height: 42px; border-radius: 10px; margin-top: 8px; }
+button.danger:hover { background: var(--err); color: #fff; filter: none; }
+.err-text { color: var(--err); }
+.admin-list li { align-items: flex-start; }
+.topbar a { color: var(--accent); text-decoration: none; }

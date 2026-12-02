@@ -292,7 +292,7 @@
             <span>Name</span>
             <input type="text" name="board_name" value="{{ board_name }}" maxlength="40" placeholder="e.g. Kitchen">
           </label>
-          <p class="note">Board ID <span class="mono">{{ board_code }}</span>{% if board_firmware %}, firmware <span class="mono">{{ board_firmware }}</span>{% endif %}. It updates itself when a new firmware is released. To move it to another Wi-Fi, hold its BOOT button for 10 seconds.</p>
+          <p class="note">Board ID <span class="mono">{{ board_code }}</span>{% if board_firmware %}, firmware <span class="mono">{{ board_firmware }}</span>{% endif %}. It updates itself when a new firmware is released. To move it to another Wi-Fi, hold its BOOT button for 10 seconds; hold it for 20 seconds to reset it completely (it becomes a new board that needs pairing).</p>
           {% if is_owner %}
             <h2 style="margin-top:18px">Shared with</h2>
             <ul class="people">
@@ -302,7 +302,12 @@
                   {% if m.role == "owner" %}
                     <span class="role">Owner</span>
                   {% else %}
-                    <button type="submit" class="linkbtn role" form="member-form" formaction="{{ base }}/members/{{ m.id }}/remove">Remove</button>
+                    <span class="role">
+                      <button type="submit" class="linkbtn" form="member-form" formaction="{{ base }}/members/{{ m.id }}/owner"
+                              onclick="return confirm('Make {{ m.email }} the owner? You stay on as someone it is shared with.')">Make owner</button>
+                      ·
+                      <button type="submit" class="linkbtn" form="member-form" formaction="{{ base }}/members/{{ m.id }}/remove">Remove</button>
+                    </span>
                   {% endif %}
                 </li>
               {% endfor %}
@@ -311,7 +316,12 @@
               <input type="email" name="email" form="share-form" placeholder="Their email" autocomplete="off">
               <button type="submit" form="share-form">Share</button>
             </div>
-            <p class="note">They sign in with that email and the board appears in their list. They can change its settings but not share it.</p>
+            <p class="note">They sign in with that email and the board appears in their list. They can change its settings but not share it. To hand the board over, share it with them and make them the owner.</p>
+
+            <h2 style="margin-top:18px">Give this board away</h2>
+            <p class="note">Removing it forgets its settings, the people it's shared with and your Immich key. It shows a pairing screen for its next owner.</p>
+            <button type="submit" class="danger" form="remove-form"
+                    onclick="return confirm('Remove this board from your account? Its settings and Immich key are deleted, and it shows a pairing screen for its next owner.')">Remove this board</button>
           {% endif %}
         </section>
       </div>
@@ -321,6 +331,7 @@
     {% if is_owner %}
       <form method="post" action="{{ base }}/share" id="share-form"></form>
       <form method="post" id="member-form"></form>
+      <form method="post" action="{{ base }}/remove" id="remove-form"></form>
     {% endif %}
 
     <p class="foot">

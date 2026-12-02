@@ -132,6 +132,42 @@ def add_member(board_id, user_id, member_role="member"):
                      (board_id, user_id, member_role, time.time()))
 
 
+def make_owner(board_id, user_id):
+    """Hand the board to someone it's shared with; the old owner stays
+    on as a member. False if they aren't a member."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT role FROM members WHERE board_id = ? AND user_id = ?",
+                           (board_id, user_id)).fetchone()
+        if not row or row["role"] != "member":
+            return False
+        conn.execute("UPDATE members SET role = 'member' WHERE board_id = ? AND role = 'owner'", (board_id,))
+        conn.execute("UPDATE members SET role = 'owner' WHERE board_id = ? AND user_id = ?", (board_id, user_id))
+    print(f"Board {format_id(board_id)}: new owner", flush=True)
+    return True
+
+
+def release(board_id):
+    """Give the board up: no owner or members, default settings (so no
+    Immich key), no name. It shows the pairing screen at its next
+    check-in, ready for its next owner."""
+    with db.connect() as conn:
+        conn.execute("DELETE FROM members WHERE board_id = ?", (board_id,))
+        conn.execute("UPDATE boards SET name = '', settings = ?, pair_code = NULL, pair_expires = NULL "
+                     "WHERE id = ?", (json.dumps(settings.normalize(None)), board_id))
+    print(f"Board {format_id(board_id)} removed by its owner: back to pairing", flush=True)
+
+
+def every_board():
+    """All boards with their owner, for the admin page."""
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT b.*, u.email AS owner, "
+            "(SELECT COUNT(*) FROM members m2 WHERE m2.board_id = b.id) AS people "
+            "FROM boards b LEFT JOIN members m ON m.board_id = b.id AND m.role = 'owner' "
+            "LEFT JOIN users u ON u.id = m.user_id ORDER BY b.last_seen_at DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
 def remove_member(board_id, user_id):
     with db.connect() as conn:
         conn.execute("DELETE FROM members WHERE board_id = ? AND user_id = ? AND role != 'owner'",

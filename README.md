@@ -33,7 +33,8 @@ row turns red: "No Wi-Fi since 20:31" or "Server offline since 20:31".
 |---|---|---|
 | **BOOT** (press) | Turns the screen on for 5 minutes | Switches to the next display |
 | **BOOT** (hold for a second) | Turns the screen on | On the photo display: next photo |
-| **BOOT** (hold for 10 seconds) | Forgets the Wi-Fi and starts setup again (countdown from 3 seconds) | Same |
+| **BOOT** (hold 10 seconds, let go) | Forgets the Wi-Fi and starts setup again (countdown from 3 seconds) | Same |
+| **BOOT** (hold 20 seconds) | Resets the board completely: new Wi-Fi, and it's a new board that needs pairing | Same |
 | **RST** | Restarts the board; the screen then stays on for 5 minutes | Same |
 
 The BOOT button only rotates through the displays you've ticked "In
@@ -56,7 +57,9 @@ tabs:
 - **General:** when the screen is on (always, or on a schedule; by
   default weekdays 07:15–08:00), how long a BOOT press keeps it on, the
   board's name, and who it's shared with: the owner can add someone's
-  email, and the board appears in their list when they sign in.
+  email, and the board appears in their list when they sign in. The
+  owner can also make someone it's shared with the owner, or remove the
+  board.
 
 Changes reach the board within about 15 seconds. Outside the schedule the
 screen and LED are off, and the server doesn't call TfL, the weather
@@ -93,6 +96,11 @@ services:
       - TFL_STOP_ID=490007938F   # default bus stop for new boards; change it on each board's page
       # Optional: the public address people use (pairing QR codes, sign-in links).
       - PUBLIC_BASE_URL=https://board.example.com
+      # Optional: email sign-in links through Resend (else they go to the log).
+      - RESEND_API_KEY=${RESEND_API_KEY}            # from a .env file next to this one
+      - EMAIL_FROM=ESP32 Board <board@example.com>  # on a domain verified with Resend
+      # Optional: who can open the admin page (all boards, firmware).
+      - ADMIN_EMAILS=you@example.com
     restart: unless-stopped
 ```
 
@@ -153,8 +161,22 @@ this board**. You're its owner: it appears under Your boards, and starts
 showing its display. The code changes every 15 minutes.
 
 The Wi-Fi password is stored on the board only. To change network, **hold
-BOOT for 10 seconds** (a countdown appears after 3): the board forgets the
-Wi-Fi and shows the setup screen again. `./board.sh monitor` shows the
+BOOT for 10 seconds and let go** (a countdown appears after 3): the board
+forgets the Wi-Fi and shows the setup screen again.
+
+### Giving a board away
+
+- **To someone you've shared it with:** on its General tab, **Make
+  owner**. You stay on as someone it's shared with (remove yourself if
+  you like).
+- **To anyone else:** **Remove this board** on its General tab. It
+  forgets its settings, the people it was shared with and your Immich key,
+  and shows a pairing screen. Then hold BOOT for 10 seconds so it forgets
+  your Wi-Fi too.
+- **A board you got second-hand,** still showing someone else's display:
+  **hold BOOT for 20 seconds**. It forgets everything, including its ID,
+  and starts again as a new board: set up the Wi-Fi and pair it. Nothing
+  of the previous owner's carries over. `./board.sh monitor` shows the
 board's log if something isn't working.
 
 ## Updates
@@ -181,8 +203,10 @@ tab shows which firmware it runs.
   address and API key in the board's Photo settings; saving checks them.
 - **The board shows "Pair this board" again:** nobody owns it (or the
   server's database was reset). Pair it again from your phone.
-- **Sign-in email never arrives:** email sending isn't set up yet; the
-  link is printed in the server log (`docker compose logs esp32-board`).
+- **Sign-in email never arrives:** check spam. Without `RESEND_API_KEY`
+  and `EMAIL_FROM` the link is printed in the server log instead
+  (`docker compose logs esp32-board`). Each address can ask for 3 links
+  per 15 minutes.
 - **Something looks wrong on the screen:** open the Screenshot tab to see
   exactly what the board is drawing.
 

@@ -39,6 +39,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/db.py` | SQLite storage: boards, users, members, sign-in tokens, sessions |
 | `esp32board/boards.py` · `accounts.py` | Board registration, auth and pairing; people, sign-in links and sessions |
 | `esp32board/secretbox.py` | Encrypting stored secrets (Immich API keys) |
+| `esp32board/mailer.py` | Emailing sign-in links (Resend) and rate-limiting them |
 | `esp32board/settings.py` | Displays (`MODES`), lines, `DEFAULT_SETTINGS`, loading/saving and migrations |
 | `esp32board/forms.py` | Parsing and validating the settings form |
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
@@ -75,9 +76,19 @@ changing anything on the settings page never needs a reflash.
   `PUBLIC_BASE_URL`. A signed-in person who opens it becomes the owner.
 - **People** sign in with an emailed one-use link (15 minutes) that starts
   a 30-day session cookie (HttpOnly, SameSite=Lax, Secure over HTTPS). No
-  passwords. Until email sending exists the link is printed to the log.
+  passwords. Links are sent through Resend (`mailer.py`) when
+  `RESEND_API_KEY` and `EMAIL_FROM` are set, otherwise printed to the log.
+  The sign-in page is public, so requests are rate-limited in memory: 3
+  per address per 15 minutes, 10 per visitor (`CF-Connecting-IP`) per hour.
 - **Access:** `members` holds `owner` or `member` per board. Members can
-  change settings; only the owner shares and removes people. Pages for
+  change settings; only the owner shares, removes people, hands the board
+  to a member (`make_owner`) or removes the board (`release`: no members,
+  default settings, back to pairing). People in `ADMIN_EMAILS` also see
+  `/admin`: every board, its owner and firmware, and the releases (with
+  "use this" to go back).
+- **Board reset:** BOOT held 20 s clears the board's Wi-Fi, ID and secret.
+  It registers as a new board; the old record stays, unpaired or still
+  in the old owner's list as not seen. Pages for
   boards you can't open answer 404.
 - **Secrets at rest:** Immich API keys are encrypted with Fernet
   (`secretbox`), using `BOARD_SECRET_KEY` or a key file created next to
@@ -131,7 +142,9 @@ changing anything on the settings page never needs a reflash.
 | `GET/POST /signin` · `GET /auth/<token>` · `POST /signout` | Browser | Email sign-in link, session |
 | `GET/POST /pair` | Browser | Claim a board with its code |
 | `GET/POST /b/<id>` | Browser | A board's settings page; saving validates everything |
-| `POST /b/<id>/share` · `POST /b/<id>/members/<user>/remove` | Browser (owner) | Sharing |
+| `POST /b/<id>/share` · `POST /b/<id>/members/<user>/remove` · `…/owner` | Browser (owner) | Sharing; handing the board over |
+| `POST /b/<id>/remove` | Browser (owner) | Give the board up: back to pairing |
+| `GET /admin` · `POST /admin/firmware/<version>/use` | Browser (`ADMIN_EMAILS`) | All boards; switch firmware release |
 | `POST /b/<id>/preview/request` · `GET /b/<id>/preview/status` · `GET /b/<id>/preview.png` | Browser | Screenshots |
 | `GET /health` | Monitoring, firmware workflow | `{"status": "ok", "commit": "<git sha of the image>"}` |
 
@@ -166,6 +179,8 @@ the rotation). Environment variables:
 | `BOARD_SETTINGS_FILE` | Old single-board settings, imported into the first board |
 | `IMMICH_URL`, `IMMICH_API_KEY` | Old server-wide Immich details, copied into the first board |
 | `FIRMWARE_UPLOAD_TOKEN_SHA256` | SHA-256 (hex) of the token GitHub uploads firmware with; unset = no uploads |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Send sign-in links through Resend; unset = links go to the log |
+| `ADMIN_EMAILS` | Comma-separated emails that can open `/admin` |
 
 ## Working on the server
 

@@ -96,8 +96,10 @@
  * - Every board runs the same firmware. On first boot it creates its own
  *   ID and secret, then opens a setup hotspot and shows a QR code that
  *   joins it; a setup page on the phone asks for the home Wi-Fi, which is
- *   stored on the board only. Hold BOOT for 10 seconds at any time to
- *   forget the Wi-Fi and set up again. (Holding BOOT while powering on
+ *   stored on the board only. Hold BOOT for 10 seconds and let go to
+ *   forget the Wi-Fi and set up again; hold it for 20 seconds to reset
+ *   the board completely (new ID: a new board to the server, needing
+ *   pairing). (Holding BOOT while powering on
  *   enters the chip's flashing mode instead, so that can't be used.)
  *
  * config.h (git-ignored): SERVER_URL, optional PUBLIC_SERVER_URL (both
@@ -199,7 +201,8 @@ String boardId;          // 8 characters, e.g. K7M29QX4 (shown as K7M2-9QX4)
 String boardSecret;      // 64 hex characters, never shown
 String wifiSsid, wifiPass;
 const unsigned long WIFI_RESET_COUNTDOWN_MS = 3000;  // countdown appears
-const unsigned long WIFI_RESET_HOLD_MS = 10000;      // Wi-Fi forgotten
+const unsigned long WIFI_RESET_HOLD_MS = 10000;      // let go after this: Wi-Fi forgotten
+const unsigned long FACTORY_RESET_HOLD_MS = 20000;   // held this long: new board (new ID)
 
 // ---- registration and pairing ----
 bool registered = false;   // the server knows this board's ID and secret
@@ -555,6 +558,8 @@ void checkButton(unsigned long now) {
       longPressDone = false;
     } else if (!longPressDone && held < LONG_PRESS_MS) {
       shortPress(now);
+    } else if (wifiCountdownShown) {
+      wifiHoldReleased(held);  // 10-20 s: set up new Wi-Fi
     }
     return;
   }
@@ -562,7 +567,8 @@ void checkButton(unsigned long now) {
     longPressDone = true;
     longPress(now);
   }
-  // Still holding: from 3 s a countdown, at 10 s the Wi-Fi is forgotten.
+  // Still holding: from 3 s a countdown; let go after 10 s to set up new
+  // Wi-Fi, or keep holding to 20 s to reset the board completely.
   if (buttonDown && screenOn) {
     if (checkWifiResetHold(now - buttonChangedAt)) wifiCountdownShown = true;
   } else if (wifiCountdownShown) {

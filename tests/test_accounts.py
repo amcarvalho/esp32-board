@@ -261,3 +261,121 @@ def test_sign_in_link_uses_the_public_address(fresh, capsys):
     with mock.patch.dict(os.environ, {"PUBLIC_BASE_URL": "https://board.example.com/"}):
         fresh.post("/signin", data={"email": OWNER})
     assert f"Sign-in link for {OWNER}: https://board.example.com/auth/" in capsys.readouterr().out
+
+
+# ---------- sending the link by email ----------
+
+class FakeResend:
+    def __init__(self, status=200):
+        self.status, self.calls = status, []
+
+    def __call__(self, url, headers=None, json=None, timeout=None):
+        self.calls.append({"url": url, "headers": headers, "json": json})
+        return mock.Mock(status_code=self.status, text="")
+
+
+RESEND_ENV = {"RESEND_API_KEY": "re_test", "EMAIL_FROM": "Board <board@example.com>"}
+
+
+def test_link_emailed_when_resend_is_set_up(fresh, capsys):
+    fake = FakeResend()
+    with mock.patch.dict(os.environ, {**RESEND_ENV, "PUBLIC_BASE_URL": "https://board.example.com"}), \
+         mock.patch.object(requests, "post", fake):
+        resp = fresh.post("/signin", data={"email": OWNER})
+    page = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and "written to the server" not in page
+    call = fake.calls[0]
+    assert call["url"] == "https://api.resend.com/emails"
+    assert call["headers"]["Authorization"] == "Bearer re_test"
+    assert call["json"]["to"] == [OWNER] and call["json"]["from"] == "Board <board@example.com>"
+    assert "https://board.example.com/auth/" in call["json"]["text"]
+    log = capsys.readouterr().out
+    assert "/auth/" not in log and f"emailed to {OWNER}" in log   # the link isn't logged
+
+
+def test_failed_email_says_so(fresh):
+    with mock.patch.dict(os.environ, RESEND_ENV), mock.patch.object(requests, "post", FakeResend(status=422)):
+        resp = fresh.post("/signin", data={"email": OWNER})
+    assert resp.status_code == 502 and "Couldn" in resp.get_data(as_text=True)
+
+
+def test_sign_in_links_are_rate_limited(fresh):
+    for _ in range(3):
+        assert fresh.post("/signin", data={"email": OWNER}).status_code == 200
+    assert fresh.post("/signin", data={"email": OWNER}).status_code == 429          # same address
+    for i in range(7):
+        assert fresh.post("/signin", data={"email": f"p{i}@example.com"}).status_code == 200
+    assert fresh.post("/signin", data={"email": "more@example.com"}).status_code == 429  # same visitor
+    other = {"CF-Connecting-IP": "203.0.113.9"}
+    assert fresh.post("/signin", data={"email": "more@example.com"}, headers=other).status_code == 200
+
+
+# ---------- giving a board away ----------
+
+def _share_with_partner(c):
+    c.post(PAGE + "/share", data={"email": "partner@example.com"})
+    return accounts.user_for_email("partner@example.com", create=False)
+
+
+def test_owner_hands_the_board_over(client):
+    partner = _share_with_partner(client)
+    owner = accounts.user_for_email(OWNER, create=False)
+    assert client.post(f"{PAGE}/members/{partner}/owner").status_code == 302
+    assert boards.role(BOARD, partner) == "owner" and boards.role(BOARD, owner) == "member"
+    # The old owner can't take it back or remove anyone now.
+    assert client.post(f"{PAGE}/members/{partner}/owner").status_code == 404
+    assert client.post(PAGE + "/remove").status_code == 404
+
+
+def test_only_members_can_be_made_owner(client):
+    stranger = accounts.user_for_email("stranger@example.com")
+    assert client.post(f"{PAGE}/members/{stranger}/owner").status_code == 404
+    sign_in(client, "stranger@example.com")
+    assert client.post(f"{PAGE}/members/{stranger}/owner").status_code == 404
+
+
+def test_remove_board_forgets_everything(client):
+    partner = _share_with_partner(client)
+    with mock.patch.object(requests, "request", FakeImmich()), mock.patch.object(requests, "get", FakeTfl()):
+        client.post(PAGE, data=_immich_form(board_name="Kitchen", mode="tube"))
+    client.post(PAGE + "/preview/request")
+    resp = client.post(PAGE + "/remove")
+    assert resp.status_code == 200 and "pairing" in resp.get_data(as_text=True)
+    assert boards.role(BOARD, partner) is None and not boards.has_owner(BOARD)
+    s = settings.load_settings(BOARD)
+    assert s["photo"]["immich_key"] == "" and s["mode"] == "bus" and boards.get(BOARD)["name"] == ""
+    assert not preview.state(BOARD)["requested"]
+    assert client.get("/api/board/display", headers=AUTH).get_json()["mode"] == "pair"
+    assert client.get(PAGE).status_code == 404
+
+
+def test_members_cant_remove_the_board(client):
+    _share_with_partner(client)
+    sign_in(client, "partner@example.com")
+    assert client.post(PAGE + "/remove").status_code == 404
+    assert boards.has_owner(BOARD)
+
+
+# ---------- admin ----------
+
+def test_admin_page_only_for_admins(client):
+    assert client.get("/admin").status_code == 404
+    with mock.patch.dict(os.environ, {"ADMIN_EMAILS": f"x@example.com, {OWNER.upper()}"}):
+        page = client.get("/admin").get_data(as_text=True)
+        assert "K7M2-9QX4" in page and OWNER in page
+        assert 'href="/admin"' in client.get("/").get_data(as_text=True)
+    client.post("/signout")
+    assert client.get("/admin").status_code == 302  # to sign in
+
+
+def test_admin_can_switch_firmware(client):
+    from esp32board import firmware
+    image = b"\xe9" + b"\x00" * 99
+    firmware.store("1.0.10", image)
+    firmware.store("1.0.11", image)
+    assert client.post("/admin/firmware/1.0.10/use").status_code == 404
+    with mock.patch.dict(os.environ, {"ADMIN_EMAILS": OWNER}):
+        assert "1.0.11" in client.get("/admin").get_data(as_text=True)
+        assert client.post("/admin/firmware/1.0.10/use").status_code == 302
+        assert client.post("/admin/firmware/9.9.9/use").status_code == 404
+    assert firmware.current() == "1.0.10"

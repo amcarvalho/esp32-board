@@ -4,13 +4,14 @@ page) and the API the boards use."""
 import functools
 import hashlib
 import hmac
+import json
 import os
 import time
 from pathlib import Path
 
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, boards, firmware, photo, secretbox
+from . import accounts, boards, firmware, mailer, photo, preview, secretbox
 from .bus import bus_led, get_next_buses, get_stop_name
 from .forms import _parse_form
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immich_albums, next_photo
@@ -36,7 +37,12 @@ def public_base():
 
 
 def email_configured():
-    return False  # phase 4: send sign-in links by email
+    return mailer.configured()
+
+
+def client_ip():
+    """The visitor's address: Cloudflare's header behind the tunnel."""
+    return request.headers.get("CF-Connecting-IP") or request.remote_addr or ""
 
 
 # ================= PEOPLE =================
@@ -46,10 +52,17 @@ def current_user():
     return g.user_id
 
 
+def is_admin():
+    """Signed in with one of the emails in ADMIN_EMAILS (comma-separated)."""
+    uid = current_user()
+    admins = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
+    return bool(uid) and accounts.email_of(uid) in admins
+
+
 @app.context_processor
 def template_globals():
     uid = current_user()
-    return {"user_email": accounts.email_of(uid) if uid else None}
+    return {"user_email": accounts.email_of(uid) if uid else None, "is_admin": is_admin()}
 
 
 def signed_in(view):
@@ -79,10 +92,16 @@ def signin():
         if not email:
             return render_template("signin.html", next_url=next_url, email=request.form.get("email"),
                                    error="That doesn't look like an email address."), 400
+        if not mailer.allow(email, client_ip()):
+            return render_template("signin.html", next_url=next_url, email=email,
+                                   error="Too many sign-in links asked for. Try again in a few minutes."), 429
         token = accounts.make_login_token(email, next_url)
         link = f"{public_base()}/auth/{token}"
-        # Until email sending exists (phase 4), the link goes to the log.
-        print(f"Sign-in link for {email}: {link}", flush=True)
+        if not email_configured():
+            print(f"Sign-in link for {email}: {link}", flush=True)  # no email set up: the log
+        elif not mailer.send_sign_in(email, link):
+            return render_template("signin.html", next_url=next_url, email=email,
+                                   error="Couldn't send the email just now. Try again in a minute."), 502
         return render_template("check_email.html", email=email, email_configured=email_configured())
     if current_user():
         return redirect(next_url)
@@ -161,6 +180,37 @@ def pair():
                            board_label=board_label, error=error)
 
 
+# ================= ADMIN =================
+
+@app.route("/admin")
+@signed_in
+def admin():
+    """Every board, its owner, firmware and last check-in; firmware releases."""
+    if not is_admin():
+        abort(404)
+    rows = []
+    for b in boards.every_board():
+        rows.append({
+            "id": b["id"], "code": boards.format_id(b["id"]), "name": b["name"],
+            "owner": b["owner"], "people": b["people"],
+            "mode": json.loads(b["settings"]).get("mode", "?"),
+            "firmware": b["firmware"], "failed": b["firmware_failed"],
+            "seen": _seen_text(b["last_seen_at"], b["last_via"]),
+        })
+    return render_template("admin.html", boards=rows, releases=firmware.releases(), current=firmware.current())
+
+
+@app.route("/admin/firmware/<version>/use", methods=["POST"])
+@signed_in
+def admin_use_firmware(version):
+    """Make an older (or newer) release the one every board runs."""
+    if not is_admin():
+        abort(404)
+    if not firmware.use(version):
+        abort(404)
+    return redirect(url_for("admin"))
+
+
 # ================= A BOARD'S SETTINGS PAGE =================
 def _render_board(board_id, settings, errors=(), saved=False, status=200):
     board = boards.get(board_id)
@@ -234,6 +284,33 @@ def remove_member(board_id, user_id):
     board_for_person(board_id, owner_only=True)
     boards.remove_member(board_id, user_id)
     return redirect(url_for("board_page", board_id=board_id, saved=1))
+
+
+@app.route("/b/<board_id>/members/<int:user_id>/owner", methods=["POST"])
+@signed_in
+def make_owner(board_id, user_id):
+    """Hand the board to someone it's shared with (you stay on as a member)."""
+    board_for_person(board_id, owner_only=True)
+    if not boards.make_owner(board_id, user_id):
+        abort(404)
+    return redirect(url_for("board_page", board_id=board_id, saved=1))
+
+
+@app.route("/b/<board_id>/remove", methods=["POST"])
+@signed_in
+def remove_board(board_id):
+    """Give the board up: forget its owners, settings and Immich key. It
+    shows the pairing screen again for its next owner."""
+    board_for_person(board_id, owner_only=True)
+    boards.release(board_id)
+    photo.forget(board_id)
+    preview.forget(board_id)
+    return render_template(
+        "message.html", heading="Board removed",
+        text=(f"Board {boards.format_id(board_id)} has forgotten its settings and now shows a pairing "
+              "screen for its next owner. To clear its Wi-Fi too, hold its BOOT button for 10 seconds; "
+              "hold it for 20 seconds to reset it completely."),
+        link="/", link_text="Your boards")
 
 
 @app.route("/b/<board_id>/preview/request", methods=["POST"])

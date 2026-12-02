@@ -12,6 +12,11 @@ SCREEN_W, SCREEN_H = 320, 170
 _PREVIEWS = {}  # board id -> {"requested", "requested_at", "png", "taken_at", "screen"}
 
 
+def forget(board_id):
+    """Drop a board's screenshot (when it's removed)."""
+    _PREVIEWS.pop(board_id, None)
+
+
 def state(board_id):
     """This board's screenshot state (created on first use)."""
     return _PREVIEWS.setdefault(board_id, {"requested": False, "requested_at": 0, "png": None,

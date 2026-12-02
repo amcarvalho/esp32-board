@@ -42,6 +42,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   `@signed_in` plus `board_for_person()` (404 for boards you can't open).
 - **Never store secrets in plain text:** board secrets as SHA-256, Immich
   keys via `secretbox`; never render a stored key back (only `hint`).
+  The Resend API key lives in the server's `.env`, never in git.
 - **Settings must load old files.** `settings.load_settings()` merges over
   `DEFAULT_SETTINGS`; add migrations (see `_migrate_tube`, `_fix_displays`)
   rather than breaking saved settings on the server.
