@@ -2,13 +2,15 @@
 page) and the API the boards use."""
 
 import functools
+import hashlib
+import hmac
 import os
 import time
 from pathlib import Path
 
-from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, boards, photo, secretbox
+from . import accounts, boards, firmware, photo, secretbox
 from .bus import bus_led, get_next_buses, get_stop_name
 from .forms import _parse_form
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immich_albums, next_photo
@@ -170,6 +172,8 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         base=f"/b/{board_id}",
         board_code=boards.format_id(board_id),
         board_name=board["name"],
+        board_firmware=board.get("firmware"),
+        board_channel=board.get("channel"),
         board_label=board["name"] or f"Board {boards.format_id(board_id)}",
         is_owner=is_owner,
         members=boards.members(board_id) if is_owner else [],
@@ -290,19 +294,28 @@ def api_display():
     """What the board should show right now, in one request:
     {"mode", "screen": "on" | "off", "wake_minutes",
      "items", "led": "green" | "amber" | "red" | "blue" | "off"},
-    plus "title" for weather, and "pair" for a board without an owner.
+    plus "title" for weather, "pair" for a board without an owner, and
+    "update" ({"version", "url", "size"}) when it should install a release.
 
     "screen" is the schedule. When it's off, items and led are left out
     (and TfL / Open-Meteo / Immich aren't called) unless the board says it
     has been woken by its button: ?wake=1."""
     board_id = g.board_id
     boards.seen(board_id, request.headers.get("X-Board-Via"))
+    firmware.report(board_id, request.headers.get("X-Firmware"), request.headers.get("X-Firmware-Failed"))
     settings = load_settings(board_id)
     body = {"wake_minutes": settings["general"]["wake_minutes"]}
     if preview_state(board_id)["requested"]:
         body["screenshot"] = True  # the board uploads its screen to /api/board/preview
 
-    if not boards.has_owner(board_id):
+    paired = boards.has_owner(board_id)
+    on = schedule_on(settings)
+    looking = on or request.args.get("wake") == "1"  # woken by its button counts as on
+    update = firmware.offer(boards.get(board_id), settings, looking, paired)
+    if update:
+        body["update"] = update
+
+    if not paired:
         code = boards.pairing_code(board_id)
         body.update(mode="pair", screen="on", led="off", items=[], pair={
             "code": boards.format_code(code),
@@ -311,7 +324,6 @@ def api_display():
         })
         return jsonify(body)
 
-    on = schedule_on(settings)
     body.update(mode=settings["mode"], screen="on" if on else "off")
     if not on and request.args.get("wake") != "1":
         return jsonify(body)
@@ -375,6 +387,49 @@ def api_preview_upload():
 def favicon():
     """Browsers ask for this by default; the pages link the SVG."""
     return app.send_static_file("favicon-32.png")
+
+
+@app.route("/api/board/firmware/<version>.bin")
+@board_api
+def api_firmware_download(version):
+    """A signed release, for the board to install (it checks the signature)."""
+    if not firmware.VERSION_RE.match(version) or not firmware.release(version):
+        abort(404)
+    return send_file(firmware.path_for(version), mimetype="application/octet-stream")
+
+
+# ---------- firmware releases (GitHub's release workflow) ----------
+
+def release_token_ok():
+    """The upload token from GitHub, checked against the hash in
+    FIRMWARE_UPLOAD_TOKEN_SHA256 (the server never holds the token)."""
+    expected = os.getenv("FIRMWARE_UPLOAD_TOKEN_SHA256", "").strip().lower()
+    auth = request.headers.get("Authorization", "")
+    token = auth[7:] if auth.startswith("Bearer ") else ""
+    if not expected or not token:
+        return False
+    return hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), expected)
+
+
+@app.route("/api/firmware/<version>", methods=["POST"])
+def api_firmware_upload(version):
+    """Upload a signed build (raw body); it goes on the beta channel."""
+    if not release_token_ok():
+        return jsonify({"error": "wrong or missing upload token"}), 401
+    error = firmware.store(version, request.get_data())
+    if error:
+        return jsonify({"error": error}), 400
+    return jsonify({"version": version, "channel": "beta"}), 201
+
+
+@app.route("/api/firmware/<version>/promote", methods=["POST"])
+def api_firmware_promote(version):
+    """Put an uploaded release on the stable channel (every board)."""
+    if not release_token_ok():
+        return jsonify({"error": "wrong or missing upload token"}), 401
+    if not firmware.promote(version):
+        return jsonify({"error": "no such release"}), 404
+    return jsonify({"version": version, "channel": "stable"})
 
 
 @app.route("/health")

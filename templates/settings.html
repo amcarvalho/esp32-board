@@ -292,7 +292,7 @@
             <span>Name</span>
             <input type="text" name="board_name" value="{{ board_name }}" maxlength="40" placeholder="e.g. Kitchen">
           </label>
-          <p class="note">Board ID <span class="mono">{{ board_code }}</span>. To move it to another Wi-Fi, hold its BOOT button for 10 seconds.</p>
+          <p class="note">Board ID <span class="mono">{{ board_code }}</span>{% if board_firmware %}, firmware <span class="mono">{{ board_firmware }}</span>{% if board_channel == "beta" %} (beta){% endif %}{% endif %}. It updates itself while the screen is off. To move it to another Wi-Fi, hold its BOOT button for 10 seconds.</p>
           {% if is_owner %}
             <h2 style="margin-top:18px">Shared with</h2>
             <ul class="people">

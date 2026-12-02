@@ -1,4 +1,4 @@
-// network.ino: Talking to the server: check-ins (GET /display), the button
+// network.ino: Talking to the server: check-ins (GET /api/board/display), the button
 // actions, the offline notice and the LED.
 // Part of the board sketch; shared state is declared in board.ino.
 
@@ -21,6 +21,8 @@ void beginRequest(HTTPClient &http, const String &url) {
   http.addHeader("X-Board-Via", usingPublic ? "public" : "home");
   http.addHeader("X-Board-Id", boardId);
   http.addHeader("Authorization", "Bearer " + boardSecret);  // proves it's really this board
+  http.addHeader("X-Firmware", FW_VERSION);
+  if (otaFailed.length()) http.addHeader("X-Firmware-Failed", otaFailed);
 }
 
 // Quick reachability check: GET <root>/health within a couple of seconds.
@@ -150,6 +152,8 @@ void fetchAndDisplay() {
     lastSecondShown = -1;  // bottom row back to normal
   }
   failedFetches = 0;
+  otaCheckedIn();  // a new update proved it can reach the server
+  if (doc["update"].is<JsonObject>()) installUpdate(doc["update"]);  // restarts if it works
 
   wakeMinutes = doc["wake_minutes"] | wakeMinutes;
   scheduledOn = String(doc["screen"] | "on") == "on";

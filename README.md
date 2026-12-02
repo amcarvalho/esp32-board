@@ -157,6 +157,14 @@ BOOT for 10 seconds** (a countdown appears after 3): the board forgets the
 Wi-Fi and shows the setup screen again. `./board.sh monitor` shows the
 board's log if something isn't working.
 
+## Updates
+
+Boards update themselves over Wi-Fi while their screen is off (or at
+3 am for a screen that's always on); only the first install needs a
+USB cable. Updates are signed, and a board that can't reach the server
+after an update goes back to the version it had. The board's General
+tab shows which firmware it runs.
+
 ## Troubleshooting
 
 - **"Can't reach the server"** (at start-up) or **"Server offline since…"**

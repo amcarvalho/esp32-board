@@ -22,7 +22,10 @@ CREATE TABLE IF NOT EXISTS boards (
     pair_expires  REAL,
     created_at    REAL NOT NULL,
     last_seen_at  REAL,
-    last_via      TEXT                       -- "home" | "public"
+    last_via      TEXT,                      -- "home" | "public"
+    firmware      TEXT,                      -- version it reported last
+    firmware_failed TEXT,                    -- an update it couldn't install or start
+    channel       TEXT NOT NULL DEFAULT 'stable'  -- "beta" | "stable"
 );
 CREATE TABLE IF NOT EXISTS users (
     id          INTEGER PRIMARY KEY,
@@ -43,12 +46,31 @@ CREATE TABLE IF NOT EXISTS login_tokens (      -- emailed sign-in links
     expires_at  REAL NOT NULL,
     used        INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS firmware_releases (  -- signed builds in <data>/firmware/
+    version     TEXT PRIMARY KEY,            -- "1.2.3"
+    size        INTEGER NOT NULL,
+    sha256      TEXT NOT NULL,
+    created_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS firmware_channels (  -- which release each channel gets
+    name     TEXT PRIMARY KEY,               -- "beta" | "stable"
+    version  TEXT NOT NULL REFERENCES firmware_releases(version)
+);
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash  TEXT PRIMARY KEY,
     user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     expires_at  REAL NOT NULL
 );
 """
+
+# Columns added after the first release: (table, column, definition).
+# CREATE TABLE IF NOT EXISTS leaves an existing table alone, so these are
+# added in place on databases made before them.
+COLUMNS = [
+    ("boards", "firmware", "TEXT"),
+    ("boards", "firmware_failed", "TEXT"),
+    ("boards", "channel", "TEXT NOT NULL DEFAULT 'stable'"),
+]
 
 _init_lock = threading.Lock()
 _initialised = set()  # DB files whose schema has been created
@@ -68,6 +90,10 @@ def connect():
                 if path not in _initialised:
                     conn.execute("PRAGMA journal_mode = WAL")
                     conn.executescript(SCHEMA)
+                    for table, column, definition in COLUMNS:
+                        have = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                        if column not in have:
+                            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
                     _initialised.add(path)
         yield conn
         conn.commit()

@@ -6,6 +6,7 @@
 #   ./board.sh flash              # build and flash (finds the board on USB)
 #   ./board.sh flash --port /dev/cu.usbmodem1101
 #   ./board.sh build              # build only
+#   ./board.sh release 1.2.3 KEY  # build and sign a release (GitHub does this)
 #   ./board.sh monitor            # show the board's serial output (Ctrl-C to stop)
 #   ./board.sh setup              # one-off: install the esp32 core and libraries
 #
@@ -21,7 +22,7 @@ ESP32_INDEX="https://espressif.github.io/arduino-esp32/package_esp32_index.json"
 die() { echo "error: $*" >&2; exit 1; }
 
 usage() {
-  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -46,6 +47,19 @@ check_secrets() {
   fi
 }
 
+# The version the firmware reports (X-Firmware). Releases pass one; a
+# local build is "<last release>-dev", which the server only ever moves
+# forward, so it doesn't overwrite what you're working on.
+write_version() {
+  local v="${1:-}"
+  if [[ -z "$v" ]]; then
+    v="$(git -C "$ROOT" describe --tags --match 'fw-v*' --abbrev=0 2>/dev/null | sed 's/^fw-v//' || true)"
+    v="${v:-0.0.0}-dev"
+  fi
+  printf '#define FW_VERSION "%s"\n' "$v" > "$SKETCH/version.h"
+  echo "==> Firmware version $v"
+}
+
 build() {
   echo "==> Building firmware"
   arduino-cli compile --fqbn "$FQBN" --output-dir "$BUILD" "$SKETCH" \
@@ -57,10 +71,12 @@ build() {
 CMD="$1"; shift
 
 PORT=""
+POSITIONAL=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --port) PORT="${2:?--port needs a value}"; shift 2 ;;
-    *) die "unknown option: $1" ;;
+    -*) die "unknown option: $1" ;;
+    *) POSITIONAL+=("$1"); shift ;;
   esac
 done
 
@@ -83,6 +99,7 @@ case "$CMD" in
     check_secrets
     BUILD="$(mktemp -d "${TMPDIR:-/tmp}/board-build.XXXXXX")"
     trap 'rm -rf "$BUILD"' EXIT
+    write_version
     build
     if [[ "$CMD" == flash ]]; then
       [[ -n "$PORT" ]] || PORT="$(find_port)"
@@ -91,6 +108,24 @@ case "$CMD" in
         | grep -E 'Hash of data verified|Hard resetting|rror' | tail -2
       echo "==> Done. Pick bus or tube on the backend's web form."
     fi
+    ;;
+  release)
+    # ./board.sh release <version> <signing key> -> build/firmware-<version>.bin
+    need_cli
+    check_secrets
+    VERSION="${POSITIONAL[0]:-}"; KEY="${POSITIONAL[1]:-}"
+    [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "release needs a version like 1.2.3"
+    [[ -f "$KEY" ]] || die "release needs the signing key file"
+    "${PYTHON:-python3}" -c "import cryptography" 2>/dev/null || die "signing needs Python's cryptography package (or set PYTHON)"
+    BUILD="$(mktemp -d "${TMPDIR:-/tmp}/board-build.XXXXXX")"
+    trap 'rm -rf "$BUILD"' EXIT
+    write_version "$VERSION"
+    build
+    mkdir -p "$ROOT/build"
+    OUT="$ROOT/build/firmware-$VERSION.bin"
+    SIGNER="$(ls -d "$(arduino-cli config get directories.data)"/packages/esp32/hardware/esp32/*/tools/bin_signing.py | tail -1)"
+    "${PYTHON:-python3}" "$SIGNER" --bin "$BUILD/board.ino.bin" --key "$KEY" --out "$OUT" >/dev/null
+    echo "==> Signed $OUT ($(wc -c < "$OUT" | tr -d ' ') bytes)"
     ;;
   *) echo "unknown command: $CMD" >&2; usage 1 ;;
 esac

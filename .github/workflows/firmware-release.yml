@@ -1,0 +1,115 @@
+name: Firmware release
+
+# Push a tag like fw-v1.2.3 to build, sign and upload that firmware to the
+# server, where it goes on the beta channel. Run this workflow by hand
+# with "promote" to put a release on stable (every board).
+#
+# Secrets: SERVER_URL and PUBLIC_SERVER_URL (the board's config.h),
+# FIRMWARE_SIGNING_KEY (PEM, ECDSA P-256) and FIRMWARE_UPLOAD_TOKEN.
+# The build is uploaded straight to the server and never published here,
+# because it contains the server addresses.
+
+on:
+  push:
+    tags:
+      - 'fw-v*'
+  workflow_dispatch:
+    inputs:
+      promote:
+        description: 'Version to put on stable (e.g. 1.2.3)'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  ESP32_CORE: '4.0.0'
+  ESP32_INDEX: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+jobs:
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Version from the tag
+        id: version
+        run: |
+          v="${GITHUB_REF_NAME#fw-v}"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must look like fw-v1.2.3"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Set up arduino-cli
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Cache the esp32 core and libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-esp32-${{ env.ESP32_CORE }}-v1
+
+      - name: Install the core and libraries (pinned)
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls "$ESP32_INDEX"
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@$ESP32_CORE"
+          arduino-cli lib install "GFX Library for Arduino@1.7.0" "ArduinoJson@7.4.3" \
+            "Adafruit NeoPixel@1.15.6" "U8g2@2.36.19"
+          pip install cryptography==51.0.0
+
+      - name: Write config.h and the signing key
+        env:
+          SERVER_URL: ${{ secrets.SERVER_URL }}
+          PUBLIC_SERVER_URL: ${{ secrets.PUBLIC_SERVER_URL }}
+          FIRMWARE_SIGNING_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY }}
+        run: |
+          [[ -n "$SERVER_URL" && -n "$FIRMWARE_SIGNING_KEY" ]] || { echo "missing secrets"; exit 1; }
+          {
+            echo "const char* SERVER_URL = \"$SERVER_URL\";"
+            [[ -z "$PUBLIC_SERVER_URL" ]] || echo "#define PUBLIC_SERVER_URL \"$PUBLIC_SERVER_URL\""
+          } > board/config.h
+          umask 077
+          printf '%s\n' "$FIRMWARE_SIGNING_KEY" > "$RUNNER_TEMP/signing.pem"
+
+      - name: Build and sign
+        run: ./board.sh release "${{ steps.version.outputs.version }}" "$RUNNER_TEMP/signing.pem"
+
+      - name: Upload to the server (beta channel)
+        env:
+          PUBLIC_SERVER_URL: ${{ secrets.PUBLIC_SERVER_URL }}
+          FIRMWARE_UPLOAD_TOKEN: ${{ secrets.FIRMWARE_UPLOAD_TOKEN }}
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          code=$(curl -sS -o response.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $FIRMWARE_UPLOAD_TOKEN" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary "@build/firmware-$v.bin" \
+            "${PUBLIC_SERVER_URL%/}/api/firmware/$v")
+          cat response.json; echo
+          [[ "$code" == 201 ]] || { echo "upload failed: HTTP $code"; exit 1; }
+
+      - name: Clean up
+        if: always()
+        run: rm -f "$RUNNER_TEMP/signing.pem" board/config.h
+
+  promote:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Put the release on stable
+        env:
+          PUBLIC_SERVER_URL: ${{ secrets.PUBLIC_SERVER_URL }}
+          FIRMWARE_UPLOAD_TOKEN: ${{ secrets.FIRMWARE_UPLOAD_TOKEN }}
+          VERSION: ${{ inputs.promote }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must look like 1.2.3"; exit 1; }
+          code=$(curl -sS -o response.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $FIRMWARE_UPLOAD_TOKEN" \
+            "${PUBLIC_SERVER_URL%/}/api/firmware/$VERSION/promote")
+          cat response.json; echo
+          [[ "$code" == 200 ]] || { echo "promote failed: HTTP $code"; exit 1; }

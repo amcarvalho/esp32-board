@@ -44,6 +44,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
 | `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
 | `esp32board/weather.py` · `photo.py` · `preview.py` | Weather, photo (Immich) and screenshots |
+| `esp32board/firmware.py` | Firmware releases, channels, which board gets which update and when; a small command line |
 | `templates/` | Pages (Jinja, extending `base.html`): sign-in, boards, pairing, a board's settings |
 | `static/site.css` | Shared styles (plain CSS, no build step) |
 | `static/` | Favicon, touch icon, styles |
@@ -53,11 +54,13 @@ changing anything on the settings page never needs a reflash.
 | `board/bus.ino` · `tube.ino` · `weather.ino` · `photo.ino` | One display each |
 | `board/drawing.ino` | Themes, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
+| `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
 | `board/config.example.h` | Template for `board/config.h`: server addresses, the same for every board (git-ignored) |
-| `board.sh` | Build, flash and monitor the board with arduino-cli |
+| `board.sh` | Build, flash and monitor the board with arduino-cli; `release` builds and signs |
 | `Dockerfile`, `requirements.txt` | The server image; dependencies pinned to exact versions |
 | `requirements-dev.txt` | Adds pytest for tests and local development |
 | `.github/workflows/docker-build-and-push.yml` | Tests, then builds and pushes the image to GHCR |
+| `.github/workflows/firmware-release.yml` | On a `fw-v*` tag: builds, signs and uploads firmware to the server; by hand: promote to stable |
 
 ## People, boards and access
 
@@ -93,7 +96,8 @@ changing anything on the settings page never needs a reflash.
   "led": "green | amber | red | blue | off",
   "title": "London",
   "pair": {"code": "W5Q9-7EVF", "url": "https://…/pair?code=W5Q97EVF", "site": "https://…/pair"},
-  "screenshot": true
+  "screenshot": true,
+  "update": {"version": "1.2.3", "url": "/api/board/firmware/1.2.3.bin", "size": 1486176}
 }
 ```
 
@@ -107,6 +111,10 @@ changing anything on the settings page never needs a reflash.
   `focus`), or one photo (`id`, `url`, `taken`, `ago`, `width`, `height`).
 - `title` is only sent for weather; `pair` only for a board without an owner.
 - `screenshot: true` asks the board to upload its screen to `POST /api/board/preview`.
+- `update` asks the board to install that release (see Firmware updates).
+- Every board request carries `X-Firmware: <version>`, and
+  `X-Firmware-Failed: <version>` after an update that couldn't be
+  installed or didn't start.
 
 ### Other endpoints
 
@@ -117,6 +125,8 @@ changing anything on the settings page never needs a reflash.
 | `POST /api/board/photo/next` | Board (BOOT hold) | Skip to another photo |
 | `GET /api/board/photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
 | `POST /api/board/preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |
+| `GET /api/board/firmware/<version>.bin` | Board | A signed release to install |
+| `POST /api/firmware/<version>` · `POST /api/firmware/<version>/promote` | GitHub (upload token) | Upload a signed build (goes on beta); put a release on stable |
 | `GET /` | Browser | Your boards (or sign in) |
 | `GET/POST /signin` · `GET /auth/<token>` · `POST /signout` | Browser | Email sign-in link, session |
 | `GET/POST /pair` | Browser | Claim a board with its code |
@@ -155,6 +165,7 @@ the rotation). Environment variables:
 | `BOARD_SECRET_KEY` | Fernet key for secrets at rest (default: a key file next to the database) |
 | `BOARD_SETTINGS_FILE` | Old single-board settings, imported into the first board |
 | `IMMICH_URL`, `IMMICH_API_KEY` | Old server-wide Immich details, copied into the first board |
+| `FIRMWARE_UPLOAD_TOKEN_SHA256` | SHA-256 (hex) of the token GitHub uploads firmware with; unset = no uploads |
 
 ## Working on the server
 
@@ -280,13 +291,62 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
   ssh m 'cd ~/Containers/esp32-board && ./update.sh'
   ```
 
-- **Firmware:** flash over USB with `./board.sh flash`. There's no
-  over-the-air update yet.
+- **Firmware:** see Firmware updates below. During development, flash
+  over USB with `./board.sh flash`.
 - **Public address (optional):** the settings page can be published
   through a Cloudflare Tunnel route (a "Published application" pointing at
   the server's port 8008). Cloudflare provides HTTPS; Cloudflare Access
   would add a login, but would also block the board when it uses the
   public address.
+
+## Firmware updates
+
+Boards update themselves over Wi-Fi; only the very first install needs
+USB.
+
+1. **Release:** tag the commit and push the tag (ask first, like any push):
+
+   ```bash
+   git tag fw-v1.2.3 && git push origin fw-v1.2.3
+   ```
+
+   The *Firmware release* workflow builds it with `FW_VERSION` 1.2.3,
+   signs it with `FIRMWARE_SIGNING_KEY` and uploads it to the server
+   (`POST /api/firmware/1.2.3` on the public address). It goes on the
+   **beta** channel. The build contains the server addresses, so it's
+   never published on GitHub.
+2. **Beta boards** pick it up. Put a board on beta on the server:
+   `docker compose exec esp32-board python -m esp32board.firmware channel <id> beta`.
+3. **Promote** it to every board: run the workflow by hand with the
+   version (Actions → Firmware release → Run workflow), or
+   `python -m esp32board.firmware promote 1.2.3` on the server.
+   `python -m esp32board.firmware list` shows releases, channels and
+   what each board runs.
+
+How a board updates:
+
+- The server offers the release in the display reply only when nobody
+  is looking: screen off, waiting to be paired, or 03:00 for a screen
+  that's always on (`firmware.good_time`).
+- The board downloads it into the spare app slot; `Update` checks the
+  ECDSA signature against `board/ota_key.h` and refuses anything else.
+  Then it restarts.
+- The new firmware is on probation (`verifyRollbackLater()`): its first
+  successful check-in keeps it. If it doesn't check in within 5 minutes,
+  or crashes before, the bootloader goes back to the previous firmware.
+  The board remembers the version and reports it (`X-Firmware-Failed`);
+  the server doesn't offer that version again.
+- USB builds report `<last release>-dev`. The server only moves them to
+  a newer release, so your work-in-progress isn't overwritten. Release
+  builds follow their channel exactly, so promoting an older version
+  rolls boards back.
+
+Keys: the private signing key and the upload token live in
+`~/.esp32-board/` on the Mac and as GitHub secrets; the server keeps
+only the token's SHA-256. **Keep a backup of the signing key:** without
+it, boards accept no more updates until they're reflashed over USB with
+a new `ota_key.h`. To try a signed build by hand:
+`./board.sh release 1.2.3 ~/.esp32-board/firmware-signing.pem`.
 
 ## Adding a display
 

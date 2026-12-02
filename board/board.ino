@@ -118,7 +118,17 @@
 #include <esp_random.h>
 #include "qrcode.h"   // ESP-IDF's QR code generator (ships with the core)
 #include <algorithm>
+#include <Update.h>
+#include <esp_ota_ops.h>
+#include <esp_timer.h>
 #include "config.h"   // SERVER_URL, optional PUBLIC_SERVER_URL (git-ignored)
+#include "ota_key.h"  // public key that firmware updates must be signed with
+#if __has_include("version.h")
+#include "version.h"  // FW_VERSION, written by board.sh (git-ignored)
+#endif
+#ifndef FW_VERSION
+#define FW_VERSION "0.0.0-dev"
+#endif
 
 // ================= PINS =================
 #define TFT_CS    7
@@ -195,6 +205,16 @@ const unsigned long WIFI_RESET_HOLD_MS = 10000;      // Wi-Fi forgotten
 bool registered = false;   // the server knows this board's ID and secret
 int lastHttpCode = 0;
 String pairKey;            // pairing screen drawn for this code + address
+
+// ---- firmware updates (ota.ino) ----
+const uint64_t OTA_CONFIRM_MS = 5ULL * 60ULL * 1000ULL;  // a new update must check in by then
+const int OTA_MAX_TRIES = 3;     // failed downloads before giving up on a version
+bool otaPending = false;         // running a new update that hasn't checked in yet
+String otaFailed;                // version that couldn't be installed or started
+String otaTriedVersion;          // version being tried, and how often (RAM only)
+int otaTries = 0;
+esp_timer_handle_t otaTimer = nullptr;
+extern "C" bool verifyRollbackLater();  // overridden in ota.ino
 
 // ---- server addresses ----
 String homeRoot;           // e.g. http://192.168.1.78:8008
@@ -445,6 +465,7 @@ void setup() {
 #endif
   serverRoot = homeRoot;
 
+  otaStart();           // before Wi-Fi, which can wait forever
   WiFi.mode(WIFI_STA);  // radio on first: the ID is made from real randomness
   loadIdentity();
   Serial.printf("Board ID: %s\n", formattedId().c_str());

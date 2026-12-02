@@ -62,6 +62,9 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 - **Secrets never in git or in output:** `board/config.h` (server addresses), the
   server's `.env` (Immich key) and the TfL key in its compose file. Print
   variable names, not values.
+- **Firmware releases are tags** (`fw-v1.2.3`): pushing one builds,
+  signs and ships firmware to beta boards. Ask first, as for `main`.
+  Never commit the signing key or upload token (`~/.esp32-board/`).
 - **Ask before pushing to `main`.** A push builds and publishes the
   server image; deploying is a separate `update.sh` on `m`. Firmware-only
   and docs-only changes don't trigger a build.
@@ -97,6 +100,10 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   `_tr` fonts are ASCII only, so use `_tf` for `°` or `·`.
 - Memory: about 200 KB is free after the screen buffers. Avoid more
   full-screen buffers.
+- **Updates must be able to check in.** A new firmware that can't make a
+  successful `/api/board/display` call within 5 minutes is rolled back;
+  keep `otaCheckedIn()` on that path. `board/build_opt.h` (`-DUPDATE_SIGN`)
+  is needed for signed updates; don't delete it.
 
 ## Verifying changes
 

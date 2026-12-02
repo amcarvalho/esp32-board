@@ -35,3 +35,9 @@ board/config.h
 
 # Arduino build output
 board/build/
+
+# Firmware version, written by board.sh
+board/version.h
+
+# Signed release builds
+/build/
