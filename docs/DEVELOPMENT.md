@@ -150,7 +150,7 @@ the rotation). Environment variables:
 |---|---|
 | `TFL_APP_ID`, `TFL_APP_KEY` | TfL API credentials |
 | `TFL_STOP_ID`, `TFL_RESULTS_LIMIT`, `TFL_TUBE_LINES`, `BOARD_LED_ROUTE` | Defaults for new boards |
-| `PUBLIC_BASE_URL` | The address phones use, for pairing QR codes (else the request's own) |
+| `PUBLIC_BASE_URL` | The address people use, for pairing QR codes and sign-in links (else the request's own) |
 | `BOARD_DB_FILE` | SQLite database (default `/data/board.db`) |
 | `BOARD_SECRET_KEY` | Fernet key for secrets at rest (default: a key file next to the database) |
 | `BOARD_SETTINGS_FILE` | Old single-board settings, imported into the first board |

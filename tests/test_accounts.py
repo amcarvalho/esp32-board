@@ -255,3 +255,9 @@ def test_first_board_gets_the_old_server_immich_details(fresh):
     first = settings.load_settings(BOARD)["photo"]
     assert first["immich_url"] == IMMICH and secretbox.decrypt(first["immich_key"]) == "old-key"
     assert settings.load_settings(OTHER_BOARD)["photo"]["immich_url"] == ""
+
+
+def test_sign_in_link_uses_the_public_address(fresh, capsys):
+    with mock.patch.dict(os.environ, {"PUBLIC_BASE_URL": "https://board.example.com/"}):
+        fresh.post("/signin", data={"email": OWNER})
+    assert f"Sign-in link for {OWNER}: https://board.example.com/auth/" in capsys.readouterr().out

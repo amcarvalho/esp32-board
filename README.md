@@ -91,7 +91,7 @@ services:
       - TFL_APP_ID=your-app-id
       - TFL_APP_KEY=your-app-key
       - TFL_STOP_ID=490007938F   # default bus stop for new boards; change it on each board's page
-      # Optional: the public address people use (for pairing QR codes).
+      # Optional: the public address people use (pairing QR codes, sign-in links).
       - PUBLIC_BASE_URL=https://board.example.com
     restart: unless-stopped
 ```

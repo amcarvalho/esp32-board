@@ -78,7 +78,7 @@ def signin():
             return render_template("signin.html", next_url=next_url, email=request.form.get("email"),
                                    error="That doesn't look like an email address."), 400
         token = accounts.make_login_token(email, next_url)
-        link = f"{request.host_url.rstrip('/')}/auth/{token}"
+        link = f"{public_base()}/auth/{token}"
         # Until email sending exists (phase 4), the link goes to the log.
         print(f"Sign-in link for {email}: {link}", flush=True)
         return render_template("check_email.html", email=email, email_configured=email_configured())
