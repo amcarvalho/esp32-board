@@ -1,8 +1,9 @@
-name: Firmware release
+name: Firmware
 
-# Push a tag like fw-v1.2.3 to build, sign and upload that firmware to the
-# server, where it goes on the beta channel. Run this workflow by hand
-# with "promote" to put a release on stable (every board).
+# Every push to main that changes the firmware builds it, signs it and
+# uploads it to the server, which offers it to every board at its next
+# check-in. The version is 1.0.<commit count>, so later commits are
+# higher versions.
 #
 # Secrets: SERVER_URL and PUBLIC_SERVER_URL (the board's config.h),
 # FIRMWARE_SIGNING_KEY (PEM, ECDSA P-256) and FIRMWARE_UPLOAD_TOKEN.
@@ -11,16 +12,22 @@ name: Firmware release
 
 on:
   push:
-    tags:
-      - 'fw-v*'
+    branches:
+      - main
+    paths:
+      - board/**
+      - board.sh
+      - .github/workflows/firmware.yml
+  # Lets you run it by hand from the Actions tab (or gh workflow run).
   workflow_dispatch:
-    inputs:
-      promote:
-        description: 'Version to put on stable (e.g. 1.2.3)'
-        required: true
 
 permissions:
   contents: read
+
+# A newer push replaces a build still running.
+concurrency:
+  group: firmware
+  cancel-in-progress: true
 
 env:
   ESP32_CORE: '4.0.0'
@@ -28,18 +35,16 @@ env:
 
 jobs:
   release:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the whole history, to count commits
 
-      - name: Version from the tag
+      - name: Version
         id: version
-        run: |
-          v="${GITHUB_REF_NAME#fw-v}"
-          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must look like fw-v1.2.3"; exit 1; }
-          echo "version=$v" >> "$GITHUB_OUTPUT"
+        run: echo "version=1.0.$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up arduino-cli
         uses: arduino/setup-arduino-cli@v2
@@ -79,7 +84,7 @@ jobs:
       - name: Build and sign
         run: ./board.sh release "${{ steps.version.outputs.version }}" "$RUNNER_TEMP/signing.pem"
 
-      - name: Upload to the server (beta channel)
+      - name: Upload to the server
         env:
           PUBLIC_SERVER_URL: ${{ secrets.PUBLIC_SERVER_URL }}
           FIRMWARE_UPLOAD_TOKEN: ${{ secrets.FIRMWARE_UPLOAD_TOKEN }}
@@ -96,20 +101,3 @@ jobs:
       - name: Clean up
         if: always()
         run: rm -f "$RUNNER_TEMP/signing.pem" board/config.h
-
-  promote:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Put the release on stable
-        env:
-          PUBLIC_SERVER_URL: ${{ secrets.PUBLIC_SERVER_URL }}
-          FIRMWARE_UPLOAD_TOKEN: ${{ secrets.FIRMWARE_UPLOAD_TOKEN }}
-          VERSION: ${{ inputs.promote }}
-        run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must look like 1.2.3"; exit 1; }
-          code=$(curl -sS -o response.json -w '%{http_code}' -X POST \
-            -H "Authorization: Bearer $FIRMWARE_UPLOAD_TOKEN" \
-            "${PUBLIC_SERVER_URL%/}/api/firmware/$VERSION/promote")
-          cat response.json; echo
-          [[ "$code" == 200 ]] || { echo "promote failed: HTTP $code"; exit 1; }

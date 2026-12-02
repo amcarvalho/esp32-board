@@ -62,12 +62,12 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 - **Secrets never in git or in output:** `board/config.h` (server addresses), the
   server's `.env` (Immich key) and the TfL key in its compose file. Print
   variable names, not values.
-- **Firmware releases are tags** (`fw-v1.2.3`): pushing one builds,
-  signs and ships firmware to beta boards. Ask first, as for `main`.
-  Never commit the signing key or upload token (`~/.esp32-board/`).
+- **A push to `main` that touches `board/` ships firmware** to every
+  board within a minute or two (signed, rolled back if it can't check
+  in). Never commit the signing key or upload token (`~/.esp32-board/`).
 - **Ask before pushing to `main`.** A push builds and publishes the
-  server image; deploying is a separate `update.sh` on `m`. Firmware-only
-  and docs-only changes don't trigger a build.
+  server image (deploying is a separate `update.sh` on `m`) and, for
+  firmware changes, updates every board. Docs-only changes trigger nothing.
 - Keep README.md, docs/DEVELOPMENT.md and this file accurate when behaviour
   changes.
 

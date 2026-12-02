@@ -2,7 +2,7 @@
 // Part of the board sketch; shared state is declared in board.ino.
 //
 // The server offers an update in the display reply ("update": {version,
-// url, size}) when nobody is looking. The board downloads it into the
+// url, size}) as soon as a new build is uploaded. The board downloads it into the
 // spare app slot, checks its signature against ota_key.h while writing
 // (Update rejects anything not signed with the release key) and restarts.
 //

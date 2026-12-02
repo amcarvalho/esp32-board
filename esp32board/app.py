@@ -173,7 +173,6 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         board_code=boards.format_id(board_id),
         board_name=board["name"],
         board_firmware=board.get("firmware"),
-        board_channel=board.get("channel"),
         board_label=board["name"] or f"Board {boards.format_id(board_id)}",
         is_owner=is_owner,
         members=boards.members(board_id) if is_owner else [],
@@ -308,14 +307,11 @@ def api_display():
     if preview_state(board_id)["requested"]:
         body["screenshot"] = True  # the board uploads its screen to /api/board/preview
 
-    paired = boards.has_owner(board_id)
-    on = schedule_on(settings)
-    looking = on or request.args.get("wake") == "1"  # woken by its button counts as on
-    update = firmware.offer(boards.get(board_id), settings, looking, paired)
+    update = firmware.offer(boards.get(board_id))
     if update:
-        body["update"] = update
+        body["update"] = update  # straight away: a new build reaches boards within 15s
 
-    if not paired:
+    if not boards.has_owner(board_id):
         code = boards.pairing_code(board_id)
         body.update(mode="pair", screen="on", led="off", items=[], pair={
             "code": boards.format_code(code),
@@ -324,6 +320,7 @@ def api_display():
         })
         return jsonify(body)
 
+    on = schedule_on(settings)
     body.update(mode=settings["mode"], screen="on" if on else "off")
     if not on and request.args.get("wake") != "1":
         return jsonify(body)
@@ -398,7 +395,7 @@ def api_firmware_download(version):
     return send_file(firmware.path_for(version), mimetype="application/octet-stream")
 
 
-# ---------- firmware releases (GitHub's release workflow) ----------
+# ---------- firmware releases (GitHub's firmware workflow) ----------
 
 def release_token_ok():
     """The upload token from GitHub, checked against the hash in
@@ -413,23 +410,13 @@ def release_token_ok():
 
 @app.route("/api/firmware/<version>", methods=["POST"])
 def api_firmware_upload(version):
-    """Upload a signed build (raw body); it goes on the beta channel."""
+    """Upload a signed build (raw body); it becomes the current release."""
     if not release_token_ok():
         return jsonify({"error": "wrong or missing upload token"}), 401
     error = firmware.store(version, request.get_data())
     if error:
         return jsonify({"error": error}), 400
-    return jsonify({"version": version, "channel": "beta"}), 201
-
-
-@app.route("/api/firmware/<version>/promote", methods=["POST"])
-def api_firmware_promote(version):
-    """Put an uploaded release on the stable channel (every board)."""
-    if not release_token_ok():
-        return jsonify({"error": "wrong or missing upload token"}), 401
-    if not firmware.promote(version):
-        return jsonify({"error": "no such release"}), 404
-    return jsonify({"version": version, "channel": "stable"})
+    return jsonify({"version": version, "current": True}), 201
 
 
 @app.route("/health")

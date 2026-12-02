@@ -6,7 +6,7 @@
 #   ./board.sh flash              # build and flash (finds the board on USB)
 #   ./board.sh flash --port /dev/cu.usbmodem1101
 #   ./board.sh build              # build only
-#   ./board.sh release 1.2.3 KEY  # build and sign a release (GitHub does this)
+#   ./board.sh release 1.0.42 KEY # build and sign a release (GitHub does this)
 #   ./board.sh monitor            # show the board's serial output (Ctrl-C to stop)
 #   ./board.sh setup              # one-off: install the esp32 core and libraries
 #
@@ -47,14 +47,14 @@ check_secrets() {
   fi
 }
 
-# The version the firmware reports (X-Firmware). Releases pass one; a
-# local build is "<last release>-dev", which the server only ever moves
-# forward, so it doesn't overwrite what you're working on.
+# The version the firmware reports (X-Firmware): 1.0.<commit count>.
+# GitHub's builds pass it; a local build is "1.0.<count>-dev", which the
+# server only replaces with a newer release, so it doesn't overwrite what
+# you're working on.
 write_version() {
   local v="${1:-}"
   if [[ -z "$v" ]]; then
-    v="$(git -C "$ROOT" describe --tags --match 'fw-v*' --abbrev=0 2>/dev/null | sed 's/^fw-v//' || true)"
-    v="${v:-0.0.0}-dev"
+    v="1.0.$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 0)-dev"
   fi
   printf '#define FW_VERSION "%s"\n' "$v" > "$SKETCH/version.h"
   echo "==> Firmware version $v"
@@ -106,7 +106,7 @@ case "$CMD" in
       echo "==> Flashing to $PORT"
       arduino-cli upload --fqbn "$FQBN" -p "$PORT" --input-dir "$BUILD" "$SKETCH" \
         | grep -E 'Hash of data verified|Hard resetting|rror' | tail -2
-      echo "==> Done. Pick bus or tube on the backend's web form."
+      echo "==> Done."
     fi
     ;;
   release)
@@ -114,7 +114,7 @@ case "$CMD" in
     need_cli
     check_secrets
     VERSION="${POSITIONAL[0]:-}"; KEY="${POSITIONAL[1]:-}"
-    [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "release needs a version like 1.2.3"
+    [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "release needs a version like 1.0.42"
     [[ -f "$KEY" ]] || die "release needs the signing key file"
     "${PYTHON:-python3}" -c "import cryptography" 2>/dev/null || die "signing needs Python's cryptography package (or set PYTHON)"
     BUILD="$(mktemp -d "${TMPDIR:-/tmp}/board-build.XXXXXX")"

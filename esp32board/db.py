@@ -24,8 +24,7 @@ CREATE TABLE IF NOT EXISTS boards (
     last_seen_at  REAL,
     last_via      TEXT,                      -- "home" | "public"
     firmware      TEXT,                      -- version it reported last
-    firmware_failed TEXT,                    -- an update it couldn't install or start
-    channel       TEXT NOT NULL DEFAULT 'stable'  -- "beta" | "stable"
+    firmware_failed TEXT                     -- an update it couldn't install or start
 );
 CREATE TABLE IF NOT EXISTS users (
     id          INTEGER PRIMARY KEY,
@@ -52,8 +51,8 @@ CREATE TABLE IF NOT EXISTS firmware_releases (  -- signed builds in <data>/firmw
     sha256      TEXT NOT NULL,
     created_at  REAL NOT NULL
 );
-CREATE TABLE IF NOT EXISTS firmware_channels (  -- which release each channel gets
-    name     TEXT PRIMARY KEY,               -- "beta" | "stable"
+CREATE TABLE IF NOT EXISTS firmware_current (   -- the release boards should run
+    id       INTEGER PRIMARY KEY CHECK (id = 1),
     version  TEXT NOT NULL REFERENCES firmware_releases(version)
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -69,7 +68,6 @@ CREATE TABLE IF NOT EXISTS sessions (
 COLUMNS = [
     ("boards", "firmware", "TEXT"),
     ("boards", "firmware_failed", "TEXT"),
-    ("boards", "channel", "TEXT NOT NULL DEFAULT 'stable'"),
 ]
 
 _init_lock = threading.Lock()
