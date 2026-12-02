@@ -59,6 +59,7 @@ changing anything on the settings page never needs a reflash.
 | `board/config.example.h` | Template for `board/config.h`: server addresses, the same for every board (git-ignored) |
 | `board.sh` | Build, flash and monitor the board with arduino-cli; `release` builds and signs |
 | `Dockerfile`, `requirements.txt` | The server image; dependencies pinned to exact versions |
+| `docker-compose.yml`, `update.sh`, `.env.example` | Running it on the server: no values in git, settings in `.env` there |
 | `requirements-dev.txt` | Adds pytest for tests and local development |
 | `.github/workflows/docker-build-and-push.yml` | Tests, then builds and pushes the image to GHCR |
 | `.github/workflows/firmware.yml` | On firmware changes in `main`: builds, signs and uploads firmware to the server |
@@ -303,13 +304,16 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
   changes don't trigger an image build (firmware has its own workflow).
   What's Up Docker on the server (label `wud.watch=true`, digest
   watching, `WUD_WATCHER_LOCAL_CRON=*/5 * * * *`) checks `latest` every 5 minutes and redeploys the container by
-  itself, keeping its settings. It reuses the running container's
-  settings, so after changing the compose file (an environment variable)
-  run `update.sh` once. To deploy straight away instead:
+  itself. It reuses the running container's settings, so after changing
+  `.env` run `update.sh` once. To deploy straight away instead:
 
   ```bash
   ssh m 'cd ~/Containers/esp32-board && ./update.sh'
   ```
+
+  On `m` the folder holds `docker-compose.yml` and `update.sh` (both from
+  this repository; `update.sh` refreshes the compose file from GitHub)
+  and `.env` with every setting and secret (see `.env.example`).
 
 - **Firmware:** see Firmware updates below. During development, flash
   over USB with `./board.sh flash`.
@@ -339,6 +343,15 @@ minute or two** (asking first, as for any push to `main`):
 3. To go back, on the server:
    `docker compose exec esp32-board python -m esp32board.firmware use 1.0.42`
    (`… firmware list` shows the releases and what each board runs).
+
+**Faster with the board on USB:** after pushing, `./board.sh flash`
+builds the pushed commit locally (about 10 seconds once the build cache
+in `~/.cache/esp32-board-build` is warm) and flashes it. A clean,
+pushed checkout gets the same version GitHub will upload, so the board
+doesn't download it again; the server never moves a board that's ahead
+of the current release back down. GitHub's build keeps the compiled core
+in its cache too (never the sketch, which contains the server
+addresses), so its build is quick after the first one.
 
 How a board updates:
 

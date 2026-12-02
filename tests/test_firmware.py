@@ -142,3 +142,13 @@ def test_settings_page_shows_the_firmware(client):
     with mock.patch.object(requests, "get", FakeTfl()):
         page = client.get(f"/b/{BOARD}").get_data(as_text=True)
     assert 'firmware <span class="mono">1.0.12</span>' in page
+
+
+def test_usb_flash_ahead_of_the_upload_is_kept(client):
+    upload(client, "1.0.10")
+    # Flashed over USB from commit 12 before GitHub uploaded it: not pushed back to 10.
+    assert "update" not in display(client, "1.0.12")
+    upload(client, "1.0.12")
+    assert "update" not in display(client, "1.0.12")      # the upload is what it already runs
+    upload(client, "1.0.13")
+    assert display(client, "1.0.12")["update"]["version"] == "1.0.13"

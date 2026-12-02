@@ -64,11 +64,15 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   board requests with `headers=AUTH`, owner pages under `PAGE`; fake HTTP
   with `FakeTfl` / `FakeImmich` and pin time by patching `clock.local_now`.
 - **Secrets never in git or in output:** `board/config.h` (server addresses), the
-  server's `.env` (Immich key) and the TfL key in its compose file. Print
+  server's `.env` on `m` (TfL keys, public address, admin emails, Resend
+  key); `docker-compose.yml` in git holds no values. Print
   variable names, not values.
 - **A push to `main` that touches `board/` ships firmware** to every
-  board within a minute or two (signed, rolled back if it can't check
+  board within a few minutes (signed, rolled back if it can't check
   in). Never commit the signing key or upload token (`~/.esp32-board/`).
+  If the board is on USB (`ls /dev/cu.usbmodem*`), run `./board.sh flash`
+  right after the push: it installs the same version in about 30 seconds,
+  and the board then skips GitHub's upload of it.
 - **Ask before pushing to `main`.** A push builds and publishes the
   server image (deploying is a separate `update.sh` on `m`) and, for
   firmware changes, updates every board. Docs-only changes trigger nothing.

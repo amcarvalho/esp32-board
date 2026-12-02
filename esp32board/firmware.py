@@ -8,8 +8,9 @@ their version on every check-in (X-Firmware). The board checks the
 signature itself, so the server only stores and hands out the files.
 
 Versions are 1.0.<number of commits>, so a later commit is a higher
-version. A USB build reports "1.0.<n>-dev" and is only replaced by a
-newer release, so it isn't overwritten while you work on it.
+version. A USB build of a pushed commit reports that same version (so the
+upload that follows changes nothing); one with local changes reports
+"1.0.<n>-dev". Neither is replaced until a newer release arrives.
 
 Command line (on the server):
     python -m esp32board.firmware list
@@ -116,17 +117,20 @@ def wanted(board):
 
     - Old firmware that doesn't report a version can't update itself.
     - A release the board couldn't install or start isn't offered again.
-    - A USB build ("1.0.42-dev") only moves to a newer release; a release
-      build follows the current release exactly, which also allows going
-      back with `use`."""
+    - A board ahead of the current release keeps what it has: a USB build
+      with local changes ("1.0.42-dev"), or one flashed over USB from a
+      commit GitHub hasn't uploaded yet ("1.0.42", not a known release).
+    - Otherwise it follows the current release, which also allows going
+      back with `use` (an older release it has run before)."""
     have = board.get("firmware")
     target = current()
     if not have or not target or target == have or target == board.get("firmware_failed"):
         return None
-    if have.endswith("-dev"):
-        mine = parse(have)
-        return target if mine is not None and parse(target) > mine else None
-    return target
+    mine, theirs = parse(have), parse(target)
+    if mine is None or theirs is None:
+        return target
+    ahead = mine >= theirs if have.endswith("-dev") else (mine > theirs and not release(have))
+    return None if ahead else target
 
 
 def offer(board):

@@ -48,21 +48,31 @@ check_secrets() {
 }
 
 # The version the firmware reports (X-Firmware): 1.0.<commit count>.
-# GitHub's builds pass it; a local build is "1.0.<count>-dev", which the
-# server only replaces with a newer release, so it doesn't overwrite what
-# you're working on.
+# GitHub's builds pass it. A local build of a commit that's pushed, with
+# no local changes, gets that same version: it's what GitHub is about to
+# upload, so the board doesn't download it again. Anything else is
+# "1.0.<count>-dev". The server leaves both alone until a newer release.
 write_version() {
   local v="${1:-}"
   if [[ -z "$v" ]]; then
-    v="1.0.$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 0)-dev"
+    v="1.0.$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 0)"
+    if [[ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]] ||
+       [[ "$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)" != "$(git -C "$ROOT" rev-parse origin/main 2>/dev/null)" ]]; then
+      v="$v-dev"
+    fi
   fi
   printf '#define FW_VERSION "%s"\n' "$v" > "$SKETCH/version.h"
   echo "==> Firmware version $v"
 }
 
+# Compiled core and libraries are kept here between builds, so only the
+# sketch is rebuilt: about 10 seconds instead of a minute or more.
+BUILD_CACHE="${BOARD_BUILD_PATH:-${XDG_CACHE_HOME:-$HOME/.cache}/esp32-board-build}"
+
 build() {
   echo "==> Building firmware"
-  arduino-cli compile --fqbn "$FQBN" --output-dir "$BUILD" "$SKETCH" \
+  mkdir -p "$BUILD_CACHE"
+  arduino-cli compile --fqbn "$FQBN" --build-path "$BUILD_CACHE" --output-dir "$BUILD" "$SKETCH" \
     | grep -E 'Sketch uses|Global variables' || true
   [[ -f "$BUILD/board.ino.bin" ]] || die "build failed"
 }

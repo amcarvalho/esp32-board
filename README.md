@@ -80,35 +80,21 @@ display an Immich server with an API key.
 
 ### 1. The server
 
-Create a folder with a `docker-compose.yml`:
+Make a folder on the server with three files from this repository:
+[`docker-compose.yml`](docker-compose.yml), [`update.sh`](update.sh) and
+[`.env.example`](.env.example) saved as `.env`. Fill in `.env`: your TfL
+keys, and optionally the public address, Resend details for sign-in
+emails and the admin emails. The compose file holds no settings, so it
+stays as it is in git.
 
-```yaml
-services:
-  esp32-board:
-    image: ghcr.io/amcarvalho/esp32-board:latest
-    ports:
-      - "8008:8000"
-    volumes:
-      - ./data:/data          # boards, owners and settings
-    environment:
-      - TFL_APP_ID=your-app-id
-      - TFL_APP_KEY=your-app-key
-      - TFL_STOP_ID=490007938F   # default bus stop for new boards; change it on each board's page
-      # Optional: the public address people use (pairing QR codes, sign-in links).
-      - PUBLIC_BASE_URL=https://board.example.com
-      # Optional: email sign-in links through Resend (else they go to the log).
-      - RESEND_API_KEY=${RESEND_API_KEY}            # from a .env file next to this one
-      - EMAIL_FROM=ESP32 Board <board@example.com>  # on a domain verified with Resend
-      # Optional: who can open the admin page (all boards, firmware).
-      - ADMIN_EMAILS=you@example.com
-    restart: unless-stopped
-```
-
-Then start it, and update it later the same way:
+Then start it, and later update it, with:
 
 ```bash
-docker compose pull && docker compose up -d
+./update.sh
 ```
+
+It fetches the latest `docker-compose.yml`, pulls the image and restarts
+the server if anything changed. Run it again after editing `.env`.
 
 The image runs on ARM (aarch64) machines. Boards, owners and settings are
 kept in a SQLite database in `./data`; owners connect their own Immich

@@ -50,13 +50,25 @@ jobs:
       - name: Set up arduino-cli
         uses: arduino/setup-arduino-cli@v2
 
+      # Only the installed core and libraries, not the downloaded archives
+      # (~/.arduino15/staging), which doubled the cache and its restore time.
       - name: Cache the esp32 core and libraries
         uses: actions/cache@v4
         with:
           path: |
-            ~/.arduino15
+            ~/.arduino15/packages
             ~/Arduino/libraries
-          key: arduino-esp32-${{ env.ESP32_CORE }}-v1
+          key: arduino-esp32-${{ env.ESP32_CORE }}-v2
+
+      # The compiled core and libraries from the last build, so only the
+      # sketch is compiled (seconds instead of minutes). The sketch's own
+      # files are deleted before saving: they contain the server addresses.
+      - name: Cache the compiled core
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/esp32-board-build
+          key: esp32-board-build-${{ env.ESP32_CORE }}-${{ github.sha }}
+          restore-keys: esp32-board-build-${{ env.ESP32_CORE }}-
 
       - name: Install the core and libraries (pinned)
         run: |
@@ -126,4 +138,6 @@ jobs:
 
       - name: Clean up
         if: always()
-        run: rm -f "$RUNNER_TEMP/signing.pem" board/config.h
+        run: |
+          rm -f "$RUNNER_TEMP/signing.pem" board/config.h
+          cd ~/.cache/esp32-board-build 2>/dev/null && rm -rf sketch board.ino.* build_opt.h file_opts compile_commands.json || true

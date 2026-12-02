@@ -1,10 +1,16 @@
-version: "3.9"
-
+# The server, as run on the home server. Settings and secrets go in a .env
+# file next to this one (start from .env.example); this file has none, so
+# it can live in git. update.sh fetches the latest copy of it from GitHub.
 services:
   esp32-board:
-    build: .
-    container_name: esp32-board
+    image: ghcr.io/amcarvalho/esp32-board:latest
     ports:
       - "8008:8000"
-    env_file:
-      - .env
+    volumes:
+      - ./data:/data          # database, encryption key, firmware releases
+    env_file: .env
+    restart: unless-stopped
+    labels:
+      # What's Up Docker redeploys the container when a new image is pushed.
+      - "wud.watch=true"
+      - "wud.watch.digest=true"
