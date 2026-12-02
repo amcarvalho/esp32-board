@@ -2,7 +2,8 @@ name: Firmware
 
 # Every push to main that changes the firmware builds it, signs it and
 # uploads it to the server, which offers it to every board at its next
-# check-in. The version is 1.0.<commit count>, so later commits are
+# check-in. If the push also changed the server, the upload waits until
+# the new server is live. The version is 1.0.<commit count>, so later commits are
 # higher versions.
 #
 # Secrets: SERVER_URL and PUBLIC_SERVER_URL (the board's config.h),
@@ -83,6 +84,31 @@ jobs:
 
       - name: Build and sign
         run: ./board.sh release "${{ steps.version.outputs.version }}" "$RUNNER_TEMP/signing.pem"
+
+      # Firmware can depend on server changes made in the same push. The
+      # server image is built and deployed separately (What's Up Docker,
+      # within about 5 minutes), so wait until the live server runs the
+      # last commit that changed server files, or a later one.
+      - name: Wait for the server
+        env:
+          PUBLIC_SERVER_URL: ${{ secrets.PUBLIC_SERVER_URL }}
+        run: |
+          need=$(git log -1 --format=%H -- main.py esp32board templates static requirements.txt Dockerfile)
+          echo "Firmware needs the server from ${need:0:7} or later"
+          for i in $(seq 120); do
+            live=$(curl -sf "${PUBLIC_SERVER_URL%/}/health" | python3 -c "import json,sys; print(json.load(sys.stdin).get('commit', ''))" || true)
+            if [[ -n "$live" ]]; then
+              # The live commit contains the one we need (or is newer than this checkout).
+              if git merge-base --is-ancestor "$need" "$live" 2>/dev/null || ! git cat-file -e "$live^{commit}" 2>/dev/null; then
+                echo "Server runs ${live:0:7}: ready"
+                exit 0
+              fi
+            fi
+            echo "Server runs ${live:0:7}${live:+ }(not yet); waiting"
+            sleep 10
+          done
+          echo "The server didn't get ${need:0:7} within 20 minutes: is the image built and deployed?"
+          exit 1
 
       - name: Upload to the server
         env:

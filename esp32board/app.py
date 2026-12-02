@@ -421,4 +421,5 @@ def api_firmware_upload(version):
 
 @app.route("/health")
 def health():
-    return {"status": "ok"}
+    """Up, and which commit it runs (set when the image is built)."""
+    return {"status": "ok", "commit": os.getenv("GIT_COMMIT", "")}

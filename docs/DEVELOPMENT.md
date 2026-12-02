@@ -133,7 +133,7 @@ changing anything on the settings page never needs a reflash.
 | `GET/POST /b/<id>` | Browser | A board's settings page; saving validates everything |
 | `POST /b/<id>/share` · `POST /b/<id>/members/<user>/remove` | Browser (owner) | Sharing |
 | `POST /b/<id>/preview/request` · `GET /b/<id>/preview/status` · `GET /b/<id>/preview.png` | Browser | Screenshots |
-| `GET /health` | Monitoring | `{"status": "ok"}` |
+| `GET /health` | Monitoring, firmware workflow | `{"status": "ok", "commit": "<git sha of the image>"}` |
 
 ## Settings
 
@@ -313,6 +313,10 @@ minute or two** (asking first, as for any push to `main`):
    signs it with `FIRMWARE_SIGNING_KEY` and uploads it to the server
    (`POST /api/firmware/<version>` on the public address). The build
    contains the server addresses, so it's never published on GitHub.
+   If the push also changed the server, the upload first waits (up to
+   20 minutes) until the live server's `/health` reports that commit or
+   a later one, so boards never get firmware ahead of the server it
+   needs.
 2. The newest upload is the current release. Every board is offered it
    at its next check-in (15 seconds), whatever it's showing.
 3. To go back, on the server:

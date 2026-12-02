@@ -32,6 +32,9 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 - **Keep the contract in sync.** A change to `/api/board/display` (or any
   board endpoint) needs the matching change in the firmware (`board/`),
   which must ignore unknown fields and show a message for unknown modes.
+  Keep server changes backward compatible: boards still on the previous
+  firmware must keep working. (New firmware waits for its server: the
+  firmware workflow holds the upload until `/health` shows the commit.)
 - **Everything is per board.** Settings live in the database
   (`settings.load_settings(board_id)` / `save_settings(board_id, …)`);
   photo and screenshot state are keyed by board (`photo.state`,

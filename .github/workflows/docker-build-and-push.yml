@@ -75,6 +75,8 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}:${{ github.sha }}
             ghcr.io/${{ github.repository }}:latest
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.repositoryUrl }}
           # Reuse layers between builds: the pip install layer is rebuilt

@@ -23,6 +23,12 @@ ENV PYTHONUNBUFFERED=1
 
 EXPOSE 8000
 
+# The commit this image was built from, shown on /health. The firmware
+# workflow waits for it before shipping firmware that needs this server.
+# Last, so it doesn't invalidate the cached layers above.
+ARG GIT_COMMIT=""
+ENV GIT_COMMIT=${GIT_COMMIT}
+
 # gunicorn instead of Flask's development server. One worker on purpose:
 # the current photo, caches, the latest screenshot and the board's last
 # check-in live in memory and must be shared. Threads let the board and
