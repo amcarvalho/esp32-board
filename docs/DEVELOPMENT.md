@@ -147,7 +147,7 @@ changing anything on the settings page never needs a reflash.
 | `POST /b/<id>/remove` | Browser (owner) | Give the board up: back to pairing |
 | `GET /admin` · `POST /admin/firmware/<version>/use` | Browser (`ADMIN_EMAILS`) | All boards; switch firmware release |
 | `POST /b/<id>/preview/request` · `GET /b/<id>/preview/status` · `GET /b/<id>/preview.png` | Browser | Screenshots |
-| `GET /health` | Monitoring, firmware workflow | `{"status": "ok", "commit": "<git sha of the image>"}` |
+| `GET /health` | Monitoring, firmware workflow | `{"status": "ok", "commit": "<git sha of the image>"}` (from `/app/COMMIT`, written at build) |
 
 ## Settings
 

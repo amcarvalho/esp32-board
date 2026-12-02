@@ -897,7 +897,8 @@ def test_footer_says_how_the_board_connects(client, header, shown):
         assert "over the" not in html
 
 
-def test_health_reports_the_commit(fresh):
+def test_health_reports_the_commit(fresh, tmp_path):
     assert fresh.get("/health").get_json() == {"status": "ok", "commit": ""}
-    with mock.patch.dict(os.environ, {"GIT_COMMIT": "abc123"}):
+    (tmp_path / "COMMIT").write_text("abc123\n")
+    with mock.patch.object(server, "ROOT", tmp_path):
         assert fresh.get("/health").get_json()["commit"] == "abc123"

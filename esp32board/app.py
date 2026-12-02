@@ -496,7 +496,16 @@ def api_firmware_upload(version):
     return jsonify({"version": version, "current": True}), 201
 
 
+def running_commit():
+    """The commit this image was built from (written to COMMIT by the
+    Dockerfile), or "" when running from a checkout."""
+    try:
+        return (ROOT / "COMMIT").read_text().strip()
+    except OSError:
+        return ""
+
+
 @app.route("/health")
 def health():
-    """Up, and which commit it runs (set when the image is built)."""
-    return {"status": "ok", "commit": os.getenv("GIT_COMMIT", "")}
+    """Up, and which commit it runs."""
+    return {"status": "ok", "commit": running_commit()}

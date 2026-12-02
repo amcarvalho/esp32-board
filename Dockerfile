@@ -25,9 +25,11 @@ EXPOSE 8000
 
 # The commit this image was built from, shown on /health. The firmware
 # workflow waits for it before shipping firmware that needs this server.
-# Last, so it doesn't invalidate the cached layers above.
+# A file, not an environment variable: What's Up Docker recreates the
+# container with the old container's environment, which would keep the
+# previous image's value. Last, so it doesn't invalidate cached layers.
 ARG GIT_COMMIT=""
-ENV GIT_COMMIT=${GIT_COMMIT}
+RUN echo "$GIT_COMMIT" > /app/COMMIT
 
 # gunicorn instead of Flask's development server. One worker on purpose:
 # the current photo, caches, the latest screenshot and the board's last

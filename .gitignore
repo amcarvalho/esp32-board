@@ -41,3 +41,6 @@ board/version.h
 
 # Signed release builds
 /build/
+
+# Written into the image by the Dockerfile
+/COMMIT
