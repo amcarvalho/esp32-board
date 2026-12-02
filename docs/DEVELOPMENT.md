@@ -303,7 +303,9 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
   changes don't trigger an image build (firmware has its own workflow).
   What's Up Docker on the server (label `wud.watch=true`, digest
   watching, `WUD_WATCHER_LOCAL_CRON=*/5 * * * *`) checks `latest` every 5 minutes and redeploys the container by
-  itself, keeping its settings. To deploy straight away instead:
+  itself, keeping its settings. It reuses the running container's
+  settings, so after changing the compose file (an environment variable)
+  run `update.sh` once. To deploy straight away instead:
 
   ```bash
   ssh m 'cd ~/Containers/esp32-board && ./update.sh'
