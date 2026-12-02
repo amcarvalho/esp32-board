@@ -2,7 +2,6 @@
 
 import requests
 
-from .settings import load_settings
 from .tfl import TFL_API, TFL_APP_ID, TFL_APP_KEY, tfl_get
 
 # ================= BUS =================
@@ -20,9 +19,9 @@ def get_arrivals(stop_id):
     return sorted(data or [], key=lambda a: a.get("timeToStation", 0))
 
 
-def get_next_buses(settings=None):
+def get_next_buses(settings):
     """Next arrival of each route at the stop, soonest first."""
-    cfg = (settings or load_settings())["bus"]
+    cfg = settings["bus"]
     seen_routes = set()
     buses = []
     for a in get_arrivals(cfg["stop_id"]):
@@ -40,11 +39,11 @@ def get_next_buses(settings=None):
     return buses
 
 
-def bus_led(settings=None):
+def bus_led(settings):
     """LED for the bus display, from the next arrival of the LED route:
     due within red_within -> red, within amber_within -> amber, later or
     not coming -> green. No LED route set -> green."""
-    cfg = (settings or load_settings())["bus"]
+    cfg = settings["bus"]
     route = cfg["led_route"].strip().lower()
     if not route:
         return "green"

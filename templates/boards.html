@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Your boards · ESP32 Board{% endblock %}
+{% block content %}
+    <h1>Your boards</h1>
+    <p class="sub">Choose a board to change what it shows.</p>
+    <div class="board-list">
+      {% for b in boards %}
+        <a class="board-card" href="/b/{{ b.id }}">
+          <span class="icon" aria-hidden="true">{{ b.icon }}</span>
+          <span>
+            <span class="title">{{ b.label }}</span><br>
+            <span class="meta">{{ b.display }} · {{ b.seen }}{% if b.role == "member" %} · shared with you{% endif %}</span>
+          </span>
+          <span class="chev" aria-hidden="true">›</span>
+        </a>
+      {% else %}
+        <p class="empty">No boards yet. Plug one in and pair it to see it here.</p>
+      {% endfor %}
+    </div>
+    <a class="btn" href="/pair">Add a board</a>
+{% endblock %}

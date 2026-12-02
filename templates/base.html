@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}ESP32 Board{% endblock %}</title>
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <meta name="theme-color" content="#16181d">
+  <link rel="stylesheet" href="/static/site.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <main>
+    <header class="topbar">
+      <a class="brand" href="/"><img src="/static/favicon.svg" alt="">ESP32 Board</a>
+      {% if user_email %}
+        <form method="post" action="/signout">
+          <span>{{ user_email }}</span> · <button type="submit" class="linkbtn">Sign out</button>
+        </form>
+      {% endif %}
+    </header>
+{% block content %}{% endblock %}
+  </main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

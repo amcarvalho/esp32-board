@@ -5,10 +5,17 @@ import io
 from PIL import Image
 
 # ================= LIVE PREVIEW =================
-# The form asks for a screenshot; the board sees "screenshot": true in its
-# next /display reply (within 15s) and uploads its screen buffer here.
+# The settings page asks for a screenshot; the board sees "screenshot":
+# true in its next /display reply (within 15s) and uploads its screen
+# buffer. Kept in memory, per board.
 SCREEN_W, SCREEN_H = 320, 170
-_PREVIEW = {"requested": False, "requested_at": 0, "png": None, "taken_at": 0, "screen": None}
+_PREVIEWS = {}  # board id -> {"requested", "requested_at", "png", "taken_at", "screen"}
+
+
+def state(board_id):
+    """This board's screenshot state (created on first use)."""
+    return _PREVIEWS.setdefault(board_id, {"requested": False, "requested_at": 0, "png": None,
+                                           "taken_at": 0, "screen": None})
 
 
 def rgb565_to_png(raw, width=SCREEN_W, height=SCREEN_H):
@@ -25,10 +32,11 @@ def rgb565_to_png(raw, width=SCREEN_W, height=SCREEN_H):
     return out.getvalue()
 
 
-def preview_status_body():
+def preview_status_body(board_id):
+    p = state(board_id)
     return {
-        "requested": _PREVIEW["requested"],
-        "taken_at": _PREVIEW["taken_at"],
-        "screen": _PREVIEW["screen"],
-        "has_image": _PREVIEW["png"] is not None,
+        "requested": p["requested"],
+        "taken_at": p["taken_at"],
+        "screen": p["screen"],
+        "has_image": p["png"] is not None,
     }

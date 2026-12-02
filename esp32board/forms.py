@@ -6,6 +6,7 @@ from datetime import datetime
 import requests
 
 from .bus import stop_exists
+from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, TUBE_LAYOUTS
 from .weather import describe_location, geocode
@@ -126,6 +127,22 @@ def _parse_form(form, current):
         photo["interval"] = value
     except ValueError:
         errors.append("Pick how often the photo changes.")
+
+    # Immich: the address, and the API key (blank keeps the stored one).
+    if "immich_url" in form:
+        url = form.get("immich_url", "").strip().rstrip("/")
+        if url and not url.startswith(("http://", "https://")):
+            errors.append("The Immich address should start with http:// or https://.")
+        else:
+            photo["immich_url"] = url
+        new_key = form.get("immich_key", "").strip()
+        if new_key:
+            photo["immich_key"] = secretbox.encrypt(new_key)
+        if not url:
+            photo["immich_key"] = ""
+        changed = (photo["immich_url"] != current["photo"]["immich_url"] or bool(new_key))
+        if changed and photo_mod.immich_ready(photo) and photo_mod.immich_albums(photo) is None:
+            errors.append("Couldn't connect to Immich with that address and API key.")
 
     general = s["general"]
     screen = form.get("screen", general["screen"])

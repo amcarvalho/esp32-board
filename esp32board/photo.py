@@ -1,7 +1,6 @@
 """Photo display: picking photos from Immich and converting them for the board."""
 
 import io
-import os
 import random
 import time
 from datetime import datetime
@@ -9,12 +8,12 @@ from datetime import datetime
 import requests
 from PIL import Image, ImageOps
 
-from . import clock
-from .settings import load_settings
+from . import clock, secretbox
 
 # ================= PHOTO (IMMICH) =================
-IMMICH_URL = os.getenv("IMMICH_URL", "").rstrip("/")
-IMMICH_API_KEY = os.getenv("IMMICH_API_KEY", "")
+# Each board uses its owner's Immich server (address + API key in the
+# board's photo settings; the key is stored encrypted). A future photo
+# source (e.g. Google Photos) would sit next to Immich here.
 PHOTO_W, PHOTO_H = 320, 155  # the screen above the bottom row
 PHOTO_SOURCES = {
     "memories": "On this day (past years), else a favourite",
@@ -26,24 +25,33 @@ PHOTO_INTERVALS = {15: "15 seconds", 30: "30 seconds", 60: "1 minute", 120: "2 m
 # If the board hasn't asked for the photo for this long, the screen was
 # off: show a new photo when it comes back on.
 PHOTO_ABSENT_SECONDS = 45
-_PHOTO = {"id": None, "taken": None, "chosen_at": 0, "served_at": 0, "key": None, "recent": []}
-_PHOTO_PIXELS = {}  # asset id -> RGB565 bytes (last couple only)
+_PHOTOS = {}        # board id -> current photo state
+_PHOTO_PIXELS = {}  # (board id, asset id) -> RGB565 bytes (last few only)
 
 
-def immich_ready():
-    """Read at call time, so tests (and env changes) take effect."""
-    return bool(IMMICH_URL and IMMICH_API_KEY)
+def state(board_id):
+    """This board's photo state (created on first use)."""
+    return _PHOTOS.setdefault(board_id, {"id": None, "taken": None, "chosen_at": 0, "served_at": 0,
+                                         "key": None, "recent": []})
+
+
+def immich_ready(cfg):
+    """True when this board's photo settings have an Immich address and key."""
+    return bool(cfg.get("immich_url") and cfg.get("immich_key"))
 
 
 class ImmichError(Exception):
     pass
 
 
-def immich(method, path, **kwargs):
-    if not (IMMICH_URL and IMMICH_API_KEY):
-        raise ImmichError("Immich isn't set up (IMMICH_URL / IMMICH_API_KEY).")
+def immich(cfg, method, path, **kwargs):
+    """A request to this board's Immich server."""
+    url = cfg.get("immich_url", "").rstrip("/")
+    key = secretbox.decrypt(cfg.get("immich_key", ""))
+    if not (url and key):
+        raise ImmichError("Immich isn't set up: add its address and API key in the Photo settings.")
     try:
-        r = requests.request(method, IMMICH_URL + path, headers={"x-api-key": IMMICH_API_KEY},
+        r = requests.request(method, url + path, headers={"x-api-key": key},
                              timeout=10, **kwargs)
     except requests.RequestException as e:
         raise ImmichError(f"Can't reach Immich: {e}") from e
@@ -54,10 +62,10 @@ def immich(method, path, **kwargs):
     return r
 
 
-def immich_albums():
+def immich_albums(cfg):
     """[(id, "Name (N)")], or None if Immich isn't set up or reachable."""
     try:
-        albums = immich("GET", "/api/albums").json()
+        albums = immich(cfg, "GET", "/api/albums").json()
     except (ImmichError, ValueError):
         return None
     albums.sort(key=lambda a: a.get("albumName", "").lower())
@@ -68,14 +76,14 @@ def _images(assets):
     return [a for a in assets or [] if a.get("type") == "IMAGE" and not a.get("isTrashed")]
 
 
-def _random_photo(**filters):
+def _random_photo(cfg, **filters):
     body = {"size": 1, "type": "IMAGE", **filters}
-    found = _images(immich("POST", "/api/search/random", json=body).json())
+    found = _images(immich(cfg, "POST", "/api/search/random", json=body).json())
     return found[0] if found else None
 
 
-def _memory_photo(today):
-    memories = immich("GET", "/api/memories", params={"for": today.isoformat()}).json()
+def _memory_photo(cfg, today):
+    memories = immich(cfg, "GET", "/api/memories", params={"for": today.isoformat()}).json()
     candidates = [a for m in memories or [] for a in _images(m.get("assets"))]
     return random.choice(candidates) if candidates else None
 
@@ -84,10 +92,10 @@ def pick_photo(cfg, today=None):
     """An Immich asset dict for the configured source, or None."""
     today = today or clock.local_now().date()
     if cfg["source"] == "album" and cfg["album_id"]:
-        return _random_photo(albumIds=[cfg["album_id"]])
+        return _random_photo(cfg, albumIds=[cfg["album_id"]])
     if cfg["source"] == "memories":
-        return _memory_photo(today) or _random_photo(isFavorite=True)
-    return _random_photo(isFavorite=True)
+        return _memory_photo(cfg, today) or _random_photo(cfg, isFavorite=True)
+    return _random_photo(cfg, isFavorite=True)
 
 
 def _taken(asset):
@@ -112,54 +120,72 @@ def years_ago(taken, today):
     return "1 month ago" if months == 1 else f"{months} months ago"
 
 
-def _choose_photo(cfg, key, now):
+def _choose_photo(st, cfg, key, now):
     """Pick a new photo, avoiding the last few shown."""
     asset = None
     try:
         for _ in range(4):
             asset = pick_photo(cfg)
-            if not asset or asset["id"] not in _PHOTO["recent"]:
+            if not asset or asset["id"] not in st["recent"]:
                 break
     except (ImmichError, ValueError) as e:
         print(f"Photo: {e}")
         asset = None
     if asset:
-        recent = (_PHOTO["recent"] + [asset["id"]])[-10:]
-        _PHOTO.update(id=asset["id"], taken=_taken(asset), chosen_at=now, key=key, recent=recent)
-    elif _PHOTO["key"] != key:
-        _PHOTO.update(id=None, taken=None, chosen_at=now, key=key)
+        recent = (st["recent"] + [asset["id"]])[-10:]
+        st.update(id=asset["id"], taken=_taken(asset), chosen_at=now, key=key, recent=recent)
+    elif st["key"] != key:
+        st.update(id=None, taken=None, chosen_at=now, key=key)
 
 
-def next_photo(settings=None):
+def _key(cfg):
+    return (cfg["source"], cfg["album_id"], cfg["immich_url"], cfg["immich_key"])
+
+
+def next_photo(board_id, settings):
     """Move on to another photo now (the board's long BOOT press)."""
-    cfg = (settings or load_settings())["photo"]
-    _choose_photo(cfg, (cfg["source"], cfg["album_id"]), time.time())
+    cfg = settings["photo"]
+    _choose_photo(state(board_id), cfg, _key(cfg), time.time())
 
 
-def get_photo(settings=None):
-    """[{id, taken, ago, url}] for the current photo. A new one every
-    `interval` seconds, whenever the screen comes back on (the board
+def get_photo(board_id, settings):
+    """[{id, taken, ago, url}] for this board's current photo. A new one
+    every `interval` seconds, whenever the screen comes back on (the board
     stopped asking for a while), or when the settings change. [] if none
     is available."""
-    cfg = (settings or load_settings())["photo"]
-    key = (cfg["source"], cfg["album_id"])
+    cfg = settings["photo"]
+    st = state(board_id)
+    key = _key(cfg)
     now = time.time()
-    if (_PHOTO["id"] is None or _PHOTO["key"] != key
-            or now - _PHOTO["chosen_at"] >= cfg["interval"]
-            or now - _PHOTO["served_at"] >= PHOTO_ABSENT_SECONDS):
-        _choose_photo(cfg, key, now)
-    _PHOTO["served_at"] = now
-    if not _PHOTO["id"]:
+    if (st["id"] is None or st["key"] != key
+            or now - st["chosen_at"] >= cfg["interval"]
+            or now - st["served_at"] >= PHOTO_ABSENT_SECONDS):
+        _choose_photo(st, cfg, key, now)
+    st["served_at"] = now
+    if not st["id"]:
         return []
-    taken = _PHOTO["taken"]
+    taken = st["taken"]
     return [{
-        "id": _PHOTO["id"],
+        "id": st["id"],
         "taken": datetime.strptime(taken, "%Y-%m-%d").strftime("%-d %b %Y") if taken else "",
         "ago": years_ago(taken, clock.local_now().date()),
-        "url": f"/photo/{_PHOTO['id']}.rgb565",
+        "url": f"/api/board/photo/{st['id']}.rgb565",
         "width": PHOTO_W,
         "height": PHOTO_H,
     }]
+
+
+def photo_pixels(board_id, settings, asset_id):
+    """The photo as RGB565 for the board, cached for the last few."""
+    cache_key = (board_id, asset_id)
+    if cache_key not in _PHOTO_PIXELS:
+        preview = immich(settings["photo"], "GET", f"/api/assets/{asset_id}/thumbnail",
+                         params={"size": "preview"}).content
+        pixels = to_rgb565(preview)
+        while len(_PHOTO_PIXELS) >= 4:
+            _PHOTO_PIXELS.pop(next(iter(_PHOTO_PIXELS)))
+        _PHOTO_PIXELS[cache_key] = pixels
+    return _PHOTO_PIXELS[cache_key]
 
 
 def to_rgb565(image_bytes, width=PHOTO_W, height=PHOTO_H):

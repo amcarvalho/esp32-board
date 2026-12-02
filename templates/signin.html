@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Sign in · ESP32 Board{% endblock %}
+{% block content %}
+    <h1>Sign in</h1>
+    <p class="sub">Enter your email and we'll send you a link to sign in. No password needed.</p>
+    {% if error %}<p class="msg err" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="/signin">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <section>
+        <label class="field">
+          <span>Email</span>
+          <input type="email" name="email" value="{{ email or '' }}" autocomplete="email" required autofocus>
+        </label>
+        <button type="submit">Send sign-in link</button>
+      </section>
+    </form>
+{% endblock %}

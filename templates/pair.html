@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Add a board · ESP32 Board{% endblock %}
+{% block content %}
+    <a class="back" href="/">‹ Your boards</a>
+    <h1>Add a board</h1>
+    {% if error %}<p class="msg err" role="alert">{{ error }}</p>{% endif %}
+    {% if board_label %}
+      <p class="sub">This adds <strong>{{ board_label }}</strong> to your boards. You'll be its owner.</p>
+      <form method="post" action="/pair">
+        <input type="hidden" name="code" value="{{ code }}">
+        <button type="submit">Add this board</button>
+      </form>
+    {% else %}
+      <p class="sub">Plug the board in: once it's on your Wi-Fi it shows a pairing code. Scan its QR code, or type the code here.</p>
+      <form method="get" action="/pair">
+        <section>
+          <label class="field">
+            <span>Pairing code</span>
+            <input type="text" name="code" class="code-input mono" value="{{ code or '' }}" placeholder="ABCD-EFGH"
+                   autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus>
+          </label>
+          <button type="submit">Continue</button>
+        </section>
+      </form>
+    {% endif %}
+{% endblock %}

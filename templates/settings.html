@@ -1,187 +1,17 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ESP32 Board</title>
-  <script>document.documentElement.classList.add('js');</script>
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png">
-  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-  <meta name="theme-color" content="#16181d">
+{% extends "base.html" %}
+{% block title %}{{ board_label }} · ESP32 Board{% endblock %}
+{% block head %}
   <style>
-    :root {
-      --bg: #f4f5f7; --card: #ffffff; --text: #16181d; --dim: #646b78;
-      --border: #d9dce2; --field: #ffffff; --accent: #0098d4; --ok: #00a352; --err: #d4351c;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0f1115; --card: #181c24; --text: #f2f3f5; --dim: #9198a5;
-        --border: #2a303b; --field: #10131a; --accent: #2bb3ea; --ok: #2fc46f; --err: #ff6b57;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; background: var(--bg); color: var(--text);
-      font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      padding: 32px 20px 48px;
-    }
-    main { max-width: 480px; margin: 0 auto; }
-    h1 { font-size: 1.5rem; margin: 0 0 4px; }
-    h2 { font-size: 1rem; margin: 0 0 4px; }
-    .sub { color: var(--dim); margin: 0 0 24px; }
-    .hint { color: var(--dim); font-size: .875rem; margin: 0 0 14px; }
-
-    section {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 18px; margin: 0 0 16px;
-    }
-    fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; }
-    legend { position: absolute; left: -9999px; }
-
-    label.option {
-      display: flex; align-items: center; gap: 14px; cursor: pointer;
-      border: 2px solid var(--border); border-radius: 12px; padding: 12px 14px;
-      transition: border-color .15s, box-shadow .15s;
-    }
-    label.option:hover { border-color: var(--dim); }
-    label.option:has(input:checked) {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
-    }
-    label.option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
-    input[type=radio] { accent-color: var(--accent); width: 20px; height: 20px; margin: 0; }
-    .icon { font-size: 1.6rem; line-height: 1; }
-    .title { font-weight: 600; }
-    .desc { color: var(--dim); font-size: .875rem; }
-    .current {
-      margin-left: auto; font-size: .75rem; font-weight: 600; color: var(--accent);
-      border: 1px solid currentColor; border-radius: 999px; padding: 2px 8px; white-space: nowrap;
-    }
-
-    .field { display: grid; gap: 4px; margin: 0 0 14px; }
-    .field:last-child { margin-bottom: 0; }
-    .field > span { font-size: .875rem; font-weight: 600; }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 14px; align-items: start; }
-    .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: start; }
-    .row .field, .row3 .field { margin: 0; }
-    input[type=text], input[type=number], select {
-      width: 100%; font: inherit; color: var(--text); background: var(--field);
-      border: 1px solid var(--border); border-radius: 10px; padding: 0 11px; height: 42px;
-    }
-    input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
-    .note { color: var(--dim); font-size: .8rem; }
-    .note.ok { color: var(--ok); }
-    .led { display: inline-block; width: .7em; height: .7em; border-radius: 50%; vertical-align: baseline; margin: 0 2px; }
-    .led.g { background: #00c853; } .led.a { background: #ffa000; } .led.r { background: #e53935; }
-
-    button {
-      width: 100%; border: 0; border-radius: 12px; padding: 14px;
-      background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
-    }
-    button:hover { filter: brightness(1.08); }
-    .msg { border-radius: 10px; padding: 10px 14px; margin: 0 0 16px; font-size: .95rem; }
-    .msg.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
-    .msg.err { background: color-mix(in srgb, var(--err) 14%, transparent); color: var(--err); }
-    .msg ul { margin: 0; padding-left: 18px; }
-    /* Only the selected display's settings are shown. They're hidden, not
-       removed, so they still submit unchanged. After an error, show all. */
-    section[data-for] { display: none; }
+    /* Only the selected display's settings are shown (one rule per display). */
     {% for key in modes %}
     form:has(input[name=mode][value="{{ key }}"]:checked) section[data-for="{{ key }}"] { display: block; }
     {% endfor %}
-    form.show-all section[data-for] { display: block; }
-
-    /* Schedule fields only when "On a schedule" is picked. */
-    .schedule { display: none; margin-top: 14px; }
-    form:has(input[name=screen][value=schedule]:checked) .schedule,
-    form.show-all .schedule { display: block; }
-    .window { border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 0 0 10px; }
-    .window .row { margin-bottom: 10px; }
-    .window-title { font-size: .8rem; font-weight: 600; color: var(--dim); margin: 0 0 8px; }
-    input[type=time] {
-      width: 100%; font: inherit; color: var(--text); background: var(--field);
-      border: 1px solid var(--border); border-radius: 10px; padding: 0 11px; height: 42px;
-    }
-    .days { display: flex; gap: 5px; flex-wrap: wrap; }
-    label.day { position: relative; cursor: pointer; }
-    label.day input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-    label.day span {
-      display: inline-block; min-width: 40px; text-align: center; padding: 6px 0;
-      border: 1px solid var(--border); border-radius: 8px; font-size: .8rem; font-weight: 600; color: var(--dim);
-    }
-    label.day input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
-    label.day input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-    details.more summary {
-      cursor: pointer; color: var(--accent); font-size: .875rem; font-weight: 600;
-      margin: 0 0 10px; list-style: none;
-    }
-    details.more summary::-webkit-details-marker { display: none; }
-    details.more[open] summary { display: none; }
-    details.more + details.more:not([open]) { display: none; }
-    details.more[open] + details.more:not([open]) { display: block; }
-    /* Tube: with 1 line, hide the extra pickers and the LED choice. */
-    form:has(input[name=tube_layout][value="1"]:checked) .three-only { display: none; }
-    form:has(input[name=tube_layout][value="3"]:checked) .one-only { display: none; }
-    form:has(input[name=tube_layout][value="1"]:checked) .tube-lines { grid-template-columns: 1fr; }
-    /* Photo: album picker only for "Random from an album". */
-    .album-pick { display: none; }
-    form:has(input[name=photo_source][value=album]:checked) .album-pick,
-    form.show-all .album-pick { display: grid; }
-    /* Display rows: the option, plus an "In rotation" tick box. */
-    .mode-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: stretch; }
-    .mode-row:has(.rot input:not(:checked)) label.option { opacity: .55; }
-    label.rot { position: relative; cursor: pointer; display: flex; }
-    label.rot input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-    label.rot span {
-      display: flex; align-items: center; justify-content: center; text-align: center;
-      width: 78px; padding: 0 8px; border: 2px solid var(--border); border-radius: 12px;
-      font-size: .78rem; font-weight: 600; line-height: 1.2; color: var(--dim);
-    }
-    label.rot input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
-    label.rot input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .seg label.option { padding: 10px 12px; }
-
-    [hidden] { display: none !important; }
-
-    /* Live preview of the board's screen. */
-    .preview-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-    .preview-head h2 { margin: 0; }
-    .bezel { background: #16181d; border-radius: 14px; padding: 10px; }
-    .bezel img { display: block; width: 100%; height: auto; aspect-ratio: 320 / 170; border-radius: 4px; image-rendering: pixelated; }
-    .preview-empty { margin: 0; aspect-ratio: 320 / 170; display: grid; place-items: center; color: #9198a5; font-size: .9rem; }
-    .preview .note { margin: 8px 0 0; }
-    button.small {
-      width: auto; padding: 6px 14px; border-radius: 9px; font-size: .85rem;
-      background: transparent; color: var(--accent); border: 1px solid var(--accent);
-    }
-    button.small:disabled { opacity: .5; cursor: default; }
-
-    /* Tabs (without JavaScript, everything simply shows in one page). */
-    .tabs {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 0 16px;
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 4px;
-    }
-    .tabs button {
-      width: 100%; padding: 9px 6px; border-radius: 9px; font-size: .9rem;
-      background: transparent; color: var(--dim);
-    }
-    .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
-    .tabs button:hover { filter: none; color: var(--text); }
-    .tabs button[aria-selected="true"]:hover { color: #fff; }
-    .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    html:not(.js) .tabs { display: none; }
-    html.js .tab-panel:not(.active) { display: none; }
-    html.js #settings-form.on-shot > button[type=submit] { display: none; }
-
-    .foot { color: var(--dim); font-size: .85rem; margin-top: 18px; text-align: center; }
   </style>
-</head>
-<body>
-  <main>
-    <h1>ESP32 Board</h1>
-    <p class="sub">Choose what the board shows and how it behaves.</p>
+{% endblock %}
+{% block content %}
+    <a class="back" href="/">‹ Your boards</a>
+    <h1>{{ board_label }}</h1>
+    <p class="sub">Board <span class="mono">{{ board_code }}</span>. Choose what it shows and how it behaves.</p>
 
     {% if saved %}
       <p class="msg ok" role="status">Saved. The board updates within about 15 seconds.</p>
@@ -207,14 +37,14 @@
         </div>
         <div class="bezel">
           <img id="preview-img" alt="Screenshot of the board's screen" width="320" height="170"
-               {% if not preview_has_image %}hidden{% endif %} src="{{ '/preview.png' if preview_has_image else '' }}">
+               {% if not preview_has_image %}hidden{% endif %} src="{{ base + '/preview.png' if preview_has_image else '' }}">
           <p id="preview-empty" class="preview-empty" {% if preview_has_image %}hidden{% endif %}>No screenshot yet</p>
         </div>
         <p class="note" id="preview-status" aria-live="polite"></p>
       </section>
     </div>
 
-    <form method="post" action="/" id="settings-form" novalidate{% if errors %} class="show-all"{% endif %}>
+    <form method="post" action="{{ base }}" id="settings-form" novalidate{% if errors %} class="show-all"{% endif %}>
       <div class="tab-panel" id="tab-config" role="tabpanel" aria-labelledby="tabbtn-config">
         <section>
           <h2>Display</h2>
@@ -354,12 +184,23 @@
         <section data-for="photo">
           <h2>🖼️ Photo</h2>
           {% if not immich_ready %}
-            <p class="msg err">Immich isn't connected: the server needs IMMICH_URL and IMMICH_API_KEY.</p>
+            <p class="hint">Connect your Immich server: its address and an API key (Immich › Account Settings › API Keys). Videos are skipped.</p>
           {% elif albums is none %}
             <p class="msg err">Can't reach Immich, or it rejected the API key.</p>
           {% else %}
             <p class="hint">From your Immich library. Videos are skipped.</p>
           {% endif %}
+          <div class="row">
+            <label class="field">
+              <span>Immich address</span>
+              <input type="text" name="immich_url" value="{{ s.photo.immich_url }}" placeholder="https://photos.example.com" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="field">
+              <span>API key</span>
+              <input type="password" name="immich_key" value="" autocomplete="off"
+                     placeholder="{{ '••••' + immich_key_hint + ' (leave blank to keep)' if immich_key_hint else 'Paste the API key' }}">
+            </label>
+          </div>
           <fieldset style="margin-bottom:14px">
             <legend>Photos from</legend>
             {% for key, label in photo_sources.items() %}
@@ -444,10 +285,43 @@
           </label>
           <p class="note">When the screen is off, the BOOT button turns it on for this long. RST reboots the board, and the screen also shows for this long after a reboot.</p>
         </section>
+
+        <section>
+          <h2>This board</h2>
+          <label class="field">
+            <span>Name</span>
+            <input type="text" name="board_name" value="{{ board_name }}" maxlength="40" placeholder="e.g. Kitchen">
+          </label>
+          <p class="note">Board ID <span class="mono">{{ board_code }}</span>. To move it to another Wi-Fi, hold its BOOT button for 10 seconds.</p>
+          {% if is_owner %}
+            <h2 style="margin-top:18px">Shared with</h2>
+            <ul class="people">
+              {% for m in members %}
+                <li>
+                  <span>{{ m.email }}</span>
+                  {% if m.role == "owner" %}
+                    <span class="role">Owner</span>
+                  {% else %}
+                    <button type="submit" class="linkbtn role" form="member-form" formaction="{{ base }}/members/{{ m.id }}/remove">Remove</button>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+            <div class="inline-row">
+              <input type="email" name="email" form="share-form" placeholder="Their email" autocomplete="off">
+              <button type="submit" form="share-form">Share</button>
+            </div>
+            <p class="note">They sign in with that email and the board appears in their list. They can change its settings but not share it.</p>
+          {% endif %}
+        </section>
       </div>
 
       <button type="submit">Update board</button>
     </form>
+    {% if is_owner %}
+      <form method="post" action="{{ base }}/share" id="share-form"></form>
+      <form method="post" id="member-form"></form>
+    {% endif %}
 
     <p class="foot">
       {% if seen_ago is none %}
@@ -461,7 +335,8 @@
         {% endif %}
       {% endif %}
     </p>
-  </main>
+{% endblock %}
+{% block scripts %}
   <script>
     // Keep the "LED follows" buttons showing the lines currently picked.
     document.querySelectorAll('select[data-slot]').forEach(sel => {
@@ -490,13 +365,13 @@
         button.disabled = true;
         status.textContent = 'Asking the board for a screenshot (it checks in every 15 seconds)...';
         try {
-          await fetch('/preview/request', {method: 'POST'});
+          await fetch('{{ base }}/preview/request', {method: 'POST'});
           for (let i = 0; i < 20; i++) {
             await new Promise(r => setTimeout(r, 2000));
-            const st = await (await fetch('/preview/status', {cache: 'no-store'})).json();
+            const st = await (await fetch('{{ base }}/preview/status', {cache: 'no-store'})).json();
             if (st.taken_at > since) {
               since = st.taken_at;
-              img.src = '/preview.png?t=' + st.taken_at;
+              img.src = '{{ base }}/preview.png?t=' + st.taken_at;
               img.hidden = false;
               empty.hidden = true;
               status.textContent = describe(st);
@@ -551,5 +426,4 @@
       select(start);
     })();
   </script>
-</body>
-</html>
+{% endblock %}

@@ -5,7 +5,6 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from .settings import load_settings
 
 # ================= WEATHER =================
 WEATHER_API = "https://api.open-meteo.com/v1/forecast"
@@ -181,10 +180,10 @@ def _local_hour(data):
     return (datetime.now(timezone.utc) + offset).hour
 
 
-def get_weather(settings=None):
+def get_weather(settings):
     """[today, tomorrow] cards; the one to look at now has focus=True
     (today until switch_hour, then tomorrow)."""
-    cfg = (settings or load_settings())["weather"]
+    cfg = settings["weather"]
     loc = cfg["location"]
     data = fetch_forecast(loc["lat"], loc["lon"])
     if not data or len(data.get("daily", {}).get("time", [])) < 2:
@@ -196,8 +195,8 @@ def get_weather(settings=None):
     return days
 
 
-def weather_led(days, settings=None):
-    cfg = (settings or load_settings())["weather"]
+def weather_led(days, settings):
+    cfg = settings["weather"]
     if cfg["led"] == "off" or not days:
         return "off"
     focus = next((d for d in days if d["focus"]), days[0])

@@ -1,0 +1,189 @@
+"""Boards: registration, authenticating their requests, pairing with an
+owner, and who can open each board.
+
+A board makes its own 8-character ID and 256-bit secret on first boot.
+It registers them once; from then on every request carries both, and the
+server only ever stores a hash of the secret. A board without an owner
+shows a pairing code; claiming it with that code makes you its owner.
+"""
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import time
+
+from . import db, secretbox, settings
+
+BOARD_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{8}$")  # Crockford base32, as the board makes them
+SECRET_RE = re.compile(r"^[0-9a-f]{64}$")
+PAIR_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"  # no 0/O, 1/I/L, U
+PAIR_SECONDS = 15 * 60  # a pairing code lasts 15 minutes, then changes
+
+
+def _hash(secret):
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+def format_id(board_id):
+    return f"{board_id[:4]}-{board_id[4:]}"
+
+
+def _initial_settings(conn):
+    """Defaults, or, for the very first board, the old single-board
+    settings (and the Immich details that used to come from the server's
+    environment), so the original board keeps its configuration."""
+    first = conn.execute("SELECT COUNT(*) FROM boards").fetchone()[0] == 0
+    legacy = settings.legacy_settings() if first else None
+    s = settings.normalize(legacy)
+    if first:
+        url = os.getenv("IMMICH_URL", "").rstrip("/")
+        key = os.getenv("IMMICH_API_KEY", "")
+        if url and key and not s["photo"]["immich_url"]:
+            s["photo"]["immich_url"] = url
+            s["photo"]["immich_key"] = secretbox.encrypt(key)
+    return s, bool(legacy)
+
+
+def register(board_id, secret):
+    """"created", "ok" (already registered with this secret), or
+    "invalid" / "taken" (someone else's ID, wrong secret)."""
+    if not BOARD_ID_RE.match(board_id or "") or not SECRET_RE.match(secret or ""):
+        return "invalid"
+    with db.connect() as conn:
+        row = conn.execute("SELECT secret_hash FROM boards WHERE id = ?", (board_id,)).fetchone()
+        if row:
+            return "ok" if hmac.compare_digest(row["secret_hash"], _hash(secret)) else "taken"
+        initial, imported = _initial_settings(conn)
+        conn.execute(
+            "INSERT INTO boards (id, secret_hash, settings, created_at) VALUES (?, ?, ?, ?)",
+            (board_id, _hash(secret), json.dumps(initial), time.time()))
+    if imported:
+        print(f"Board {format_id(board_id)}: imported the previous settings")
+    print(f"Board {format_id(board_id)} registered")
+    return "created"
+
+
+def authenticate(board_id, secret):
+    """True if this is a registered board and the secret matches."""
+    if not board_id or not secret:
+        return False
+    with db.connect() as conn:
+        row = conn.execute("SELECT secret_hash FROM boards WHERE id = ?", (board_id,)).fetchone()
+    return bool(row) and hmac.compare_digest(row["secret_hash"], _hash(secret))
+
+
+def get(board_id):
+    with db.connect() as conn:
+        row = conn.execute("SELECT * FROM boards WHERE id = ?", (board_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def seen(board_id, via):
+    """Record a check-in (when, and over which address)."""
+    with db.connect() as conn:
+        conn.execute("UPDATE boards SET last_seen_at = ?, last_via = ? WHERE id = ?",
+                     (time.time(), via if via in ("home", "public") else None, board_id))
+
+
+def rename(board_id, name):
+    with db.connect() as conn:
+        conn.execute("UPDATE boards SET name = ? WHERE id = ?", (name.strip()[:40], board_id))
+
+
+# ---------- ownership ----------
+
+def has_owner(board_id):
+    with db.connect() as conn:
+        return conn.execute("SELECT 1 FROM members WHERE board_id = ?", (board_id,)).fetchone() is not None
+
+
+def role(board_id, user_id):
+    """"owner", "member" or None."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT role FROM members WHERE board_id = ? AND user_id = ?",
+                           (board_id, user_id)).fetchone()
+    return row["role"] if row else None
+
+
+def for_user(user_id):
+    """The boards a person can open, with their role, newest first."""
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT b.id, b.name, b.settings, b.last_seen_at, b.last_via, m.role FROM boards b "
+            "JOIN members m ON m.board_id = b.id WHERE m.user_id = ? ORDER BY m.added_at DESC",
+            (user_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def members(board_id):
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT u.id, u.email, m.role FROM members m JOIN users u ON u.id = m.user_id "
+            "WHERE m.board_id = ? ORDER BY m.role DESC, u.email", (board_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def add_member(board_id, user_id, member_role="member"):
+    with db.connect() as conn:
+        conn.execute("INSERT OR IGNORE INTO members (board_id, user_id, role, added_at) VALUES (?, ?, ?, ?)",
+                     (board_id, user_id, member_role, time.time()))
+
+
+def remove_member(board_id, user_id):
+    with db.connect() as conn:
+        conn.execute("DELETE FROM members WHERE board_id = ? AND user_id = ? AND role != 'owner'",
+                     (board_id, user_id))
+
+
+# ---------- pairing ----------
+
+def format_code(code):
+    return f"{code[:4]}-{code[4:]}"
+
+
+def clean_code(text):
+    """What someone typed (any case, dashes, spaces) -> the stored form."""
+    return re.sub(r"[^0-9A-Z]", "", (text or "").upper())
+
+
+def pairing_code(board_id):
+    """The code an unowned board shows, made (or renewed) when needed."""
+    now = time.time()
+    with db.connect() as conn:
+        row = conn.execute("SELECT pair_code, pair_expires FROM boards WHERE id = ?", (board_id,)).fetchone()
+        if row and row["pair_code"] and (row["pair_expires"] or 0) > now + 60:
+            return row["pair_code"]
+        code = "".join(secrets.choice(PAIR_ALPHABET) for _ in range(8))
+        conn.execute("UPDATE boards SET pair_code = ?, pair_expires = ? WHERE id = ?",
+                     (code, now + PAIR_SECONDS, board_id))
+    return code
+
+
+def board_for_code(code):
+    """The unowned board showing this code right now, or None."""
+    code = clean_code(code)
+    if len(code) != 8:
+        return None
+    with db.connect() as conn:
+        row = conn.execute("SELECT id FROM boards WHERE pair_code = ? AND pair_expires > ?",
+                           (code, time.time())).fetchone()
+    if not row or has_owner(row["id"]):
+        return None
+    return row["id"]
+
+
+def claim(code, user_id):
+    """Make the person the owner of the board showing this code. Returns
+    the board ID, or None if the code is wrong, expired or already used."""
+    board_id = board_for_code(code)
+    if not board_id:
+        return None
+    with db.connect() as conn:
+        conn.execute("INSERT INTO members (board_id, user_id, role, added_at) VALUES (?, ?, 'owner', ?)",
+                     (board_id, user_id, time.time()))
+        conn.execute("UPDATE boards SET pair_code = NULL, pair_expires = NULL WHERE id = ?", (board_id,))
+    print(f"Board {format_id(board_id)} paired")
+    return board_id

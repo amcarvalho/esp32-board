@@ -29,9 +29,16 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 
 ## Rules
 
-- **Keep the contract in sync.** A change to `/display` (or any board
-  endpoint) needs the matching change in the firmware (`board/`), which must
-  ignore unknown fields and show a message for unknown modes.
+- **Keep the contract in sync.** A change to `/api/board/display` (or any
+  board endpoint) needs the matching change in the firmware (`board/`),
+  which must ignore unknown fields and show a message for unknown modes.
+- **Everything is per board.** Settings live in the database
+  (`settings.load_settings(board_id)` / `save_settings(board_id, …)`);
+  photo and screenshot state are keyed by board (`photo.state`,
+  `preview.state`). Board endpoints use `@board_api`; owner pages use
+  `@signed_in` plus `board_for_person()` (404 for boards you can't open).
+- **Never store secrets in plain text:** board secrets as SHA-256, Immich
+  keys via `secretbox`; never render a stored key back (only `hint`).
 - **Settings must load old files.** `settings.load_settings()` merges over
   `DEFAULT_SETTINGS`; add migrations (see `_migrate_tube`, `_fix_displays`)
   rather than breaking saved settings on the server.
@@ -48,8 +55,10 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   that way.
 - **No outside calls while the screen is off,** and keep every TfL /
   Open-Meteo / Immich call behind a cache.
-- **Tests for server changes:** fake HTTP with the existing `FakeTfl` /
-  `FakeImmich` helpers and pin time by patching `clock.local_now`.
+- **Tests for server changes:** use the `fresh` (empty server) or `client`
+  (registered, paired board `BOARD` with its owner signed in) fixtures,
+  board requests with `headers=AUTH`, owner pages under `PAGE`; fake HTTP
+  with `FakeTfl` / `FakeImmich` and pin time by patching `clock.local_now`.
 - **Secrets never in git or in output:** `board/config.h` (server addresses), the
   server's `.env` (Immich key) and the TfL key in its compose file. Print
   variable names, not values.

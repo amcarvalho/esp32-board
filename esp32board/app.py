@@ -1,19 +1,21 @@
-"""The Flask app: the settings page and the board API."""
+"""The Flask app: the owners' site (sign-in, boards, each board's settings
+page) and the API the boards use."""
 
+import functools
+import os
 import time
 from pathlib import Path
 
-from flask import Flask, Response, abort, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, url_for
 
-from . import photo
+from . import accounts, boards, photo, secretbox
 from .bus import bus_led, get_next_buses, get_stop_name
 from .forms import _parse_form
-from .photo import (PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, _PHOTO, _PHOTO_PIXELS, get_photo,
-                    immich, immich_albums, next_photo, to_rgb565)
-from .preview import SCREEN_H, SCREEN_W, _PREVIEW, preview_status_body, rgb565_to_png
+from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immich_albums, next_photo
+from .preview import SCREEN_H, SCREEN_W, preview_status_body, rgb565_to_png
+from .preview import state as preview_state
 from .schedule import schedule_on, screen_summary
-from .settings import (DAY_NAMES, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, get_mode, load_settings,
-                       save_settings)
+from .settings import DAY_NAMES, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, load_settings, save_settings
 from .tube import get_tube_status, tube_led
 from .weather import describe_location, get_weather, weather_led
 
@@ -22,21 +24,155 @@ ROOT = Path(__file__).resolve().parent.parent
 
 app = Flask(__name__, template_folder=str(ROOT / "templates"), static_folder=str(ROOT / "static"))
 
-
-# ================= WEB FORM =================
-# When the board last called /display, for the "last checked in" note.
-_BOARD_SEEN = {"timestamp": 0, "via": None}  # via: "home" | "public" (X-Board-Via)
+SESSION_COOKIE = "session"
 
 
-def _seen_ago():
-    if not _BOARD_SEEN["timestamp"]:
-        return None
-    return int(time.time() - _BOARD_SEEN["timestamp"])
+def public_base():
+    """Where people reach this site from their phones (for the pairing QR
+    code): PUBLIC_BASE_URL if set, else the address this request came to."""
+    return (os.getenv("PUBLIC_BASE_URL") or request.host_url).rstrip("/")
 
 
-def _render_form(settings, errors=(), saved=False, status=200):
+def email_configured():
+    return False  # phase 4: send sign-in links by email
+
+
+# ================= PEOPLE =================
+def current_user():
+    if "user_id" not in g:
+        g.user_id = accounts.user_for_session(request.cookies.get(SESSION_COOKIE))
+    return g.user_id
+
+
+@app.context_processor
+def template_globals():
+    uid = current_user()
+    return {"user_email": accounts.email_of(uid) if uid else None}
+
+
+def signed_in(view):
+    """Pages for signed-in people; others go to sign-in and come back."""
+    @functools.wraps(view)
+    def wrapper(*args, **kwargs):
+        if not current_user():
+            return redirect(url_for("signin", next=request.full_path.rstrip("?")))
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def board_for_person(board_id, owner_only=False):
+    """The board, if the signed-in person may open it (404 otherwise, so
+    other people's board IDs aren't confirmed)."""
+    role = boards.role(board_id, current_user())
+    if not role or (owner_only and role != "owner"):
+        abort(404)
+    return role
+
+
+@app.route("/signin", methods=["GET", "POST"])
+def signin():
+    next_url = accounts.safe_next(request.values.get("next", "/"))
+    if request.method == "POST":
+        email = accounts.clean_email(request.form.get("email"))
+        if not email:
+            return render_template("signin.html", next_url=next_url, email=request.form.get("email"),
+                                   error="That doesn't look like an email address."), 400
+        token = accounts.make_login_token(email, next_url)
+        link = f"{request.host_url.rstrip('/')}/auth/{token}"
+        # Until email sending exists (phase 4), the link goes to the log.
+        print(f"Sign-in link for {email}: {link}", flush=True)
+        return render_template("check_email.html", email=email, email_configured=email_configured())
+    if current_user():
+        return redirect(next_url)
+    return render_template("signin.html", next_url=next_url, email=None, error=None)
+
+
+@app.route("/auth/<token>")
+def auth(token):
+    used = accounts.use_login_token(token)
+    if not used:
+        return render_template("message.html", heading="That link has expired",
+                               text="Sign-in links work once, for 15 minutes. Ask for a new one.",
+                               link="/signin", link_text="Sign in"), 400
+    user_id, next_url = used
+    resp = redirect(next_url)
+    secure = request.headers.get("X-Forwarded-Proto", request.scheme) == "https"
+    resp.set_cookie(SESSION_COOKIE, accounts.start_session(user_id), max_age=accounts.SESSION_SECONDS,
+                    httponly=True, secure=secure, samesite="Lax")
+    return resp
+
+
+@app.route("/signout", methods=["POST"])
+def signout():
+    accounts.end_session(request.cookies.get(SESSION_COOKIE))
+    resp = redirect(url_for("signin"))
+    resp.delete_cookie(SESSION_COOKIE)
+    return resp
+
+
+def _seen_text(ts, via):
+    if not ts:
+        return "never checked in"
+    ago = int(time.time() - ts)
+    where = {"home": ", home network", "public": ", internet"}.get(via, "")
+    if ago < 60:
+        return f"checked in {ago}s ago{where}"
+    if ago < 3600:
+        return f"checked in {ago // 60} min ago{where}"
+    return f"last seen {time.strftime('%d %b %H:%M', time.localtime(ts))}"
+
+
+@app.route("/")
+def home():
+    if not current_user():
+        return render_template("signin.html", next_url="/", email=None, error=None)
+    rows = []
+    for b in boards.for_user(current_user()):
+        mode = load_settings(b["id"])["mode"]
+        rows.append({
+            "id": b["id"], "role": b["role"],
+            "label": b["name"] or f"Board {boards.format_id(b['id'])}",
+            "icon": MODES[mode]["icon"], "display": MODES[mode]["name"],
+            "seen": _seen_text(b["last_seen_at"], b["last_via"]),
+        })
+    return render_template("boards.html", boards=rows)
+
+
+@app.route("/pair", methods=["GET", "POST"])
+@signed_in
+def pair():
+    code = boards.clean_code(request.values.get("code"))
+    if request.method == "POST":
+        board_id = boards.claim(code, current_user())
+        if not board_id:
+            return render_template("pair.html", code=boards.format_code(code) if code else "", board_label=None,
+                                   error="That code didn't work: it may have expired. Check the board's screen for the current one."), 400
+        return redirect(url_for("board_page", board_id=board_id))
+    board_label, error = None, None
+    if code:
+        board_id = boards.board_for_code(code)
+        if board_id:
+            board_label = f"Board {boards.format_id(board_id)}"
+        else:
+            error = "That code didn't work: it may have expired. Check the board's screen for the current one."
+    return render_template("pair.html", code=boards.format_code(code) if len(code) == 8 else code,
+                           board_label=board_label, error=error)
+
+
+# ================= A BOARD'S SETTINGS PAGE =================
+def _render_board(board_id, settings, errors=(), saved=False, status=200):
+    board = boards.get(board_id)
+    is_owner = boards.role(board_id, current_user()) == "owner"
+    cfg = settings["photo"]
+    seen_ago = int(time.time() - board["last_seen_at"]) if board["last_seen_at"] else None
     return render_template(
         "settings.html",
+        base=f"/b/{board_id}",
+        board_code=boards.format_id(board_id),
+        board_name=board["name"],
+        board_label=board["name"] or f"Board {boards.format_id(board_id)}",
+        is_owner=is_owner,
+        members=boards.members(board_id) if is_owner else [],
         s=settings,
         modes=MODES,
         lines=LINES,
@@ -48,53 +184,135 @@ def _render_form(settings, errors=(), saved=False, status=200):
         screen_summary=screen_summary(settings),
         photo_sources=PHOTO_SOURCES,
         photo_intervals=PHOTO_INTERVALS,
-        albums=immich_albums(),
-        immich_ready=photo.immich_ready(),
-        preview_has_image=_PREVIEW["png"] is not None,
-        preview_taken_at=_PREVIEW["taken_at"],
-        preview_status=preview_status_body(),
+        albums=immich_albums(cfg) if photo.immich_ready(cfg) else None,
+        immich_ready=photo.immich_ready(cfg),
+        immich_key_hint=secretbox.hint(cfg["immich_key"]),
+        preview_has_image=preview_state(board_id)["png"] is not None,
+        preview_taken_at=preview_state(board_id)["taken_at"],
+        preview_status=preview_status_body(board_id),
         errors=list(errors),
         saved=saved,
-        seen_ago=_seen_ago(),
-        seen_via=_BOARD_SEEN["via"],
+        seen_ago=seen_ago,
+        seen_via=board["last_via"],
     ), status
 
 
-@app.route("/", methods=["GET", "POST"])
-def settings_page():
-    current = load_settings()
+@app.route("/b/<board_id>", methods=["GET", "POST"])
+@signed_in
+def board_page(board_id):
+    board_for_person(board_id)
+    current = load_settings(board_id)
     if request.method == "POST":
         new, errors = _parse_form(request.form, current)
         if errors:
-            return _render_form(new, errors=errors, status=400)
-        save_settings(new)
-        return redirect(url_for("settings_page", saved=1))
-    return _render_form(current, saved=request.args.get("saved") == "1")
+            return _render_board(board_id, new, errors=errors, status=400)
+        save_settings(board_id, new)
+        if "board_name" in request.form:
+            boards.rename(board_id, request.form["board_name"])
+        return redirect(url_for("board_page", board_id=board_id, saved=1))
+    return _render_board(board_id, current, saved=request.args.get("saved") == "1")
+
+
+@app.route("/b/<board_id>/share", methods=["POST"])
+@signed_in
+def share(board_id):
+    board_for_person(board_id, owner_only=True)
+    user_id = accounts.user_for_email(request.form.get("email"))
+    if not user_id:
+        return _render_board(board_id, load_settings(board_id),
+                             errors=["To share the board, enter the person's email address."], status=400)
+    boards.add_member(board_id, user_id)
+    return redirect(url_for("board_page", board_id=board_id, saved=1))
+
+
+@app.route("/b/<board_id>/members/<int:user_id>/remove", methods=["POST"])
+@signed_in
+def remove_member(board_id, user_id):
+    board_for_person(board_id, owner_only=True)
+    boards.remove_member(board_id, user_id)
+    return redirect(url_for("board_page", board_id=board_id, saved=1))
+
+
+@app.route("/b/<board_id>/preview/request", methods=["POST"])
+@signed_in
+def preview_request(board_id):
+    board_for_person(board_id)
+    preview_state(board_id).update(requested=True, requested_at=time.time())
+    return jsonify(preview_status_body(board_id))
+
+
+@app.route("/b/<board_id>/preview/status")
+@signed_in
+def preview_status(board_id):
+    board_for_person(board_id)
+    return jsonify(preview_status_body(board_id))
+
+
+@app.route("/b/<board_id>/preview.png")
+@signed_in
+def preview_png(board_id):
+    board_for_person(board_id)
+    png = preview_state(board_id)["png"]
+    if not png:
+        abort(404)
+    resp = Response(png, mimetype="image/png")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 # ================= BOARD API =================
-@app.route("/display")
-def display():
+# Every request (except registering) carries X-Board-Id and
+# "Authorization: Bearer <the board's secret>".
+def board_api(view):
+    @functools.wraps(view)
+    def wrapper(*args, **kwargs):
+        board_id = request.headers.get("X-Board-Id", "")
+        auth = request.headers.get("Authorization", "")
+        secret = auth[7:] if auth.startswith("Bearer ") else ""
+        if not boards.authenticate(board_id, secret):
+            return jsonify({"error": "unknown board or wrong secret: register first"}), 401
+        g.board_id = board_id
+        return view(*args, **kwargs)
+    return wrapper
+
+
+@app.route("/api/board/register", methods=["POST"])
+def api_register():
+    data = request.get_json(silent=True) or {}
+    result = boards.register(str(data.get("id", "")), str(data.get("secret", "")))
+    status = {"created": 201, "ok": 200, "invalid": 400, "taken": 403}[result]
+    return jsonify({"result": result}), status
+
+
+@app.route("/api/board/display")
+@board_api
+def api_display():
     """What the board should show right now, in one request:
     {"mode", "screen": "on" | "off", "wake_minutes",
      "items", "led": "green" | "amber" | "red" | "blue" | "off"},
-    plus "title" (the place name) for the weather display.
+    plus "title" for weather, and "pair" for a board without an owner.
 
     "screen" is the schedule. When it's off, items and led are left out
-    (and TfL / Open-Meteo aren't called) unless the board says it has been
-    woken by its button: /display?wake=1."""
-    _BOARD_SEEN["timestamp"] = time.time()
-    via = request.headers.get("X-Board-Via")
-    _BOARD_SEEN["via"] = via if via in ("home", "public") else None
-    settings = load_settings()
+    (and TfL / Open-Meteo / Immich aren't called) unless the board says it
+    has been woken by its button: ?wake=1."""
+    board_id = g.board_id
+    boards.seen(board_id, request.headers.get("X-Board-Via"))
+    settings = load_settings(board_id)
+    body = {"wake_minutes": settings["general"]["wake_minutes"]}
+    if preview_state(board_id)["requested"]:
+        body["screenshot"] = True  # the board uploads its screen to /api/board/preview
+
+    if not boards.has_owner(board_id):
+        code = boards.pairing_code(board_id)
+        body.update(mode="pair", screen="on", led="off", items=[], pair={
+            "code": boards.format_code(code),
+            "url": f"{public_base()}/pair?code={code}",
+            "site": f"{public_base()}/pair",
+        })
+        return jsonify(body)
+
     on = schedule_on(settings)
-    body = {
-        "mode": settings["mode"],
-        "screen": "on" if on else "off",
-        "wake_minutes": settings["general"]["wake_minutes"],
-    }
-    if _PREVIEW["requested"]:
-        body["screenshot"] = True  # the board uploads its screen to /preview
+    body.update(mode=settings["mode"], screen="on" if on else "off")
     if not on and request.args.get("wake") != "1":
         return jsonify(body)
     if settings["mode"] == "tube":
@@ -104,99 +322,58 @@ def display():
         body["items"], body["led"] = days, weather_led(days, settings)
         body["title"] = settings["weather"]["location"]["name"]
     elif settings["mode"] == "photo":
-        body["items"], body["led"] = get_photo(settings), "off"
+        body["items"], body["led"] = get_photo(board_id, settings), "off"
     else:
         body["items"], body["led"] = get_next_buses(settings), bus_led(settings)
     return jsonify(body)
 
 
-@app.route("/mode", methods=["GET"])
-def mode():
-    return jsonify({"mode": get_mode()})
-
-
-@app.route("/mode/next", methods=["POST"])
-def next_mode():
-    """Step to the next display in the rotation (the board's button calls
-    this). The new one is saved as the display showing."""
-    settings = load_settings()
+@app.route("/api/board/mode/next", methods=["POST"])
+@board_api
+def api_next_mode():
+    """Step to the next display in the rotation (the board's button). The
+    new one is saved as the display showing."""
+    settings = load_settings(g.board_id)
     order = settings["general"]["displays"]
     current = settings["mode"]
     new = order[(order.index(current) + 1) % len(order)] if current in order else order[0]
     settings["mode"] = new
-    save_settings(settings)
+    save_settings(g.board_id, settings)
     return jsonify({"mode": new})
 
 
-@app.route("/buses")
-def buses():
-    return jsonify(get_next_buses())
+@app.route("/api/board/photo/next", methods=["POST"])
+@board_api
+def api_photo_next():
+    next_photo(g.board_id, load_settings(g.board_id))
+    return jsonify({"id": photo.state(g.board_id)["id"]})
 
 
-@app.route("/tube")
-def tube():
-    return jsonify(get_tube_status())
+@app.route("/api/board/photo/<asset_id>.rgb565")
+@board_api
+def api_photo_pixels(asset_id):
+    try:
+        pixels = photo.photo_pixels(g.board_id, load_settings(g.board_id), asset_id)
+    except (ImmichError, OSError) as e:
+        print(f"Photo {asset_id}: {e}")
+        abort(502)
+    return Response(pixels, mimetype="application/octet-stream")
 
 
-@app.route("/weather")
-def weather():
-    return jsonify(get_weather())
-
-
-@app.route("/photo/next", methods=["POST"])
-def photo_next():
-    next_photo()
-    return jsonify({"id": _PHOTO["id"]})
-
-
-@app.route("/photo/<asset_id>.rgb565")
-def photo_pixels(asset_id):
-    if asset_id not in _PHOTO_PIXELS:
-        try:
-            preview = immich("GET", f"/api/assets/{asset_id}/thumbnail", params={"size": "preview"}).content
-            pixels = to_rgb565(preview)
-        except (ImmichError, OSError) as e:
-            print(f"Photo {asset_id}: {e}")
-            abort(502)
-        while len(_PHOTO_PIXELS) >= 2:
-            _PHOTO_PIXELS.pop(next(iter(_PHOTO_PIXELS)))
-        _PHOTO_PIXELS[asset_id] = pixels
-    return Response(_PHOTO_PIXELS[asset_id], mimetype="application/octet-stream")
-
-
-@app.route("/preview/request", methods=["POST"])
-def preview_request():
-    _PREVIEW.update(requested=True, requested_at=time.time())
-    return jsonify(preview_status_body())
-
-
-@app.route("/preview", methods=["POST"])
-def preview_upload():
+@app.route("/api/board/preview", methods=["POST"])
+@board_api
+def api_preview_upload():
     raw = request.get_data()
     if len(raw) != SCREEN_W * SCREEN_H * 2:
         return jsonify({"error": f"expected {SCREEN_W * SCREEN_H * 2} bytes"}), 400
-    _PREVIEW.update(png=rgb565_to_png(raw), taken_at=time.time(), requested=False,
-                    screen=request.headers.get("X-Screen", "on"))
+    preview_state(g.board_id).update(png=rgb565_to_png(raw), taken_at=time.time(), requested=False,
+                                     screen=request.headers.get("X-Screen", "on"))
     return jsonify({"ok": True})
-
-
-@app.route("/preview/status")
-def preview_status():
-    return jsonify(preview_status_body())
-
-
-@app.route("/preview.png")
-def preview_png():
-    if not _PREVIEW["png"]:
-        abort(404)
-    resp = Response(_PREVIEW["png"], mimetype="image/png")
-    resp.headers["Cache-Control"] = "no-store"
-    return resp
 
 
 @app.route("/favicon.ico")
 def favicon():
-    """Browsers ask for this by default; the page links the SVG."""
+    """Browsers ask for this by default; the pages link the SVG."""
     return app.send_static_file("favicon-32.png")
 
 

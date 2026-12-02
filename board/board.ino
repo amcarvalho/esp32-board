@@ -85,6 +85,13 @@
  * - HTTPS is verified against the ESP32 core's built-in CA bundle.
  * - Every request says which one is in use (header X-Board-Via).
  *
+ * BOARD API (phase 2)
+ * - The board registers its ID and secret (POST /api/board/register) and
+ *   sends both with every request (X-Board-Id, Authorization: Bearer).
+ *   If the server answers 401 it registers again.
+ * - A board without an owner gets "mode": "pair" with a pairing code and
+ *   address: it shows a QR code and the code until someone claims it.
+ *
  * FIRST BOOT (provisioning.ino)
  * - Every board runs the same firmware. On first boot it creates its own
  *   ID and secret, then opens a setup hotspot and shows a QR code that
@@ -174,7 +181,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_WEATHER, MODE_PHOTO, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_WEATHER, MODE_PHOTO, MODE_PAIR, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -183,6 +190,11 @@ String boardSecret;      // 64 hex characters, never shown
 String wifiSsid, wifiPass;
 const unsigned long WIFI_RESET_COUNTDOWN_MS = 3000;  // countdown appears
 const unsigned long WIFI_RESET_HOLD_MS = 10000;      // Wi-Fi forgotten
+
+// ---- registration and pairing ----
+bool registered = false;   // the server knows this board's ID and secret
+int lastHttpCode = 0;
+String pairKey;            // pairing screen drawn for this code + address
 
 // ---- server addresses ----
 String homeRoot;           // e.g. http://192.168.1.78:8008
@@ -445,6 +457,7 @@ void setup() {
   Serial.println(WiFi.localIP());
   delay(800);
   chooseServer();
+  registerBoard();  // retried by fetchAndDisplay() if the server isn't there yet
 
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
   setenv("TZ", "Europe/London", 1);
@@ -559,7 +572,7 @@ void longPress(unsigned long now) {
   Serial.println("Button: next photo");
   drawBottomStatus("Next photo...");
   String ignored;
-  if (!httpRequest(serverRoot + "/photo/next", true, ignored)) {
+  if (!httpRequest(serverRoot + "/api/board/photo/next", true, ignored)) {
     drawBottomStatus("Couldn't reach the server");
     delay(1500);
   }

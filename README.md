@@ -40,10 +40,12 @@ The BOOT button only rotates through the displays you've ticked "In
 rotation" on the settings page. Wherever you stop becomes the display
 showing.
 
-## The settings page
+## The settings site
 
-Open `http://<server>:8008/` from any device on your home network. It has
-three tabs:
+Open `http://<server>:8008/` from your phone or computer and sign in with
+your email: you get a sign-in link, no password. Each board has its own
+settings page, listed under **Your boards**. A board's page has three
+tabs:
 
 - **Configuration:** which display is showing, which ones the BOOT button
   rotates through, and each display's settings: bus stop and LED route,
@@ -52,19 +54,20 @@ three tabs:
 - **Screenshot:** what the board is showing right now (it takes up to 15
   seconds to arrive).
 - **General:** when the screen is on (always, or on a schedule; by
-  default weekdays 07:15–08:00) and how long a BOOT press keeps it on.
+  default weekdays 07:15–08:00), how long a BOOT press keeps it on, the
+  board's name, and who it's shared with: the owner can add someone's
+  email, and the board appears in their list when they sign in.
 
 Changes reach the board within about 15 seconds. Outside the schedule the
 screen and LED are off, and the server doesn't call TfL, the weather
 service or Immich.
 
-The page has no password. To use it from outside your home, publish it
-through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
-(a "Published application" route pointing at `http://<server>:8008`) or
-use a VPN such as Tailscale. A public address without a login lets anyone
-who finds it change the board's settings and see its screenshots, so add
-Cloudflare Access in front if that matters to you. The board itself always
-talks to the server over your home network.
+To use it from outside your home, publish it through a
+[Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+(a "Published application" route pointing at `http://<server>:8008`) and
+set `PUBLIC_BASE_URL` to that address, so pairing QR codes point there.
+Only people who signed in, and only for their own boards, can see or
+change anything.
 
 ## Getting it running
 
@@ -83,14 +86,13 @@ services:
     ports:
       - "8008:8000"
     volumes:
-      - ./data:/data          # keeps your settings
+      - ./data:/data          # boards, owners and settings
     environment:
       - TFL_APP_ID=your-app-id
       - TFL_APP_KEY=your-app-key
-      - TFL_STOP_ID=490007938F   # first bus stop; change it later on the page
-      # Optional, for the photo display:
-      - IMMICH_URL=http://your-immich-host:2283
-      - IMMICH_API_KEY=${IMMICH_API_KEY}   # from a .env file next to this one
+      - TFL_STOP_ID=490007938F   # default bus stop for new boards; change it on each board's page
+      # Optional: the public address people use (for pairing QR codes).
+      - PUBLIC_BASE_URL=https://board.example.com
     restart: unless-stopped
 ```
 
@@ -100,7 +102,9 @@ Then start it, and update it later the same way:
 docker compose pull && docker compose up -d
 ```
 
-The image runs on ARM (aarch64) machines.
+The image runs on ARM (aarch64) machines. Boards, owners and settings are
+kept in a SQLite database in `./data`; owners connect their own Immich
+server on each board's Photo settings.
 
 ### 2. The board
 
@@ -138,8 +142,15 @@ its own Wi-Fi hotspot and its screen shows a QR code:
    hotspot (`ESP32-Board-` followed by four characters).
 2. A setup page opens by itself (if not, go to `192.168.4.1`). Pick your
    home Wi-Fi and type its password.
-3. The board connects, shows "Connected", and restarts into the display
-   chosen on the settings page.
+3. The board connects, shows "Connected", and restarts.
+
+### 4. Pair it with your account
+
+A new board shows **"Pair this board"** with a QR code and a code such as
+`W5Q9-7EVF`. Scan the QR code with your phone (or open `/pair` on the
+settings site and type the code), sign in with your email, and tap **Add
+this board**. You're its owner: it appears under Your boards, and starts
+showing its display. The code changes every 15 minutes.
 
 The Wi-Fi password is stored on the board only. To change network, **hold
 BOOT for 10 seconds** (a countdown appears after 3): the board forgets the
@@ -158,9 +169,12 @@ board's log if something isn't working.
   hold BOOT for 10 seconds.
 - **The screen is dark:** it's probably outside the schedule. Press BOOT,
   or check the General tab.
-- **Photo display says Immich isn't connected:** set `IMMICH_URL` and
-  `IMMICH_API_KEY` for the container; the Photo section of the settings
-  page says what's wrong.
+- **Photo display says Immich isn't connected:** enter your Immich
+  address and API key in the board's Photo settings; saving checks them.
+- **The board shows "Pair this board" again:** nobody owns it (or the
+  server's database was reset). Pair it again from your phone.
+- **Sign-in email never arrives:** email sending isn't set up yet; the
+  link is printed in the server log (`docker compose logs esp32-board`).
 - **Something looks wrong on the screen:** open the Screenshot tab to see
   exactly what the board is drawing.
 

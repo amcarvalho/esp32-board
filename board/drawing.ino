@@ -7,6 +7,7 @@
 // =====================================================================
 // Bus: black. Tube and weather: white.
 uint16_t screenBg() {
+  if (currentMode == MODE_PAIR) return WHITE;
   if (currentMode == MODE_PHOTO) return BLACK;
   if (currentMode == MODE_TUBE) return WHITE;
   if (currentMode == MODE_WEATHER) return W_BG;
@@ -14,6 +15,7 @@ uint16_t screenBg() {
 }
 
 uint16_t footerColour() {
+  if (currentMode == MODE_PAIR) return COL_DIM;
   if (currentMode == MODE_PHOTO) return gfx->color565(190, 190, 190);
   if (currentMode == MODE_TUBE) return COL_FOOTER;
   if (currentMode == MODE_WEATHER) return COL_FOOTER;
@@ -27,6 +29,15 @@ void drawBottomRow(int countdown) {
   uint16_t colour = footerColour();
   char buf[9];
   struct tm timeinfo;
+
+  if (currentMode == MODE_PAIR) {
+    // Pairing screen: just the board's ID, and the offline notice if any.
+    String foot = isOffline() ? offlineText() : "Board " + formattedId();
+    drawTextCentredY(gfx, FONT_SMALL, foot, (SCREEN_WIDTH - textWidth(gfx, foot)) / 2,
+                     BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, isOffline() ? COL_SEVERE : colour);
+    showScreen();
+    return;
+  }
 
   if (currentMode == MODE_PHOTO) {
     // Date taken (left), how long ago or the wake countdown (centre), clock (right).
@@ -110,7 +121,7 @@ void flushSub(Arduino_Canvas *c, int x, int y, int w, int h) {
 void uploadScreenshot() {
   HTTPClient http;
   http.setTimeout(10000);
-  beginRequest(http, serverRoot + "/preview");
+  beginRequest(http, serverRoot + "/api/board/preview");
   http.addHeader("Content-Type", "application/octet-stream");
   http.addHeader("X-Screen", screenOn ? "on" : "off");
   int code = http.POST((uint8_t *)gfx->getFramebuffer(), SCREEN_WIDTH * 170 * 2);

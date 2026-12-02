@@ -19,7 +19,8 @@ void beginRequest(HTTPClient &http, const String &url) {
   http.begin(url);
   if (url.startsWith("https://")) http.useBuiltinCACertBundle();
   http.addHeader("X-Board-Via", usingPublic ? "public" : "home");
-  http.addHeader("X-Board-Id", boardId);  // the secret stays on the board for now (phase 2)
+  http.addHeader("X-Board-Id", boardId);
+  http.addHeader("Authorization", "Bearer " + boardSecret);  // proves it's really this board
 }
 
 // Quick reachability check: GET <root>/health within a couple of seconds.
@@ -58,6 +59,26 @@ bool switchServer() {
   return true;
 }
 
+// Tell the server this board's ID and secret (POST /api/board/register).
+// Done at start-up and again whenever the server says it doesn't know
+// the board. Safe to repeat: the server answers "ok" for a known board.
+bool registerBoard() {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  HTTPClient http;
+  http.setTimeout(5000);
+  beginRequest(http, serverRoot + "/api/board/register");
+  http.addHeader("Content-Type", "application/json");
+  int code = http.POST("{\"id\":\"" + boardId + "\",\"secret\":\"" + boardSecret + "\"}");
+  http.end();
+  Serial.printf("Register: %d\n", code);
+  if (code == 200 || code == 201) {
+    registered = true;
+  } else if (code == 403) {
+    showMessage("Another board already uses ID " + formattedId(), RED);
+  }
+  return registered;
+}
+
 bool httpRequest(const String &url, bool post, String &payload) {
   // Offline: one quick attempt, so the loop (and BOOT) stays responsive.
   const int maxRetries = isOffline() ? 1 : 3;
@@ -71,6 +92,12 @@ bool httpRequest(const String &url, bool post, String &payload) {
     http.setTimeout(5000);
     beginRequest(http, url);
     int code = post ? http.POST("") : http.GET();
+    lastHttpCode = code;
+    if (code == HTTP_CODE_UNAUTHORIZED) {
+      registered = false;  // the server doesn't know this board (any more): register again
+      http.end();
+      return false;
+    }
     if (code == HTTP_CODE_OK) {
       payload = http.getString();
       http.end();
@@ -86,7 +113,7 @@ void nextDisplay() {
   Serial.println("Button: next display");
   drawBottomStatus("Switching display...");
   String ignored;
-  if (!httpRequest(serverRoot + "/mode/next", true, ignored)) {
+  if (!httpRequest(serverRoot + "/api/board/mode/next", true, ignored)) {
     drawBottomStatus("Couldn't reach the server");
     delay(1500);
   }
@@ -97,8 +124,14 @@ void nextDisplay() {
 void fetchAndDisplay() {
   nextFetchAt = millis() + REFRESH_MS;
 
+  if (!registered && !registerBoard()) {
+    noteFailure();
+    if (!haveData && screenOn) showMessage("Can't reach the server", RED);
+    return;
+  }
+
   String payload;
-  String url = serverRoot + (awake() ? "/display?wake=1" : "/display");
+  String url = serverRoot + (awake() ? "/api/board/display?wake=1" : "/api/board/display");
   if (!httpRequest(url, false, payload)) {
     // Keep the last good screen; the bottom row says it's out of date.
     noteFailure();
@@ -139,6 +172,7 @@ void fetchAndDisplay() {
   else if (modeName == "tube") mode = MODE_TUBE;
   else if (modeName == "weather") mode = MODE_WEATHER;
   else if (modeName == "photo") mode = MODE_PHOTO;
+  else if (modeName == "pair") mode = MODE_PAIR;
 
   bool switched = mode != currentMode || (mode == MODE_UNKNOWN && modeName != unknownModeName);
   if (switched) {
@@ -154,6 +188,7 @@ void fetchAndDisplay() {
     singleKey = "";
     weatherKey = "";
     photoId = "";
+    pairKey = "";
   }
 
   JsonArray items = doc["items"].as<JsonArray>();
@@ -161,6 +196,7 @@ void fetchAndDisplay() {
   else if (mode == MODE_BUS) showBuses(items, switched);
   else if (mode == MODE_WEATHER) showWeather(items, doc["title"] | "");
   else if (mode == MODE_PHOTO) showPhoto(items);
+  else if (mode == MODE_PAIR) showPair(doc["pair"]);
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
   setLED(doc["led"] | "");

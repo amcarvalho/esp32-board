@@ -1,6 +1,6 @@
 """Tube display: line statuses and the LED rule."""
 
-from .settings import GOOD_SEVERITIES, LINES, load_settings
+from .settings import GOOD_SEVERITIES, LINES
 from .tfl import tfl_get
 
 # ================= TUBE =================
@@ -67,19 +67,19 @@ def tube_led_line(cfg):
     return cfg["lines"][0] if cfg["layout"] == 1 else cfg["lines"][cfg["led_slot"]]
 
 
-def get_tube_status(settings=None):
+def get_tube_status(settings):
     """Status of the shown lines, in order. One item means the board
     draws the single-line layout."""
-    cfg = (settings or load_settings())["tube"]
+    cfg = settings["tube"]
     shown = _tube_line_ids(cfg)
     statuses = get_line_statuses(shown)
     return [statuses[l] for l in shown if l in statuses]
 
 
-def tube_led(settings=None):
+def tube_led(settings):
     """Green if the LED line is running normally, red if not, off if its
     status is unknown."""
-    cfg = (settings or load_settings())["tube"]
+    cfg = settings["tube"]
     led_line = tube_led_line(cfg)
     status = get_line_statuses(_tube_line_ids(cfg)).get(led_line)
     if not status or status["severity"] is None:

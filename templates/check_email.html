@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Check your email · ESP32 Board{% endblock %}
+{% block content %}
+    <h1>Check your email</h1>
+    <p class="sub">We've sent a sign-in link to <strong>{{ email }}</strong>. It works once, for 15 minutes.</p>
+    {% if not email_configured %}
+      <section>
+        <p class="hint">Email sending isn't set up on this server yet, so the link has been written to the server's log instead.</p>
+      </section>
+    {% endif %}
+    <p><a class="back" href="/signin">Use a different email</a></p>
+{% endblock %}

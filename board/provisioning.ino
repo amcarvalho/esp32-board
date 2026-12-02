@@ -350,3 +350,41 @@ void runSetupPortal() {
     delay(2);
   }
 }
+
+// =====================================================================
+//                           PAIRING SCREEN
+// =====================================================================
+// A board without an owner: the server sends {"code": "W5Q9-7EVF",
+// "url": ".../pair?code=W5Q97EVF", "site": ".../pair"}. Scanning the QR
+// code (or typing the code at the site) lets someone claim the board.
+void showPair(JsonObject p) {
+  String code = p["code"] | "";
+  String url = p["url"] | "";
+  String site = p["site"] | "";
+  if (code + url == pairKey) return;  // unchanged: nothing to redraw
+  pairKey = code + url;
+  Serial.printf("Pairing code: %s\n", code.c_str());
+
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, WHITE);
+  if (url.length()) drawQr(url, 6, 6, 140);
+
+  const int x = 150, w = SCREEN_WIDTH - x - 6;
+  drawTextCentredY(gfx, FONT_BIG, "Pair this board", x, 6, 20, COL_TEXT);
+  gfx->setFont(FONT_SMALL);
+  int y = 30;
+  for (const String &line : wrapText(gfx, "Scan the code with your phone, or go to " + site + " and enter:", w)) {
+    drawTextCentredY(gfx, FONT_SMALL, line, x, y, 12, COL_TEXT);
+    y += 12;
+  }
+  y += 6;
+  drawTextCentredY(gfx, FONT_HUGE, code, x, y, 26, COL_TEXT);
+  y += 32;
+  gfx->setFont(FONT_SMALL);
+  for (const String &line : wrapText(gfx, "The code changes every 15 minutes.", w)) {
+    drawTextCentredY(gfx, FONT_SMALL, line, x, y, 12, COL_DIM);
+    y += 12;
+  }
+  gfx->drawFastHLine(0, BOTTOM_ROW_Y - 2, SCREEN_WIDTH, COL_SHADOW);
+  lastSecondShown = -1;  // footer: the board ID
+  showScreen();
+}

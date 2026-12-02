@@ -1,8 +1,10 @@
-"""Displays, settings defaults, and loading/saving the settings file."""
+"""Displays, settings defaults, and loading/saving each board's settings."""
 
 import copy
 import json
 import os
+
+from . import db
 
 def _env_int(name, default):
     try:
@@ -134,9 +136,15 @@ DEFAULT_SETTINGS = {
         # A new photo every this many seconds (the board checks in every
         # 15s, so changes land within 15s of this).
         "interval": 30,
+        # The owner's Immich server; the API key is stored encrypted
+        # (secretbox), never shown back in full.
+        "immich_url": "",
+        "immich_key": "",
     },
 }
 
+# Before boards had their own settings, the one board's settings lived in
+# this file. It's imported once, into the first board that registers.
 SETTINGS_FILE = os.getenv("BOARD_SETTINGS_FILE", "/data/settings.json")
 
 
@@ -145,19 +153,10 @@ def _legacy_mode_file():
     return os.path.join(os.path.dirname(SETTINGS_FILE), "mode.json")
 
 
-def load_settings():
+def normalize(saved):
+    """Settings from a saved dict: merged over the defaults, unknown or
+    wrongly typed keys dropped, old formats migrated, rotation repaired."""
     settings = copy.deepcopy(DEFAULT_SETTINGS)
-    saved = None
-    try:
-        with open(SETTINGS_FILE) as f:
-            saved = json.load(f)
-    except (OSError, ValueError):
-        try:
-            with open(_legacy_mode_file()) as f:
-                saved = {"mode": json.load(f).get("mode")}
-        except (OSError, ValueError, AttributeError):
-            pass
-
     if isinstance(saved, dict):
         if saved.get("mode") in MODES:
             settings["mode"] = saved["mode"]
@@ -169,6 +168,35 @@ def load_settings():
         _migrate_tube(settings["tube"], saved.get("tube"))
     _fix_displays(settings)
     return settings
+
+
+def legacy_settings():
+    """The old single-board settings file (or mode.json), or None."""
+    for path, wrap in ((SETTINGS_FILE, False), (_legacy_mode_file(), True)):
+        try:
+            with open(path) as f:
+                data = json.load(f)
+            return {"mode": data.get("mode")} if wrap else data
+        except (OSError, ValueError, AttributeError):
+            continue
+    return None
+
+
+def load_settings(board_id):
+    with db.connect() as conn:
+        row = conn.execute("SELECT settings FROM boards WHERE id = ?", (board_id,)).fetchone()
+    if row is None:
+        raise KeyError(board_id)
+    try:
+        saved = json.loads(row["settings"])
+    except ValueError:
+        saved = None
+    return normalize(saved)
+
+
+def save_settings(board_id, settings):
+    with db.connect() as conn:
+        conn.execute("UPDATE boards SET settings = ? WHERE id = ?", (json.dumps(settings), board_id))
 
 
 def _fix_displays(settings):
@@ -197,23 +225,3 @@ def _migrate_tube(tube, saved):
         tube["led_slot"] = lines.index(saved["led_line"])
     if not 0 <= tube["led_slot"] < MAX_TUBE_LINES:
         tube["led_slot"] = 0
-
-
-def save_settings(settings):
-    os.makedirs(os.path.dirname(SETTINGS_FILE) or ".", exist_ok=True)
-    tmp = SETTINGS_FILE + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(settings, f, indent=2)
-    os.replace(tmp, SETTINGS_FILE)
-
-
-def get_mode():
-    return load_settings()["mode"]
-
-
-def set_mode(mode):
-    if mode not in MODES:
-        raise ValueError(f"unknown mode: {mode}")
-    settings = load_settings()
-    settings["mode"] = mode
-    save_settings(settings)

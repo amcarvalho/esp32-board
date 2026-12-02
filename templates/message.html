@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} · ESP32 Board{% endblock %}
+{% block content %}
+    <h1>{{ heading }}</h1>
+    <p class="sub">{{ text }}</p>
+    {% if link %}<a class="btn secondary" href="{{ link }}">{{ link_text }}</a>{% endif %}
+{% endblock %}

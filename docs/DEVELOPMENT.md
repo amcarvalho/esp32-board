@@ -17,15 +17,15 @@ flowchart LR
     meteo[Open-Meteo]
     immich[Immich]
 
-    board -- "GET /display every 15s<br/>POST /mode/next, /photo/next<br/>POST /preview" --> server
-    browser -- "GET/POST /<br/>/preview/*" --> server
+    board -- "GET /api/board/display every 15s<br/>POST /api/board/mode/next, photo/next, preview" --> server
+    browser -- "sign in, /pair, /b/&lt;id&gt;" --> server
     server --> tfl
     server --> meteo
     server --> immich
 ```
 
 The **server does the thinking, the board just draws.** Every 15 seconds
-the board asks `GET /display` what to show. The reply names the display,
+the board asks `GET /api/board/display` what to show. The reply names the display,
 carries ready-to-draw items, and says what colour the LED should be and
 whether the screen should be on. All settings live on the server, so
 changing anything on the settings page never needs a reflash.
@@ -35,14 +35,18 @@ changing anything on the settings page never needs a reflash.
 | Path | What it is |
 |---|---|
 | `main.py` | Entry point (what Docker runs); the code is in `esp32board/` |
-| `esp32board/app.py` | The Flask app: settings page and every route |
+| `esp32board/app.py` | The Flask app: owners' site and board API routes |
+| `esp32board/db.py` | SQLite storage: boards, users, members, sign-in tokens, sessions |
+| `esp32board/boards.py` · `accounts.py` | Board registration, auth and pairing; people, sign-in links and sessions |
+| `esp32board/secretbox.py` | Encrypting stored secrets (Immich API keys) |
 | `esp32board/settings.py` | Displays (`MODES`), lines, `DEFAULT_SETTINGS`, loading/saving and migrations |
 | `esp32board/forms.py` | Parsing and validating the settings form |
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
 | `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
 | `esp32board/weather.py` · `photo.py` · `preview.py` | Weather, photo (Immich) and screenshots |
-| `templates/settings.html` | The settings page (Jinja; plain CSS and a little JavaScript, no build step) |
-| `static/` | Favicon and touch icon |
+| `templates/` | Pages (Jinja, extending `base.html`): sign-in, boards, pairing, a board's settings |
+| `static/site.css` | Shared styles (plain CSS, no build step) |
+| `static/` | Favicon, touch icon, styles |
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
@@ -55,52 +59,75 @@ changing anything on the settings page never needs a reflash.
 | `requirements-dev.txt` | Adds pytest for tests and local development |
 | `.github/workflows/docker-build-and-push.yml` | Tests, then builds and pushes the image to GHCR |
 
+## People, boards and access
+
+- **Boards** register themselves (`POST /api/board/register` with the ID
+  and secret they made on first boot). The server stores a SHA-256 of the
+  secret; every later board request sends `X-Board-Id` and
+  `Authorization: Bearer <secret>` (`boards.authenticate`). The very first
+  board to register gets the old single-board `settings.json` (and the
+  server's old `IMMICH_URL`/`IMMICH_API_KEY`).
+- **Pairing:** a board with no owner gets `"mode": "pair"` with an
+  8-character code (15 minutes, renewed) and a `/pair?code=…` address on
+  `PUBLIC_BASE_URL`. A signed-in person who opens it becomes the owner.
+- **People** sign in with an emailed one-use link (15 minutes) that starts
+  a 30-day session cookie (HttpOnly, SameSite=Lax, Secure over HTTPS). No
+  passwords. Until email sending exists the link is printed to the log.
+- **Access:** `members` holds `owner` or `member` per board. Members can
+  change settings; only the owner shares and removes people. Pages for
+  boards you can't open answer 404.
+- **Secrets at rest:** Immich API keys are encrypted with Fernet
+  (`secretbox`), using `BOARD_SECRET_KEY` or a key file created next to
+  the database.
+
 ## The board ↔ server contract
 
-### `GET /display`
+### `GET /api/board/display`
 
 ```json
 {
-  "mode": "bus | tube | weather | photo",
+  "mode": "bus | tube | weather | photo | pair",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
   "led": "green | amber | red | blue | off",
   "title": "London",
+  "pair": {"code": "W5Q9-7EVF", "url": "https://…/pair?code=W5Q97EVF", "site": "https://…/pair"},
   "screenshot": true
 }
 ```
 
 - `screen` is the schedule. When it's `off`, the reply has no `items` or
   `led`, and the server makes no outside calls, unless the board asks
-  `/display?wake=1` because its button woke it.
+  `?wake=1` because its button woke it. Pairing ignores the schedule.
 - `items` depends on `mode`: bus rows (`route`, `destination`,
   `due_in_minutes`), tube lines (`line`, `colour`, `headline`, `severity`,
   `reason`; one item means the 1-line layout), weather days (`label`,
   `day`, `icon`, `high`, `low`, `rain_chance`, `wind`, `parts`, `wear`,
   `focus`), or one photo (`id`, `url`, `taken`, `ago`, `width`, `height`).
-- `title` is only sent for weather (the place name, for the bottom row).
-- `screenshot: true` asks the board to upload its screen to `POST /preview`.
+- `title` is only sent for weather; `pair` only for a board without an owner.
+- `screenshot: true` asks the board to upload its screen to `POST /api/board/preview`.
 
 ### Other endpoints
 
 | Endpoint | Used by | Does |
 |---|---|---|
-| `GET /` · `POST /` | Browser | Settings page; saving validates everything and writes the settings file |
-| `POST /mode/next` | Board (BOOT press) | Next display in the rotation; it becomes the display showing |
-| `GET /mode` | Anyone | `{"mode": "..."}` |
-| `POST /photo/next` | Board (BOOT hold) | Skip to another photo |
-| `GET /photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
-| `POST /preview/request` | Settings page | Ask the board for a screenshot |
-| `POST /preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |
-| `GET /preview.png` · `GET /preview/status` | Settings page | The latest screenshot, and when it was taken |
-| `GET /buses` · `GET /tube` · `GET /weather` | Debugging | Each display's items on their own |
+| `POST /api/board/register` | Board (start-up, after a 401) | `{"id", "secret"}`: 201 created, 200 known, 403 ID taken, 400 malformed |
+| `POST /api/board/mode/next` | Board (BOOT press) | Next display in the rotation; it becomes the display showing |
+| `POST /api/board/photo/next` | Board (BOOT hold) | Skip to another photo |
+| `GET /api/board/photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
+| `POST /api/board/preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |
+| `GET /` | Browser | Your boards (or sign in) |
+| `GET/POST /signin` · `GET /auth/<token>` · `POST /signout` | Browser | Email sign-in link, session |
+| `GET/POST /pair` | Browser | Claim a board with its code |
+| `GET/POST /b/<id>` | Browser | A board's settings page; saving validates everything |
+| `POST /b/<id>/share` · `POST /b/<id>/members/<user>/remove` | Browser (owner) | Sharing |
+| `POST /b/<id>/preview/request` · `GET /b/<id>/preview/status` · `GET /b/<id>/preview.png` | Browser | Screenshots |
 | `GET /health` | Monitoring | `{"status": "ok"}` |
 
 ## Settings
 
-Everything configurable is saved by the settings page to
-`BOARD_SETTINGS_FILE` (default `/data/settings.json`):
+Each board's settings are a JSON document in the `boards` table:
 
 ```text
 mode                         display showing
@@ -111,23 +138,23 @@ general.displays[]           displays in the BOOT rotation
 bus.stop_id / results / led_route / red_within / amber_within
 tube.layout (1|3) / lines[3] / led_slot
 weather.location {name, region, country, lat, lon} / switch_hour / rain_threshold / led
-photo.source / album_id / interval (seconds)
+photo.source / album_id / interval (seconds) / immich_url / immich_key (encrypted)
 ```
 
-`settings.load_settings()` merges the file over `DEFAULT_SETTINGS`, drops unknown
-or wrongly typed keys, and repairs anything inconsistent (for example, a
-display outside the rotation). Environment variables only provide
-first-run defaults:
+`settings.load_settings(board_id)` merges the stored settings over
+`DEFAULT_SETTINGS` (`settings.normalize`), drops unknown or wrongly typed
+keys, and repairs anything inconsistent (for example, a display outside
+the rotation). Environment variables:
 
 | Variable | Purpose |
 |---|---|
 | `TFL_APP_ID`, `TFL_APP_KEY` | TfL API credentials |
-| `TFL_STOP_ID` | First-run bus stop |
-| `TFL_RESULTS_LIMIT` | First-run number of buses (default 5) |
-| `TFL_TUBE_LINES` | First-run tube lines (default `northern,victoria,district`) |
-| `BOARD_LED_ROUTE` | First-run bus LED route |
-| `BOARD_SETTINGS_FILE` | Where settings are saved (default `/data/settings.json`) |
-| `IMMICH_URL`, `IMMICH_API_KEY` | Immich server for the photo display |
+| `TFL_STOP_ID`, `TFL_RESULTS_LIMIT`, `TFL_TUBE_LINES`, `BOARD_LED_ROUTE` | Defaults for new boards |
+| `PUBLIC_BASE_URL` | The address phones use, for pairing QR codes (else the request's own) |
+| `BOARD_DB_FILE` | SQLite database (default `/data/board.db`) |
+| `BOARD_SECRET_KEY` | Fernet key for secrets at rest (default: a key file next to the database) |
+| `BOARD_SETTINGS_FILE` | Old single-board settings, imported into the first board |
+| `IMMICH_URL`, `IMMICH_API_KEY` | Old server-wide Immich details, copied into the first board |
 
 ## Working on the server
 
@@ -142,7 +169,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 Run it locally (it serves on port 8000) with Flask's development server:
 
 ```bash
-TFL_STOP_ID=490007938F BOARD_SETTINGS_FILE=/tmp/settings.json .venv/bin/python main.py
+TFL_STOP_ID=490007938F BOARD_DB_FILE=/tmp/board.db BOARD_SETTINGS_FILE=/tmp/settings.json .venv/bin/python main.py
 ```
 
 The image runs it with gunicorn instead: **one worker with 4 threads**.
@@ -156,8 +183,12 @@ processes wouldn't share them. To try that locally:
 
 - Flask caches templates, so restart it after editing `settings.html`.
 - Tests fake `requests.get` / `requests.request` and pin the clock by
-  patching `clock.local_now`; follow the existing fixtures (`client`, `immich_client`,
-  `FakeTfl`, `FakeImmich`) for new tests.
+  patching `clock.local_now`. Use the fixtures: `fresh` (empty server with
+  a temporary database), `client` (board `BOARD` registered, paired and its
+  owner signed in; board requests take `headers=AUTH`, owner pages live
+  under `PAGE`), `immich_client`, plus `FakeTfl` and `FakeImmich`.
+- To sign in locally, request a link on `/signin` and copy it from the
+  server's output.
 - TfL, Open-Meteo and Immich responses are cached in memory (arrivals 20s,
   line status 60s, weather 10 min). Keep any new outside call behind a
   cache, and skip it while the screen is off.

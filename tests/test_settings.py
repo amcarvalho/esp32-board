@@ -12,7 +12,8 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import requests
-from esp32board import app as server, bus, clock, photo, preview, schedule, settings, tfl, tube, weather
+from esp32board import (accounts, app as server, boards, bus, clock, db, photo, preview, schedule, secretbox,
+                        settings, tfl, tube, weather)
 
 
 def _line(line_id, name, severity, desc="Good Service"):
@@ -67,12 +68,43 @@ def london(y, mo, d, h, mi):
     return datetime(y, mo, d, h, mi, tzinfo=clock.LOCAL_TZ)
 
 
+# One registered, paired test board, and its owner signed in (through the
+# real sign-in link and pairing flow).
+BOARD = "K7M29QX4"
+SECRET = "ab" * 32
+AUTH = {"X-Board-Id": BOARD, "Authorization": "Bearer " + SECRET}
+PAGE = f"/b/{BOARD}"
+OWNER = "owner@example.com"
+IMMICH = "http://immich.test"
+
+
+def sign_in(client, email):
+    token = accounts.make_login_token(email)
+    resp = client.get(f"/auth/{token}")
+    assert resp.status_code == 302
+    return accounts.user_for_email(email)
+
+
 @pytest.fixture
-def client(tmp_path):
+def fresh(tmp_path):
+    """An empty server: new database, no legacy settings, fixed clock."""
     tfl._TFL_CACHE.clear()
-    with mock.patch.object(settings, "SETTINGS_FILE", str(tmp_path / "data" / "settings.json")), \
+    photo._PHOTOS.clear()
+    photo._PHOTO_PIXELS.clear()
+    preview._PREVIEWS.clear()
+    with mock.patch.object(db, "DB_FILE", str(tmp_path / "data" / "board.db")), \
+         mock.patch.object(settings, "SETTINGS_FILE", str(tmp_path / "data" / "settings.json")), \
          mock.patch.object(clock, "local_now", return_value=MONDAY_0730):
         yield server.app.test_client()
+
+
+@pytest.fixture
+def client(fresh):
+    assert fresh.post("/api/board/register", json={"id": BOARD, "secret": SECRET}).status_code == 201
+    sign_in(fresh, OWNER)
+    code = boards.pairing_code(BOARD)
+    assert fresh.post("/pair", data={"code": code}).status_code == 302
+    yield fresh
 
 
 def forecast(today_rain=10, tomorrow_rain=80, today_feel=12.0, tomorrow_feel=3.0):
@@ -111,29 +143,43 @@ def _form(**overrides):
 # ---------- settings & form ----------
 
 def test_defaults(client):
-    s = settings.load_settings()
+    s = settings.load_settings(BOARD)
     assert s["mode"] == "bus"
     assert s["tube"]["lines"] == ["northern", "victoria", "district"]
     assert s["tube"]["layout"] == 3 and s["tube"]["led_slot"] == 0
 
 
-def test_legacy_mode_file_is_read(client):
+def test_first_board_imports_legacy_settings(fresh):
+    # The old single-board settings file: imported into the first board.
+    os.makedirs(os.path.dirname(settings.SETTINGS_FILE))
+    with open(settings.SETTINGS_FILE, "w") as f:
+        json.dump({"mode": "weather", "bus": {"led_route": "219"}}, f)
+    fresh.post("/api/board/register", json={"id": BOARD, "secret": SECRET})
+    fresh.post("/api/board/register", json={"id": "22222222", "secret": "cd" * 32})
+    first, second = settings.load_settings(BOARD), settings.load_settings("22222222")
+    assert (first["mode"], first["bus"]["led_route"]) == ("weather", "219")
+    assert second == settings.DEFAULT_SETTINGS  # only the first board
+
+
+def test_legacy_mode_file_is_read(fresh):
     os.makedirs(os.path.dirname(settings.SETTINGS_FILE))
     with open(os.path.join(os.path.dirname(settings.SETTINGS_FILE), "mode.json"), "w") as f:
         json.dump({"mode": "tube"}, f)
-    assert settings.get_mode() == "tube"
+    fresh.post("/api/board/register", json={"id": BOARD, "secret": SECRET})
+    assert settings.load_settings(BOARD)["mode"] == "tube"
 
 
-def test_corrupt_settings_fall_back_to_defaults(client):
+def test_corrupt_legacy_settings_fall_back_to_defaults(fresh):
     os.makedirs(os.path.dirname(settings.SETTINGS_FILE))
     with open(settings.SETTINGS_FILE, "w") as f:
         f.write("not json")
-    assert settings.load_settings() == settings.DEFAULT_SETTINGS
+    fresh.post("/api/board/register", json={"id": BOARD, "secret": SECRET})
+    assert settings.load_settings(BOARD) == settings.DEFAULT_SETTINGS
 
 
 def test_form_renders_all_sections(client):
     with mock.patch.object(requests, "get", FakeTfl()):
-        html = client.get("/").get_data(as_text=True)
+        html = client.get(PAGE).get_data(as_text=True)
     for needle in ('value="bus"', 'value="tube"', 'name="stop_id"', 'name="led_route"',
                    'name="line0"', 'name="led_slot"', 'name="tube_layout"', "Update board"):
         assert needle in html
@@ -141,11 +187,11 @@ def test_form_renders_all_sections(client):
 
 def test_saving_form_stores_everything(client):
     with mock.patch.object(requests, "get", FakeTfl()):
-        resp = client.post("/", data=_form(mode="tube", led_route="57", line1="jubilee", line2="central",
+        resp = client.post(PAGE, data=_form(mode="tube", led_route="57", line1="jubilee", line2="central",
                                            led_slot="2", red_within="2", amber_within="6"))
         assert resp.status_code == 302
         assert "Saved." in client.get(resp.headers["Location"]).get_data(as_text=True)
-    s = settings.load_settings()
+    s = settings.load_settings(BOARD)
     assert s["mode"] == "tube"
     assert s["bus"] == {"stop_id": "490007938F", "results": 5, "led_route": "57",
                         "red_within": 2, "amber_within": 6}
@@ -162,16 +208,17 @@ def test_saving_form_stores_everything(client):
     ({"stop_id": ""}, "Enter a bus stop ID."),
 ])
 def test_invalid_form_saves_nothing(client, overrides, message):
+    before = settings.load_settings(BOARD)
     with mock.patch.object(requests, "get", FakeTfl()):
-        resp = client.post("/", data=_form(**overrides))
+        resp = client.post(PAGE, data=_form(**overrides))
     assert resp.status_code == 400
     assert message in resp.get_data(as_text=True)
-    assert not os.path.exists(settings.SETTINGS_FILE)
+    assert settings.load_settings(BOARD) == before
 
 
 def test_unknown_stop_rejected(client):
     with mock.patch.object(requests, "get", FakeTfl(stop_ok=False)):
-        resp = client.post("/", data=_form(stop_id="NOPE"))
+        resp = client.post(PAGE, data=_form(stop_id="NOPE"))
     assert resp.status_code == 400
     assert "know a stop with ID NOPE" in resp.get_data(as_text=True)
 
@@ -179,33 +226,33 @@ def test_unknown_stop_rejected(client):
 # ---------- board API ----------
 
 def test_next_mode_cycles(client):
-    assert client.post("/mode/next").get_json() == {"mode": "tube"}
-    assert client.post("/mode/next").get_json() == {"mode": "weather"}
-    assert client.post("/mode/next").get_json() == {"mode": "photo"}
-    assert client.post("/mode/next").get_json() == {"mode": "bus"}
-    assert settings.get_mode() == "bus"
+    assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "tube"}
+    assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "weather"}
+    assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "photo"}
+    assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "bus"}
+    assert settings.load_settings(BOARD)["mode"] == "bus"
 
 
 @pytest.mark.parametrize("minutes,led", [(2, "red"), (3, "red"), (5, "amber"), (9, "green")])
 def test_bus_led_follows_configured_route(client, minutes, led):
-    settings.save_settings({**settings.DEFAULT_SETTINGS,
+    settings.save_settings(BOARD, {**settings.DEFAULT_SETTINGS,
                         "bus": {**settings.DEFAULT_SETTINGS["bus"], "stop_id": "X", "led_route": "219"}})
     tfl = FakeTfl(arrivals=[_arrival("57", 1), _arrival("219", minutes), _arrival("219", minutes + 10)])
     with mock.patch.object(requests, "get", tfl):
-        body = client.get("/display").get_json()
+        body = client.get("/api/board/display", headers=AUTH).get_json()
     assert body["mode"] == "bus"
     assert body["led"] == led
 
 
 def test_bus_led_green_when_route_not_coming(client):
-    settings.save_settings({**settings.DEFAULT_SETTINGS,
+    settings.save_settings(BOARD, {**settings.DEFAULT_SETTINGS,
                         "bus": {**settings.DEFAULT_SETTINGS["bus"], "stop_id": "X", "led_route": "219"}})
     with mock.patch.object(requests, "get", FakeTfl(arrivals=[_arrival("57", 1)])):
-        assert client.get("/display").get_json()["led"] == "green"
+        assert client.get("/api/board/display", headers=AUTH).get_json()["led"] == "green"
 
 
 def test_tube_display_order_colour_and_led(client):
-    settings.save_settings({**settings.DEFAULT_SETTINGS, "mode": "tube",
+    settings.save_settings(BOARD, {**settings.DEFAULT_SETTINGS, "mode": "tube",
                         "tube": {"layout": 3, "lines": ["victoria", "district", "northern"], "led_slot": 2}})
     tfl = FakeTfl(lines=[
         _line("district", "District", 10),
@@ -213,28 +260,28 @@ def test_tube_display_order_colour_and_led(client):
         _line("northern", "Northern", 6, "Severe Delays"),
     ])
     with mock.patch.object(requests, "get", tfl):
-        body = client.get("/display").get_json()
+        body = client.get("/api/board/display", headers=AUTH).get_json()
     assert [i["line"] for i in body["items"]] == ["Victoria", "District", "Northern"]
     assert body["items"][0]["colour"] == "#0098D4"
     assert body["led"] == "red"  # slot 3 (Northern) drives the LED
 
 
 def test_tube_led_green_on_good_service(client):
-    settings.save_settings({**settings.DEFAULT_SETTINGS, "mode": "tube"})
+    settings.save_settings(BOARD, {**settings.DEFAULT_SETTINGS, "mode": "tube"})
     tfl = FakeTfl(lines=[_line(l, l.title(), 10) for l in ("northern", "victoria", "district")])
     with mock.patch.object(requests, "get", tfl):
-        assert client.get("/display").get_json()["led"] == "green"
+        assert client.get("/api/board/display", headers=AUTH).get_json()["led"] == "green"
 
 
 def test_form_loads_saved_values(client):
-    settings.save_settings({
+    settings.save_settings(BOARD, {
         "mode": "tube",
         "bus": {"stop_id": "490000077E", "results": 3, "led_route": "57",
                 "red_within": 2, "amber_within": 7},
         "tube": {"layout": 3, "lines": ["central", "jubilee", "bakerloo"], "led_slot": 1},
     })
     with mock.patch.object(requests, "get", FakeTfl()):
-        html = client.get("/").get_data(as_text=True)
+        html = client.get(PAGE).get_data(as_text=True)
     import re
     flat = re.sub(r"\s+", " ", html)
     assert 'name="mode" value="tube" checked' in flat
@@ -253,9 +300,9 @@ def test_form_loads_saved_values(client):
 
 def test_switching_display_keeps_other_settings(client):
     with mock.patch.object(requests, "get", FakeTfl()):
-        client.post("/", data=_form(mode="bus", led_route="57"))
-        client.post("/", data=_form(mode="tube", led_route="57"))
-    s = settings.load_settings()
+        client.post(PAGE, data=_form(mode="bus", led_route="57"))
+        client.post(PAGE, data=_form(mode="tube", led_route="57"))
+    s = settings.load_settings(BOARD)
     assert s["mode"] == "tube" and s["bus"]["led_route"] == "57"
 
 
@@ -278,7 +325,7 @@ def test_weather_cards(client):
     weather._WEATHER_CACHE.clear()
     with mock.patch.object(requests, "get", FakeTfl()), \
          mock.patch.object(weather, "_local_hour", return_value=9):
-        today, tomorrow = weather.get_weather()
+        today, tomorrow = weather.get_weather(settings.load_settings(BOARD))
     assert today["label"] == "Today" and today["day"] == "Sun 29"
     assert (today["summary"], today["icon"], today["high"], today["low"]) == ("Partly cloudy", "partly", 16, 8)
     assert [p["label"] for p in today["parts"]] == ["Morning", "Afternoon", "Evening"]
@@ -292,10 +339,10 @@ def test_weather_cards(client):
 @pytest.mark.parametrize("hour,focus,led", [(9, "Today", "green"), (19, "Tomorrow", "blue")])
 def test_weather_focus_and_led_follow_switch_hour(client, hour, focus, led):
     weather._WEATHER_CACHE.clear()
-    settings.save_settings({**settings.DEFAULT_SETTINGS, "mode": "weather"})
+    settings.save_settings(BOARD, {**settings.DEFAULT_SETTINGS, "mode": "weather"})
     with mock.patch.object(requests, "get", FakeTfl()), \
          mock.patch.object(weather, "_local_hour", return_value=hour):
-        body = client.get("/display").get_json()
+        body = client.get("/api/board/display", headers=AUTH).get_json()
     assert body["mode"] == "weather" and body["title"] == "London"
     assert [d["label"] for d in body["items"] if d["focus"]] == [focus]
     assert body["led"] == led
@@ -303,19 +350,19 @@ def test_weather_focus_and_led_follow_switch_hour(client, hour, focus, led):
 
 def test_weather_led_off(client):
     weather._WEATHER_CACHE.clear()
-    settings.save_settings({**settings.DEFAULT_SETTINGS, "mode": "weather",
+    settings.save_settings(BOARD, {**settings.DEFAULT_SETTINGS, "mode": "weather",
                         "weather": {**settings.DEFAULT_SETTINGS["weather"], "led": "off"}})
     with mock.patch.object(requests, "get", FakeTfl()):
-        assert client.get("/display").get_json()["led"] == "off"
+        assert client.get("/api/board/display", headers=AUTH).get_json()["led"] == "off"
 
 
 def test_form_sets_weather_location_and_options(client):
     with mock.patch.object(requests, "get", FakeTfl()):
-        resp = client.post("/", data=_form(mode="weather", location="London, Ontario",
+        resp = client.post(PAGE, data=_form(mode="weather", location="London, Ontario",
                                            switch_hour="20", rain_threshold="40", weather_led="off"))
         assert resp.status_code == 302
-        html = client.get("/").get_data(as_text=True)
-    w = settings.load_settings()["weather"]
+        html = client.get(PAGE).get_data(as_text=True)
+    w = settings.load_settings(BOARD)["weather"]
     assert w["location"]["region"] == "Ontario" and w["location"]["lat"] == 42.98339
     assert (w["switch_hour"], w["rain_threshold"], w["led"]) == (20, 40, "off")
     assert 'value="London, Ontario, Canada"' in html
@@ -324,7 +371,7 @@ def test_form_sets_weather_location_and_options(client):
 
 def test_unknown_place_rejected(client):
     with mock.patch.object(requests, "get", FakeTfl()):
-        resp = client.post("/", data=_form(location="Nowhereville"))
+        resp = client.post(PAGE, data=_form(location="Nowhereville"))
     assert resp.status_code == 400
     assert "find a place called Nowhereville" in resp.get_data(as_text=True)
 
@@ -377,27 +424,27 @@ def test_display_off_skips_data_and_outside_calls(client):
     tfl = mock.Mock(side_effect=AssertionError("no outside calls while off"))
     with mock.patch.object(clock, "local_now", return_value=london(2026, 11, 29, 20, 0)), \
          mock.patch.object(requests, "get", tfl):
-        body = client.get("/display").get_json()
+        body = client.get("/api/board/display", headers=AUTH).get_json()
     assert body == {"mode": "bus", "screen": "off", "wake_minutes": 5}
 
 
 def test_display_woken_by_button_returns_data(client):
-    settings.save_settings({**settings.DEFAULT_SETTINGS,
+    settings.save_settings(BOARD, {**settings.DEFAULT_SETTINGS,
                         "bus": {**settings.DEFAULT_SETTINGS["bus"], "stop_id": "X"}})
     with mock.patch.object(clock, "local_now", return_value=london(2026, 11, 29, 20, 0)), \
          mock.patch.object(requests, "get", FakeTfl(arrivals=[_arrival("57", 4)])):
-        body = client.get("/display?wake=1").get_json()
+        body = client.get("/api/board/display?wake=1", headers=AUTH).get_json()
     assert body["screen"] == "off"
     assert [b["route"] for b in body["items"]] == ["57"]
     assert "led" in body
 
 
 def test_display_always_on(client):
-    settings.save_settings({**settings.DEFAULT_SETTINGS,
+    settings.save_settings(BOARD, {**settings.DEFAULT_SETTINGS,
                         "general": {**settings.DEFAULT_SETTINGS["general"], "screen": "always"}})
     with mock.patch.object(clock, "local_now", return_value=london(2026, 11, 29, 3, 0)), \
          mock.patch.object(requests, "get", FakeTfl()):
-        body = client.get("/display").get_json()
+        body = client.get("/api/board/display", headers=AUTH).get_json()
     assert body["screen"] == "on" and "items" in body
 
 
@@ -415,10 +462,10 @@ def test_form_saves_and_loads_windows(client):
     form += [("win0_days", d) for d in ("0", "1", "2", "3", "4")]
     form += [("win1_days", d) for d in ("5", "6")]
     with mock.patch.object(requests, "get", FakeTfl()):
-        resp = client.post("/", data=MultiDict(form))
+        resp = client.post(PAGE, data=MultiDict(form))
         assert resp.status_code == 302
-        html = client.get("/").get_data(as_text=True)
-    g = settings.load_settings()["general"]
+        html = client.get(PAGE).get_data(as_text=True)
+    g = settings.load_settings(BOARD)["general"]
     assert g == {"screen": "schedule", "wake_minutes": 10, "displays": list(settings.MODES), "windows": [
         {"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]},
         {"start": "21:30", "end": "23:00", "days": [5, 6]},
@@ -442,7 +489,7 @@ def test_form_saves_and_loads_windows(client):
 def test_invalid_schedule_rejected(client, overrides, days, message):
     form = list(_schedule_form(**overrides).items()) + [("win0_days", d) for d in days]
     with mock.patch.object(requests, "get", FakeTfl()):
-        resp = client.post("/", data=MultiDict(form))
+        resp = client.post(PAGE, data=MultiDict(form))
     assert resp.status_code == 400
     assert message in resp.get_data(as_text=True)
 
@@ -458,35 +505,32 @@ def _tube_lines(*severities):
 
 def test_one_line_layout_shows_one_line_and_led_follows_it(client):
     # LED slot points at District (severe), but with 1 line the LED follows Northern.
-    settings.save_settings({**settings.DEFAULT_SETTINGS, "mode": "tube",
+    settings.save_settings(BOARD, {**settings.DEFAULT_SETTINGS, "mode": "tube",
                         "tube": {"layout": 1, "lines": ["northern", "victoria", "district"], "led_slot": 2}})
     with mock.patch.object(requests, "get", FakeTfl(lines=_tube_lines(10, 10, 6))):
-        body = client.get("/display").get_json()
+        body = client.get("/api/board/display", headers=AUTH).get_json()
     assert [i["line"] for i in body["items"]] == ["Northern"]
     assert body["led"] == "green"
 
 
 def test_three_line_layout_led_follows_chosen_slot(client):
-    settings.save_settings({**settings.DEFAULT_SETTINGS, "mode": "tube",
+    settings.save_settings(BOARD, {**settings.DEFAULT_SETTINGS, "mode": "tube",
                         "tube": {"layout": 3, "lines": ["northern", "victoria", "district"], "led_slot": 2}})
     with mock.patch.object(requests, "get", FakeTfl(lines=_tube_lines(10, 10, 6))):
-        body = client.get("/display").get_json()
+        body = client.get("/api/board/display", headers=AUTH).get_json()
     assert len(body["items"]) == 3 and body["led"] == "red"
 
 
 def test_saving_one_line_keeps_other_picks(client):
     with mock.patch.object(requests, "get", FakeTfl()):
         # With 1 line the hidden pickers still submit; duplicates are fine.
-        resp = client.post("/", data=_form(tube_layout="1", line0="central", line1="central", line2="district"))
+        resp = client.post(PAGE, data=_form(tube_layout="1", line0="central", line1="central", line2="district"))
     assert resp.status_code == 302
-    assert settings.load_settings()["tube"] == {"layout": 1, "lines": ["central", "central", "district"], "led_slot": 0}
+    assert settings.load_settings(BOARD)["tube"] == {"layout": 1, "lines": ["central", "central", "district"], "led_slot": 0}
 
 
-def test_old_tube_settings_are_migrated(client):
-    os.makedirs(os.path.dirname(settings.SETTINGS_FILE))
-    with open(settings.SETTINGS_FILE, "w") as f:
-        json.dump({"mode": "tube", "tube": {"lines": ["victoria", "central"], "led_line": "central"}}, f)
-    t = settings.load_settings()["tube"]
+def test_old_tube_settings_are_migrated():
+    t = settings.normalize({"mode": "tube", "tube": {"lines": ["victoria", "central"], "led_line": "central"}})["tube"]
     assert t["layout"] == 3
     assert t["lines"] == ["victoria", "central", "northern"]  # padded to three
     assert t["led_slot"] == 1  # Central
@@ -517,7 +561,7 @@ class FakeImmich:
         self.albums, self.status, self.calls = list(albums), status, []
 
     def __call__(self, method, url, headers=None, params=None, json=None, timeout=None):
-        path = url[len(photo.IMMICH_URL):]
+        path = url[len(IMMICH):]
         self.calls.append((method, path, json))
         assert headers == {"x-api-key": "test-key"}
         resp = mock.Mock(status_code=self.status, ok=self.status == 200)
@@ -533,17 +577,22 @@ class FakeImmich:
         return resp
 
 
+def _with_immich(s):
+    s["photo"]["immich_url"] = IMMICH
+    s["photo"]["immich_key"] = secretbox.encrypt("test-key")
+    return s
+
+
 @pytest.fixture
 def immich_client(client):
-    photo._PHOTO.update(id=None, taken=None, chosen_at=0, served_at=0, key=None, recent=[])
-    photo._PHOTO_PIXELS.clear()
-    with mock.patch.object(photo, "IMMICH_URL", "http://immich.test"), \
-         mock.patch.object(photo, "IMMICH_API_KEY", "test-key"):
-        yield client
+    settings.save_settings(BOARD, _with_immich(settings.load_settings(BOARD)))
+    yield client
 
 
-def _photo_settings(**photo):
-    return {**settings.DEFAULT_SETTINGS, "mode": "photo", "photo": {**settings.DEFAULT_SETTINGS["photo"], **photo}}
+def _photo_settings(immich=True, **photo):
+    """Photo display settings, with the test Immich server unless immich=False."""
+    s = {**settings.DEFAULT_SETTINGS, "mode": "photo", "photo": {**settings.DEFAULT_SETTINGS["photo"], **photo}}
+    return _with_immich(s) if immich else s
 
 
 def test_to_rgb565_crops_and_packs_little_endian():
@@ -561,64 +610,62 @@ def test_years_ago(taken, ago):
 
 
 def test_photo_on_this_day_skips_videos(immich_client):
-    settings.save_settings(_photo_settings())
+    settings.save_settings(BOARD, _photo_settings())
     fake = FakeImmich(memories=[_asset("vid", kind="VIDEO"), _asset("img1")])
     with mock.patch.object(requests, "request", fake):
-        body = immich_client.get("/display").get_json()
+        body = immich_client.get("/api/board/display", headers=AUTH).get_json()
     assert body["mode"] == "photo" and body["led"] == "off"
     item = body["items"][0]
-    assert item["id"] == "img1" and item["url"] == "/photo/img1.rgb565"
+    assert item["id"] == "img1" and item["url"] == "/api/board/photo/img1.rgb565"
     assert (item["taken"], item["ago"]) == ("30 Nov 2019", "7 years ago")
 
 
 def test_photo_memories_fall_back_to_favourite(immich_client):
-    settings.save_settings(_photo_settings())
+    settings.save_settings(BOARD, _photo_settings())
     fake = FakeImmich(memories=[], favorites=[_asset("fav", "2022-06-01T09:00:00.000Z")])
     with mock.patch.object(requests, "request", fake):
-        item = immich_client.get("/display").get_json()["items"][0]
+        item = immich_client.get("/api/board/display", headers=AUTH).get_json()["items"][0]
     assert item["id"] == "fav"
     assert ("POST", "/api/search/random", {"size": 1, "type": "IMAGE", "isFavorite": True}) in fake.calls
 
 
 def test_photo_from_album(immich_client):
-    settings.save_settings(_photo_settings(source="album", album_id="a1"))
+    settings.save_settings(BOARD, _photo_settings(source="album", album_id="a1"))
     fake = FakeImmich(album=[_asset("alb")])
     with mock.patch.object(requests, "request", fake):
-        assert immich_client.get("/display").get_json()["items"][0]["id"] == "alb"
+        assert immich_client.get("/api/board/display", headers=AUTH).get_json()["items"][0]["id"] == "alb"
     assert ("POST", "/api/search/random", {"size": 1, "type": "IMAGE", "albumIds": ["a1"]}) in fake.calls
 
 
 def test_photo_kept_until_interval_passes(immich_client):
-    settings.save_settings(_photo_settings(source="favorites", interval=600))
+    settings.save_settings(BOARD, _photo_settings(source="favorites", interval=600))
     first = FakeImmich(favorites=[_asset("one")])
     second = FakeImmich(favorites=[_asset("two")])
     with mock.patch.object(requests, "request", first):
-        assert immich_client.get("/display").get_json()["items"][0]["id"] == "one"
+        assert immich_client.get("/api/board/display", headers=AUTH).get_json()["items"][0]["id"] == "one"
     with mock.patch.object(requests, "request", second):
-        assert immich_client.get("/display").get_json()["items"][0]["id"] == "one"
-        photo._PHOTO["chosen_at"] -= 601
-        assert immich_client.get("/display").get_json()["items"][0]["id"] == "two"
+        assert immich_client.get("/api/board/display", headers=AUTH).get_json()["items"][0]["id"] == "one"
+        photo.state(BOARD)["chosen_at"] -= 601
+        assert immich_client.get("/api/board/display", headers=AUTH).get_json()["items"][0]["id"] == "two"
 
 
 def test_photo_pixels_endpoint(immich_client):
     with mock.patch.object(requests, "request", FakeImmich()):
-        resp = immich_client.get("/photo/abc.rgb565")
+        resp = immich_client.get("/api/board/photo/abc.rgb565", headers=AUTH)
     assert resp.status_code == 200 and len(resp.data) == 320 * 155 * 2
 
 
 def test_photo_not_configured(client):
-    photo._PHOTO.update(id=None, taken=None, chosen_at=0, served_at=0, key=None, recent=[])
-    settings.save_settings(_photo_settings())
-    with mock.patch.object(photo, "IMMICH_URL", ""), mock.patch.object(photo, "IMMICH_API_KEY", ""), \
-         mock.patch.object(requests, "get", FakeTfl()):
-        assert client.get("/display").get_json()["items"] == []
-        assert "Immich isn" in client.get("/").get_data(as_text=True)
+    settings.save_settings(BOARD, _photo_settings(immich=False))  # no Immich address or key
+    with mock.patch.object(requests, "get", FakeTfl()):
+        assert client.get("/api/board/display", headers=AUTH).get_json()["items"] == []
+        assert "Connect your Immich server" in client.get(PAGE).get_data(as_text=True)
 
 
 def test_bad_key_shown_on_form(immich_client):
     with mock.patch.object(requests, "request", FakeImmich(status=401)), \
          mock.patch.object(requests, "get", FakeTfl()):
-        html = immich_client.get("/").get_data(as_text=True)
+        html = immich_client.get(PAGE).get_data(as_text=True)
     assert "rejected the API key" in html
 
 
@@ -626,10 +673,12 @@ def test_form_saves_photo_settings_and_lists_albums(immich_client):
     albums = [{"id": "a2", "albumName": "Trips", "assetCount": 40}, {"id": "a1", "albumName": "Family", "assetCount": 12}]
     with mock.patch.object(requests, "request", FakeImmich(albums=albums)), \
          mock.patch.object(requests, "get", FakeTfl()):
-        resp = immich_client.post("/", data=_form(mode="photo", photo_source="album", photo_album="a2", photo_interval="120"))
+        resp = immich_client.post(PAGE, data=_form(mode="photo", photo_source="album", photo_album="a2", photo_interval="120"))
         assert resp.status_code == 302
-        html = immich_client.get("/").get_data(as_text=True)
-    assert settings.load_settings()["photo"] == {"source": "album", "album_id": "a2", "interval": 120}
+        html = immich_client.get(PAGE).get_data(as_text=True)
+    p = settings.load_settings(BOARD)["photo"]
+    assert (p["source"], p["album_id"], p["interval"]) == ("album", "a2", 120)
+    assert p["immich_url"] == IMMICH and secretbox.decrypt(p["immich_key"]) == "test-key"  # kept
     assert html.index("Family (12)") < html.index("Trips (40)")
     assert '<option value="a2" selected>Trips (40)</option>' in html
 
@@ -637,7 +686,7 @@ def test_form_saves_photo_settings_and_lists_albums(immich_client):
 def test_album_source_needs_an_album(immich_client):
     with mock.patch.object(requests, "request", FakeImmich()), \
          mock.patch.object(requests, "get", FakeTfl()):
-        resp = immich_client.post("/", data=_form(photo_source="album", photo_album=""))
+        resp = immich_client.post(PAGE, data=_form(photo_source="album", photo_album=""))
     assert resp.status_code == 400 and "Pick an album" in resp.get_data(as_text=True)
 
 
@@ -658,7 +707,7 @@ class SequenceImmich(FakeImmich):
 
 
 def _shown(client):
-    return client.get("/display").get_json()["items"][0]["id"]
+    return client.get("/api/board/display", headers=AUTH).get_json()["items"][0]["id"]
 
 
 def test_default_interval_is_30_seconds():
@@ -666,45 +715,43 @@ def test_default_interval_is_30_seconds():
 
 
 def test_photo_changes_after_30_seconds(immich_client):
-    settings.save_settings(_photo_settings(source="favorites"))
+    settings.save_settings(BOARD, _photo_settings(source="favorites"))
     with mock.patch.object(requests, "request", SequenceImmich(["a", "b"])):
         assert _shown(immich_client) == "a"
-        photo._PHOTO["chosen_at"] -= 29
+        photo.state(BOARD)["chosen_at"] -= 29
         assert _shown(immich_client) == "a"
-        photo._PHOTO["chosen_at"] -= 2
+        photo.state(BOARD)["chosen_at"] -= 2
         assert _shown(immich_client) == "b"
 
 
 def test_new_photo_when_screen_comes_back_on(immich_client):
-    settings.save_settings(_photo_settings(source="favorites", interval=3600))
+    settings.save_settings(BOARD, _photo_settings(source="favorites", interval=3600))
     with mock.patch.object(requests, "request", SequenceImmich(["a", "b"])):
         assert _shown(immich_client) == "a"
         # The board stops asking for the photo while the screen is off...
-        photo._PHOTO["served_at"] -= photo.PHOTO_ABSENT_SECONDS + 1
+        photo.state(BOARD)["served_at"] -= photo.PHOTO_ABSENT_SECONDS + 1
         # ...and gets a new one when it's back on.
         assert _shown(immich_client) == "b"
 
 
 def test_next_photo_endpoint(immich_client):
-    settings.save_settings(_photo_settings(source="favorites", interval=3600))
+    settings.save_settings(BOARD, _photo_settings(source="favorites", interval=3600))
     with mock.patch.object(requests, "request", SequenceImmich(["a", "b"])):
         assert _shown(immich_client) == "a"
-        assert immich_client.post("/photo/next").get_json() == {"id": "b"}
+        assert immich_client.post("/api/board/photo/next", headers=AUTH).get_json() == {"id": "b"}
         assert _shown(immich_client) == "b"
 
 
 def test_recent_photos_not_repeated(immich_client):
-    settings.save_settings(_photo_settings(source="favorites"))
+    settings.save_settings(BOARD, _photo_settings(source="favorites"))
     with mock.patch.object(requests, "request", SequenceImmich(["a", "a", "a", "c"])):
         assert _shown(immich_client) == "a"
-        assert immich_client.post("/photo/next").get_json() == {"id": "c"}
+        assert immich_client.post("/api/board/photo/next", headers=AUTH).get_json() == {"id": "c"}
 
 
-def test_old_minutes_setting_ignored(client):
-    os.makedirs(os.path.dirname(settings.SETTINGS_FILE))
-    with open(settings.SETTINGS_FILE, "w") as f:
-        json.dump({"photo": {"source": "favorites", "album_id": "", "minutes": 10}}, f)
-    assert settings.load_settings()["photo"] == {"source": "favorites", "album_id": "", "interval": 30}
+def test_old_minutes_setting_ignored():
+    p = settings.normalize({"photo": {"source": "favorites", "album_id": "", "minutes": 10}})["photo"]
+    assert (p["source"], p["album_id"], p["interval"]) == ("favorites", "", 30)
 
 
 # ---------- displays in rotation ----------
@@ -722,32 +769,32 @@ def copy_settings():
 
 
 def test_all_displays_in_rotation_by_default(client):
-    assert settings.load_settings()["general"]["displays"] == ["bus", "tube", "weather", "photo"]
+    assert settings.load_settings(BOARD)["general"]["displays"] == ["bus", "tube", "weather", "photo"]
 
 
 def test_button_rotates_only_through_ticked_displays(client):
-    settings.save_settings(_with_displays("tube", ["tube", "photo"]))
-    assert client.post("/mode/next").get_json() == {"mode": "photo"}
-    assert client.post("/mode/next").get_json() == {"mode": "tube"}
-    assert client.post("/mode/next").get_json() == {"mode": "photo"}
-    assert settings.get_mode() == "photo"  # where you stop stays as the display
+    settings.save_settings(BOARD, _with_displays("tube", ["tube", "photo"]))
+    assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "photo"}
+    assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "tube"}
+    assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "photo"}
+    assert settings.load_settings(BOARD)["mode"] == "photo"  # where you stop stays as the display
 
 
 def test_display_outside_rotation_is_corrected(client):
     # E.g. an older settings file: showing bus, but only tube/photo ticked.
-    settings.save_settings(_with_displays("bus", ["photo", "tube"]))
-    s = settings.load_settings()
+    settings.save_settings(BOARD, _with_displays("bus", ["photo", "tube"]))
+    s = settings.load_settings(BOARD)
     assert s["mode"] == "tube" and s["general"]["displays"] == ["tube", "photo"]
-    assert client.post("/mode/next").get_json() == {"mode": "photo"}
+    assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "photo"}
 
 
 def test_form_saves_rotation(client):
     form = MultiDict(list(_form(mode="photo", displays_shown="1").items())
                      + [("displays", "tube"), ("displays", "photo")])
     with mock.patch.object(requests, "get", FakeTfl()):
-        assert client.post("/", data=form).status_code == 302
-        html = client.get("/").get_data(as_text=True)
-    s = settings.load_settings()
+        assert client.post(PAGE, data=form).status_code == 302
+        html = client.get(PAGE).get_data(as_text=True)
+    s = settings.load_settings(BOARD)
     assert s["mode"] == "photo" and s["general"]["displays"] == ["tube", "photo"]
     import re
     flat = re.sub(r"\s+", " ", html)
@@ -762,7 +809,7 @@ def test_form_saves_rotation(client):
 def test_form_rotation_errors(client, ticked, message):
     form = MultiDict(list(_form(mode="bus", displays_shown="1").items()) + [("displays", d) for d in ticked])
     with mock.patch.object(requests, "get", FakeTfl()):
-        resp = client.post("/", data=form)
+        resp = client.post(PAGE, data=form)
     assert resp.status_code == 400 and message in resp.get_data(as_text=True)
 
 
@@ -774,7 +821,7 @@ def test_favicon_files_served_and_linked(client):
         resp = client.get(path)
         assert resp.status_code == 200 and resp.mimetype == kind, path
     with mock.patch.object(requests, "get", FakeTfl()):
-        html = client.get("/").get_data(as_text=True)
+        html = client.get(PAGE).get_data(as_text=True)
     assert 'rel="icon" href="/static/favicon.svg"' in html
     assert 'rel="apple-touch-icon" href="/static/apple-touch-icon.png"' in html
 
@@ -783,7 +830,6 @@ def test_favicon_files_served_and_linked(client):
 
 @pytest.fixture
 def preview_client(client):
-    preview._PREVIEW.update(requested=False, requested_at=0, png=None, taken_at=0, screen=None)
     yield client
 
 
@@ -793,41 +839,41 @@ def _red_screen():
 
 def test_preview_flow(preview_client):
     c = preview_client
-    assert c.get("/preview.png").status_code == 404
-    assert "screenshot" not in c.get("/display").get_json()
+    assert c.get(PAGE + "/preview.png").status_code == 404
+    assert "screenshot" not in c.get("/api/board/display", headers=AUTH).get_json()
 
     # The form asks; the board's next /display reply says so.
-    assert c.post("/preview/request").get_json()["requested"] is True
-    assert c.get("/display").get_json()["screenshot"] is True
+    assert c.post(PAGE + "/preview/request").get_json()["requested"] is True
+    assert c.get("/api/board/display", headers=AUTH).get_json()["screenshot"] is True
 
     # The board uploads its screen; the request is cleared.
-    resp = c.post("/preview", data=_red_screen(), headers={"X-Screen": "on"},
+    resp = c.post("/api/board/preview", data=_red_screen(), headers={**AUTH, "X-Screen": "on"},
                   content_type="application/octet-stream")
     assert resp.status_code == 200
-    st = c.get("/preview/status").get_json()
+    st = c.get(PAGE + "/preview/status").get_json()
     assert st["has_image"] and not st["requested"] and st["screen"] == "on" and st["taken_at"] > 0
-    assert "screenshot" not in c.get("/display").get_json()
+    assert "screenshot" not in c.get("/api/board/display", headers=AUTH).get_json()
 
-    png = c.get("/preview.png")
+    png = c.get(PAGE + "/preview.png")
     assert png.mimetype == "image/png" and png.headers["Cache-Control"] == "no-store"
     img = Image.open(io.BytesIO(png.data))
     assert img.size == (320, 170) and img.getpixel((10, 10)) == (255, 0, 0)
 
 
 def test_preview_request_reaches_board_while_screen_off(preview_client):
-    preview_client.post("/preview/request")
+    preview_client.post(PAGE + "/preview/request")
     with mock.patch.object(clock, "local_now", return_value=london(2026, 11, 29, 20, 0)):
-        body = preview_client.get("/display").get_json()
+        body = preview_client.get("/api/board/display", headers=AUTH).get_json()
     assert body["screen"] == "off" and body["screenshot"] is True
 
 
 def test_preview_wrong_size_rejected(preview_client):
-    assert preview_client.post("/preview", data=b"\x00" * 100).status_code == 400
+    assert preview_client.post("/api/board/preview", data=b"\x00" * 100, headers=AUTH).status_code == 400
 
 
 def test_form_shows_preview_card(preview_client):
     with mock.patch.object(requests, "get", FakeTfl()):
-        html = preview_client.get("/").get_data(as_text=True)
+        html = preview_client.get(PAGE).get_data(as_text=True)
     assert "On the board now" in html and 'id="preview-refresh"' in html
 
 
@@ -841,8 +887,8 @@ def test_form_shows_preview_card(preview_client):
 def test_footer_says_how_the_board_connects(client, header, shown):
     headers = {"X-Board-Via": header} if header else {}
     with mock.patch.object(requests, "get", FakeTfl()):
-        client.get("/display", headers=headers)
-        html = client.get("/").get_data(as_text=True)
+        client.get("/api/board/display", headers={**AUTH, **headers})
+        html = client.get(PAGE).get_data(as_text=True)
     assert "Board last checked in" in html
     if shown:
         assert shown in html
