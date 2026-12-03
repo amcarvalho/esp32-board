@@ -88,9 +88,19 @@ changing anything on the settings page never needs a reflash.
   `/admin`: every board, its owner and firmware, and the releases (with
   "use this" to go back).
 - **Board reset:** BOOT held 20 s clears the board's Wi-Fi, ID and secret.
-  It registers as a new board; the old record stays, unpaired or still
-  in the old owner's list as not seen. Pages for
-  boards you can't open answer 404.
+  First, if it's online, it calls `POST /api/board/forget`, which deletes
+  its record (owner, people, settings); it then registers as a new board.
+  A board reset offline leaves its record behind: unowned boards not seen
+  for 30 days are deleted whenever a new board registers or the admin
+  page opens (`boards.stale_unpaired`). Owned ones stay in the owner's
+  list as not seen, for them to remove. Pages for boards you can't open
+  answer 404.
+- **Admin actions** (`/admin`): **Delete** removes a board's record; a
+  board that's still running gets 401, registers again (after 2 s) with
+  the same ID and Wi-Fi and shows a pairing screen. **Reset** sets
+  `reset_requested`; the next check-in answers `{"reset": true}` and
+  deletes the record, and the board erases everything and restarts in
+  Wi-Fi setup, so someone has to be there.
 - **Secrets at rest:** Immich API keys are encrypted with Fernet
   (`secretbox`), using `BOARD_SECRET_KEY` or a key file created next to
   the database.
@@ -124,6 +134,9 @@ changing anything on the settings page never needs a reflash.
 - `title` is only sent for weather; `pair` only for a board without an owner.
 - `screenshot: true` asks the board to upload its screen to `POST /api/board/preview`.
 - `update` asks the board to install that release (see Firmware updates).
+- `{"reset": true}`, alone, tells the board to factory reset now (asked
+  for on the admin page). The server deletes the record as it sends it;
+  firmware that ignores it gets 401 next and comes back unpaired.
 - Every board request carries `X-Firmware: <version>`, and
   `X-Firmware-Failed: <version>` after an update that couldn't be
   installed or didn't start.
@@ -133,6 +146,7 @@ changing anything on the settings page never needs a reflash.
 | Endpoint | Used by | Does |
 |---|---|---|
 | `POST /api/board/register` | Board (start-up, after a 401) | `{"id", "secret"}`: 201 created, 200 known, 403 ID taken, 400 malformed |
+| `POST /api/board/forget` | Board (factory reset) | Delete this board's record before it resets |
 | `POST /api/board/mode/next` | Board (BOOT press) | Next display in the rotation; it becomes the display showing |
 | `POST /api/board/photo/next` | Board (BOOT hold) | Skip to another photo |
 | `GET /api/board/photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
@@ -146,6 +160,7 @@ changing anything on the settings page never needs a reflash.
 | `POST /b/<id>/share` · `POST /b/<id>/members/<user>/remove` · `…/owner` | Browser (owner) | Sharing; handing the board over |
 | `POST /b/<id>/remove` | Browser (owner) | Give the board up: back to pairing |
 | `GET /admin` · `POST /admin/firmware/<version>/use` | Browser (`ADMIN_EMAILS`) | All boards; switch firmware release |
+| `POST /admin/boards/<id>/delete` · `…/reset` | Browser (`ADMIN_EMAILS`) | Delete a board's record; factory reset it at its next check-in |
 | `POST /b/<id>/preview/request` · `GET /b/<id>/preview/status` · `GET /b/<id>/preview.png` | Browser | Screenshots |
 | `GET /health` | Monitoring, firmware workflow | `{"status": "ok", "commit": "<git sha of the image>"}` (from `/app/COMMIT`, written at build) |
 

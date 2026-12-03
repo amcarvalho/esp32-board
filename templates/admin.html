@@ -20,6 +20,19 @@
                 firmware <span class="mono">{{ b.firmware or "?" }}</span>
                 {% if b.failed %}<span class="err-text">· couldn't install {{ b.failed }}</span>{% endif %}
               </span>
+              {% if b.resetting %}<br><span class="err-text">Factory reset at its next check-in</span>{% endif %}
+            </span>
+            <span class="role">
+              {% if not b.resetting %}
+                <form method="post" action="/admin/boards/{{ b.id }}/reset" class="inline"
+                      onsubmit="return confirm('Factory reset {{ b.code }}? It forgets its Wi-Fi, ID and settings and needs setting up again on the spot.')">
+                  <button type="submit" class="linkbtn">Reset</button>
+                </form> ·
+              {% endif %}
+              <form method="post" action="/admin/boards/{{ b.id }}/delete" class="inline"
+                    onsubmit="return confirm('Delete {{ b.code }}? Its owner, people and settings are forgotten. If it\'s still running it shows a pairing screen.')">
+                <button type="submit" class="linkbtn">Delete</button>
+              </form>
             </span>
           </li>
         {% else %}

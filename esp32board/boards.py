@@ -21,6 +21,7 @@ BOARD_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{8}$")  # Crockford base32, as the
 SECRET_RE = re.compile(r"^[0-9a-f]{64}$")
 PAIR_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"  # no 0/O, 1/I/L, U
 PAIR_SECONDS = 15 * 60  # a pairing code lasts 15 minutes, then changes
+UNPAIRED_DAYS = 30      # an unowned board not seen for this long is cleaned up
 
 
 def _hash(secret):
@@ -155,6 +156,36 @@ def release(board_id):
         conn.execute("UPDATE boards SET name = '', settings = ?, pair_code = NULL, pair_expires = NULL "
                      "WHERE id = ?", (json.dumps(settings.normalize(None)), board_id))
     print(f"Board {format_id(board_id)} removed by its owner: back to pairing", flush=True)
+
+
+def delete(board_id, why):
+    """Forget the board entirely: its record, owner, members and settings.
+    If it's still running it gets 401 at its next request, registers again
+    with the same ID and shows the pairing screen."""
+    with db.connect() as conn:
+        conn.execute("DELETE FROM members WHERE board_id = ?", (board_id,))
+        gone = conn.execute("DELETE FROM boards WHERE id = ?", (board_id,)).rowcount
+    if gone:
+        print(f"Board {format_id(board_id)} deleted ({why})", flush=True)
+    return bool(gone)
+
+
+def request_reset(board_id):
+    """Ask the board to reset itself completely at its next check-in."""
+    with db.connect() as conn:
+        conn.execute("UPDATE boards SET reset_requested = ? WHERE id = ?", (time.time(), board_id))
+    print(f"Board {format_id(board_id)}: factory reset requested", flush=True)
+
+
+def stale_unpaired(days=UNPAIRED_DAYS):
+    """IDs of boards nobody owns that haven't checked in for `days`: most
+    likely reset on the board while it was offline, so it has a new ID."""
+    cutoff = time.time() - days * 86400
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT id FROM boards b WHERE COALESCE(last_seen_at, created_at) < ? "
+            "AND NOT EXISTS (SELECT 1 FROM members m WHERE m.board_id = b.id)", (cutoff,)).fetchall()
+    return [r["id"] for r in rows]
 
 
 def every_board():

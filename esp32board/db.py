@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 COLUMNS = [
     ("boards", "firmware", "TEXT"),
     ("boards", "firmware_failed", "TEXT"),
+    ("boards", "reset_requested", "REAL"),   # an admin asked for a factory reset
 ]
 
 _init_lock = threading.Lock()

@@ -75,9 +75,21 @@ void forgetWifiAndRestart() {
 // BOOT held for 20 seconds: forget everything (Wi-Fi, ID and secret,
 // update history) and restart as a brand-new board. To the server it's a
 // new board with default settings that needs pairing; nothing of the old
-// owner's can reach the next one. The old record stays behind, unpaired.
-void factoryReset() {
+// owner's can reach the next one. tellServer: first ask the server to
+// delete the old ID (POST /api/board/forget). Not needed when the server
+// asked for the reset; if it can't be reached, the server cleans up
+// unowned boards it hasn't seen for 30 days.
+void factoryReset(bool tellServer) {
   Serial.println("Factory reset");
+  showMessage("Resetting...", ORANGE);
+  if (tellServer && registered && WiFi.status() == WL_CONNECTED) {
+    HTTPClient http;
+    http.setConnectTimeout(2000);
+    http.setTimeout(3000);
+    beginRequest(http, serverRoot + "/api/board/forget");
+    Serial.printf("Forget on the server: %d\n", http.POST(""));
+    http.end();
+  }
   const char *spaces[] = {"wifi", "board", "ota"};
   for (const char *name : spaces) {
     Preferences prefs;
@@ -95,7 +107,7 @@ void factoryReset() {
 // reset completely. Returns true while the countdown is showing.
 bool checkWifiResetHold(unsigned long heldMs) {
   if (heldMs < WIFI_RESET_COUNTDOWN_MS) return false;
-  if (heldMs >= FACTORY_RESET_HOLD_MS) factoryReset();
+  if (heldMs >= FACTORY_RESET_HOLD_MS) factoryReset(true);
   String text;
   if (heldMs < WIFI_RESET_HOLD_MS) {
     text = "Keep holding to set up new Wi-Fi: " + String((WIFI_RESET_HOLD_MS - heldMs + 999) / 1000);

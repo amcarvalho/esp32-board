@@ -188,6 +188,7 @@ def admin():
     """Every board, its owner, firmware and last check-in; firmware releases."""
     if not is_admin():
         abort(404)
+    clean_up_stale_boards()
     rows = []
     for b in boards.every_board():
         rows.append({
@@ -196,6 +197,7 @@ def admin():
             "mode": json.loads(b["settings"]).get("mode", "?"),
             "firmware": b["firmware"], "failed": b["firmware_failed"],
             "seen": _seen_text(b["last_seen_at"], b["last_via"]),
+            "resetting": bool(b["reset_requested"]),
         })
     return render_template("admin.html", boards=rows, releases=firmware.releases(), current=firmware.current())
 
@@ -209,6 +211,44 @@ def admin_use_firmware(version):
     if not firmware.use(version):
         abort(404)
     return redirect(url_for("admin"))
+
+
+@app.route("/admin/boards/<board_id>/delete", methods=["POST"])
+@signed_in
+def admin_delete_board(board_id):
+    """Forget a board. If it's still running it registers again at its
+    next check-in and shows the pairing screen (Wi-Fi and ID unchanged)."""
+    if not is_admin():
+        abort(404)
+    forget_board(board_id, "by an admin")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/boards/<board_id>/reset", methods=["POST"])
+@signed_in
+def admin_reset_board(board_id):
+    """Factory reset a board: at its next check-in it's told to erase its
+    Wi-Fi, ID and settings, and its record here is deleted. It restarts
+    in Wi-Fi setup as a new board, so someone has to be there to set it up."""
+    if not is_admin():
+        abort(404)
+    if not boards.get(board_id):
+        abort(404)
+    boards.request_reset(board_id)
+    return redirect(url_for("admin"))
+
+
+def forget_board(board_id, why):
+    """Delete a board and everything kept in memory for it."""
+    gone = boards.delete(board_id, why)
+    photo.forget(board_id)
+    preview.forget(board_id)
+    return gone
+
+
+def clean_up_stale_boards():
+    for board_id in boards.stale_unpaired():
+        forget_board(board_id, f"unpaired and not seen for {boards.UNPAIRED_DAYS} days")
 
 
 # ================= A BOARD'S SETTINGS PAGE =================
@@ -361,7 +401,18 @@ def api_register():
     data = request.get_json(silent=True) or {}
     result = boards.register(str(data.get("id", "")), str(data.get("secret", "")))
     status = {"created": 201, "ok": 200, "invalid": 400, "taken": 403}[result]
+    if result == "created":
+        clean_up_stale_boards()  # a new board may be an old one that was reset offline
     return jsonify({"result": result}), status
+
+
+@app.route("/api/board/forget", methods=["POST"])
+@board_api
+def api_forget():
+    """The board is about to factory reset (BOOT held for 20 s) and will
+    come back with a new ID: delete this one."""
+    forget_board(g.board_id, "factory reset on the board")
+    return jsonify({"result": "forgotten"})
 
 
 @app.route("/api/board/display")
@@ -372,11 +423,17 @@ def api_display():
      "items", "led": "green" | "amber" | "red" | "blue" | "off"},
     plus "title" for weather, "pair" for a board without an owner, and
     "update" ({"version", "url", "size"}) when it should install a release.
+    {"reset": true} alone means "factory reset now" (asked for on the admin
+    page); the record is deleted as it's sent.
 
     "screen" is the schedule. When it's off, items and led are left out
     (and TfL / Open-Meteo / Immich aren't called) unless the board says it
     has been woken by its button: ?wake=1."""
     board_id = g.board_id
+    if boards.get(board_id)["reset_requested"]:
+        forget_board(board_id, "factory reset by an admin")
+        # Old firmware ignores this, gets 401 next time and comes back unpaired.
+        return jsonify({"reset": True})
     boards.seen(board_id, request.headers.get("X-Board-Via"))
     firmware.report(board_id, request.headers.get("X-Firmware"), request.headers.get("X-Firmware-Failed"))
     settings = load_settings(board_id)

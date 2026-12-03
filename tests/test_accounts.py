@@ -379,3 +379,57 @@ def test_admin_can_switch_firmware(client):
         assert client.post("/admin/firmware/1.0.10/use").status_code == 302
         assert client.post("/admin/firmware/9.9.9/use").status_code == 404
     assert firmware.current() == "1.0.10"
+
+
+# ---------- deleting and resetting boards ----------
+
+ADMIN = {"ADMIN_EMAILS": OWNER}
+
+
+def check_in(c, headers=AUTH):
+    with mock.patch.object(requests, "get", FakeTfl()):
+        return c.get("/api/board/display", headers=headers)
+
+
+def test_admin_delete_sends_the_board_back_to_pairing(client):
+    assert client.post(f"/admin/boards/{BOARD}/delete").status_code == 404   # not an admin
+    with mock.patch.dict(os.environ, ADMIN):
+        assert client.post(f"/admin/boards/{BOARD}/delete").status_code == 302
+        assert "K7M2-9QX4" not in client.get("/admin").get_data(as_text=True)
+    assert boards.get(BOARD) is None
+    assert client.get(PAGE).status_code == 404
+    # The board, still running: 401, registers again, shows a pairing code.
+    assert check_in(client).status_code == 401
+    assert register(client).status_code == 201
+    body = check_in(client).get_json()
+    assert body["mode"] == "pair" and not boards.has_owner(BOARD)
+
+
+def test_admin_reset_tells_the_board_once(client):
+    assert client.post(f"/admin/boards/{BOARD}/reset").status_code == 404
+    with mock.patch.dict(os.environ, ADMIN):
+        assert client.post(f"/admin/boards/{BOARD}/reset").status_code == 302
+        assert "Factory reset at its next check-in" in client.get("/admin").get_data(as_text=True)
+        assert client.post("/admin/boards/ZZZZZZZZ/reset").status_code == 404
+    assert boards.get(BOARD)  # kept until the board hears about it
+    assert check_in(client).get_json() == {"reset": True}
+    assert boards.get(BOARD) is None
+    assert check_in(client).status_code == 401
+
+
+def test_board_forgets_itself_before_a_factory_reset(client):
+    assert client.post("/api/board/forget").status_code == 401
+    assert client.post("/api/board/forget", headers=AUTH).get_json() == {"result": "forgotten"}
+    assert boards.get(BOARD) is None
+    assert client.get("/").get_data(as_text=True).count("K7M2-9QX4") == 0
+
+
+def test_unowned_boards_not_seen_for_30_days_are_cleaned_up(client):
+    register(client, OTHER_BOARD, OTHER_SECRET)
+    long_ago = time.time() - 31 * 86400
+    with sqlite3.connect(db.DB_FILE) as conn:
+        conn.execute("UPDATE boards SET last_seen_at = ?", (long_ago,))  # both, but BOARD has an owner
+    # A new board registering (perhaps the old one, reset while offline) tidies up.
+    assert register(client, "33333333", "ef" * 32).status_code == 201
+    assert boards.get(OTHER_BOARD) is None
+    assert boards.get(BOARD) and boards.get("33333333")

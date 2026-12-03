@@ -162,7 +162,8 @@ forgets the Wi-Fi and shows the setup screen again.
 - **A board you got second-hand,** still showing someone else's display:
   **hold BOOT for 20 seconds**. It forgets everything, including its ID,
   and starts again as a new board: set up the Wi-Fi and pair it. Nothing
-  of the previous owner's carries over. `./board.sh monitor` shows the
+  of the previous owner's carries over, and if it's online it also
+  disappears from the previous owner's list. `./board.sh monitor` shows the
 board's log if something isn't working.
 
 ## Updates

@@ -197,6 +197,7 @@ a.btn.secondary { background: transparent; color: var(--accent); border: 1px sol
 .people li:last-child { border-bottom: 0; }
 .people .role { margin-left: auto; color: var(--dim); font-size: .8rem; }
 .people form { margin: 0; }
+.people form.inline { display: inline; }
 .inline-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .inline-row button { width: auto; padding: 0 18px; height: 42px; border-radius: 10px; }
 

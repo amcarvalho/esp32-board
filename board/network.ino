@@ -135,6 +135,12 @@ void fetchAndDisplay() {
   String payload;
   String url = serverRoot + (awake() ? "/api/board/display?wake=1" : "/api/board/display");
   if (!httpRequest(url, false, payload)) {
+    if (!registered) {
+      // 401: the server doesn't know this board (deleted on the admin page).
+      // Register again in a moment; it comes back unpaired.
+      nextFetchAt = millis() + 2000;
+      return;
+    }
     // Keep the last good screen; the bottom row says it's out of date.
     noteFailure();
     if (!haveData && screenOn) showMessage("Can't reach the server", RED);
@@ -153,6 +159,7 @@ void fetchAndDisplay() {
   }
   failedFetches = 0;
   otaCheckedIn();  // a new update proved it can reach the server
+  if (doc["reset"] | false) factoryReset(false);  // asked for on the admin page; doesn't return
   if (doc["update"].is<JsonObject>()) installUpdate(doc["update"]);  // restarts if it works
 
   wakeMinutes = doc["wake_minutes"] | wakeMinutes;
