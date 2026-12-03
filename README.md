@@ -49,7 +49,9 @@ settings page, listed under **Your boards**. A board's page has three
 tabs:
 
 - **Configuration:** which display is showing, which ones the BOOT button
-  rotates through, and each display's settings: bus stop and LED route,
+  rotates through, and each display's settings: bus stop (**Choose on
+  map** shows the stops nearby with their routes; pick one) and the LED
+  route from that stop's routes,
   tube lines (1 or 3) and LED line, weather location, photo source and how
   often it changes.
 - **Screenshot:** what the board is showing right now (it takes up to 15

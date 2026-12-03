@@ -236,3 +236,26 @@ button.danger:hover { background: var(--err); color: #fff; filter: none; }
 .bc-actions form { margin: 0; }
 button.small.danger-small { color: var(--err); border-color: var(--err); }
 button.small.danger-small:hover { background: var(--err); color: #fff; filter: none; }
+
+/* Bus stop picker. */
+.field-label { font-size: .875rem; font-weight: 600; display: block; margin-bottom: 4px; }
+.stop-pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.stop-name { font-weight: 600; }
+.stop-letter { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 6px; background: #d4351c; color: #fff; font-size: .8rem; text-align: center; }
+.stop-id { margin: 0 0 14px; font-size: .875rem; }
+.stop-id summary { color: var(--accent); cursor: pointer; }
+.map-dialog { width: min(720px, 94vw); padding: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--text); }
+.map-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.map-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; }
+.map-canvas { height: min(60vh, 480px); }
+.map-status { margin: 0; padding: 10px 16px; }
+/* Leaflet's own stylesheet loads later, hence the extra class. */
+.leaflet-marker-icon.stop-marker { box-sizing: border-box; border-radius: 50%; background: #d4351c; color: #fff;
+  font: 700 12px/22px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center;
+  border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.leaflet-marker-icon.stop-marker.current { background: var(--accent); }
+.stop-popup { font: 14px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; color: #16181d; }
+.stop-popup .routes { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.stop-popup .routes span { background: #d4351c; color: #fff; border-radius: 4px; padding: 1px 6px; font-weight: 600; font-size: 12px; }
+.stop-popup button { width: 100%; }
+.stop-pick button { white-space: nowrap; flex: none; }

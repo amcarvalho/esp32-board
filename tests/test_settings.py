@@ -287,9 +287,10 @@ def test_form_loads_saved_values(client):
     flat = re.sub(r"\s+", " ", html)
     assert 'name="mode" value="tube" checked' in flat
     assert 'name="mode" value="bus" checked' not in flat
-    for name, value in (("stop_id", "490000077E"), ("results", "3"), ("led_route", "57"),
+    for name, value in (("stop_id", "490000077E"), ("results", "3"),
                         ("red_within", "2"), ("amber_within", "7")):
         assert re.search(rf'name="{name}" value="{value}"', flat), name
+    assert '<option value="57" selected>57</option>' in flat  # LED route, kept even if TfL is unknown
     # Lines Central, Jubilee, Bakerloo; LED follows slot 2 (Jubilee).
     selects = dict(re.findall(r'<select name="(\w+)"[^>]*>(.*?)</select>', flat))
     assert 'value="central" selected' in selects["line0"]
@@ -909,3 +910,62 @@ def test_stylesheet_url_changes_with_the_file(fresh):
     with open(os.path.join(ROOT, "static", "site.css"), "rb") as f:
         version = hashlib.sha256(f.read()).hexdigest()[:10]
     assert f'/static/site.css?v={version}"' in fresh.get("/signin").get_data(as_text=True)
+
+
+# ---------- bus stop map picker ----------
+
+def _stop(naptan, letter, routes, towards="Brixton", lat=51.4615, lon=-0.1382):
+    return {"naptanId": naptan, "commonName": "Clapham Common Station", "stopLetter": letter, "lat": lat, "lon": lon,
+            "lines": [{"name": r} for r in routes],
+            "additionalProperties": [{"key": "Towards", "value": towards}]}
+
+
+class FakeStops(FakeTfl):
+    def __call__(self, url, params=None, timeout=None):
+        path = url[len(tfl.TFL_API):]
+        resp = mock.Mock(ok=True, status_code=200)
+        resp.raise_for_status.return_value = None
+        if path.startswith("/StopPoint?"):
+            self.asked = path
+            resp.json.return_value = {"stopPoints": [_stop("490000050K", "K", ["N137", "137", "35", "88"]),
+                                                     _stop("490000050Z", "Z", [])]}  # no routes: out of use
+            return resp
+        if path.startswith("/StopPoint/490000050K"):
+            resp.json.return_value = _stop("490000050K", "K", ["137", "35"])
+            return resp
+        return super().__call__(url, params, timeout)
+
+
+def test_stops_near_a_point(client):
+    fake = FakeStops()
+    with mock.patch.object(requests, "get", fake):
+        stops = client.get(PAGE + "/bus/stops?lat=51.46193&lon=-0.13861").get_json()
+        assert client.get(PAGE + "/bus/stops?lat=x&lon=1").status_code == 400
+        assert client.get(PAGE + "/bus/stops?lat=95&lon=1").status_code == 400
+    assert "lat=51.462&lon=-0.139" in fake.asked  # rounded: nearby requests share the cache
+    assert stops == [{"id": "490000050K", "name": "Clapham Common Station", "letter": "K", "towards": "Brixton",
+                      "lat": 51.4615, "lon": -0.1382, "routes": ["35", "88", "137", "N137"]}]
+    client.post("/signout")
+    assert client.get(PAGE + "/bus/stops?lat=51.4&lon=-0.1").status_code == 302  # sign in first
+
+
+def test_led_route_lists_the_stops_routes(client):
+    s = settings.load_settings(BOARD)
+    s["bus"]["stop_id"], s["bus"]["led_route"] = "490000050K", "35"
+    settings.save_settings(BOARD, s)
+    with mock.patch.object(requests, "get", FakeStops()):
+        page = client.get(PAGE).get_data(as_text=True)
+    assert '<option value="35" selected>35</option>' in page and '<option value="137" >137</option>' in page
+    assert "towards Brixton" in page and "[51.4615, -0.1382]" in page  # the map opens on the stop
+
+
+def test_stop_found_inside_its_station_area(client):
+    area = {"naptanId": "HUBCHX", "commonName": "Charing Cross", "lat": 51.5, "lon": -0.12, "children": [
+        {"naptanId": "940GZZLUCHX", "commonName": "Charing Cross Underground Station", "children": []},
+        {"naptanId": "HUBX", "commonName": "Trafalgar Square", "children": [
+            {**_stop("490013766G", "G", ["139", "176"], towards="Aldwych"), "indicator": "Stop G"}]}]}
+    get = mock.Mock(return_value=mock.Mock(ok=True, status_code=200, **{"json.return_value": area}))
+    with mock.patch.object(requests, "get", get):
+        stop = bus.get_stop("490013766G")
+        assert bus.get_stop_name("490013766G") == "Clapham Common Station (Stop G)"
+    assert stop["letter"] == "G" and stop["towards"] == "Aldwych" and stop["routes"] == ["139", "176"]

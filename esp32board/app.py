@@ -16,7 +16,7 @@ from flask import Flask, Response, abort, g, jsonify, redirect, render_template,
 
 from . import accounts, boards, firmware, limits, mailer, photo, preview, secretbox
 from . import health as board_health
-from .bus import bus_led, get_next_buses, get_stop_name
+from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immich_albums, next_photo
 from .preview import SCREEN_H, SCREEN_W, preview_status_body, rgb565_to_png
@@ -347,6 +347,8 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         lines=LINES,
         max_lines=MAX_TUBE_LINES,
         stop_name=get_stop_name(settings["bus"]["stop_id"]),
+        stop=get_stop(settings["bus"]["stop_id"]),
+        map_centre=_map_centre(settings),
         place=describe_location(settings["weather"]["location"]),
         day_names=DAY_NAMES,
         max_windows=MAX_WINDOWS,
@@ -457,6 +459,32 @@ def copy_settings(board_id):
     save_settings(board_id, normalize(saved))
     photo.forget(board_id)  # start the photo display afresh with the new album
     return redirect(url_for("board_page", board_id=board_id, saved=1))
+
+
+def _map_centre(settings):
+    """Where the bus stop map opens: the stop, else the weather town."""
+    stop = get_stop(settings["bus"]["stop_id"])
+    if stop:
+        return [stop["lat"], stop["lon"]]
+    loc = settings["weather"]["location"]
+    return [loc["lat"], loc["lon"]]
+
+
+@app.route("/b/<board_id>/bus/stops")
+@signed_in
+def bus_stops(board_id):
+    """Bus stops near a point on the map (the stop picker): JSON list."""
+    board_for_person(board_id)
+    try:
+        lat, lon = float(request.args["lat"]), float(request.args["lon"])
+    except (KeyError, ValueError):
+        abort(400)
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        abort(400)
+    stops = stops_near(lat, lon)
+    if stops is None:
+        return jsonify({"error": "Couldn't reach TfL just now."}), 502
+    return jsonify(stops)
 
 
 @app.route("/b/<board_id>/share", methods=["POST"])

@@ -74,26 +74,41 @@
 
         <section data-for="bus">
           <h2>🚌 Bus arrivals</h2>
-          <p class="hint">
-            The stop ID is the "naptan" code in the address of the stop's page on tfl.gov.uk,
-            e.g. 490007938F.
-          </p>
+          <div class="stop-pick">
+            <div>
+              <span class="field-label">Stop</span>
+              <div id="stop-name" class="stop-name">
+                {% if stop %}{{ stop.name }}{% if stop.letter %} <span class="stop-letter">{{ stop.letter }}</span>{% endif %}
+                  {% if stop.towards %}<br><span class="note">towards {{ stop.towards }}</span>{% endif %}
+                {% elif stop_name %}{{ stop_name }}{% else %}<span class="note">No stop chosen</span>{% endif %}
+              </div>
+            </div>
+            <button type="button" class="small" id="stop-map-open">{{ "Change" if stop else "Choose on map" }}</button>
+          </div>
+          <details class="stop-id">
+            <summary>Enter a stop ID instead</summary>
+            <label class="field" style="margin-top:8px">
+              <span>Stop ID</span>
+              <input type="text" name="stop_id" value="{{ s.bus.stop_id }}" id="stop-id" autocomplete="off" spellcheck="false">
+            </label>
+            <p class="note">The "naptan" code in the address of the stop's page on tfl.gov.uk, e.g. 490007938F.</p>
+          </details>
+
           <div class="row">
             <label class="field">
-              <span>Stop ID</span>
-              <input type="text" name="stop_id" value="{{ s.bus.stop_id }}" autocomplete="off" spellcheck="false">
+              <span>LED follows route</span>
+              {% set routes = stop.routes if stop else [] %}
+              <select name="led_route" id="led-route">
+                <option value="">None: LED stays green</option>
+                {% for r in routes %}<option value="{{ r }}" {% if r == s.bus.led_route %}selected{% endif %}>{{ r }}</option>{% endfor %}
+                {% if s.bus.led_route and s.bus.led_route not in routes %}<option value="{{ s.bus.led_route }}" selected>{{ s.bus.led_route }}</option>{% endif %}
+              </select>
             </label>
             <label class="field">
               <span>Buses shown</span>
               <input type="number" name="results" value="{{ s.bus.results }}" min="1" max="5">
             </label>
           </div>
-          {% if stop_name %}<p class="note ok" style="margin:-8px 0 14px">{{ stop_name }}</p>{% endif %}
-
-          <label class="field">
-            <span>LED follows route</span>
-            <input type="text" name="led_route" value="{{ s.bus.led_route }}" placeholder="e.g. 219 (empty: LED stays green)" autocomplete="off">
-          </label>
           <div class="row">
             <label class="field">
               <span><i class="led r"></i> Red when due within</span>
@@ -369,7 +384,104 @@
     </p>
 {% endblock %}
 {% block scripts %}
+  <dialog id="stop-map" class="map-dialog" aria-labelledby="stop-map-title">
+    <div class="map-head">
+      <strong id="stop-map-title">Choose a bus stop</strong>
+      <button type="button" class="linkbtn" id="stop-map-close">Close</button>
+    </div>
+    <div id="stop-map-canvas" class="map-canvas"></div>
+    <p class="note map-status" id="stop-map-status">Move the map to your stop, then tap it.</p>
+  </dialog>
   <script>
+    // Bus stop picker: a map of nearby TfL stops (Leaflet + OpenStreetMap,
+    // loaded only when it's opened). Picking one fills the stop ID and
+    // lists its routes for the LED.
+    (() => {
+      const dialog = document.getElementById('stop-map');
+      const status = document.getElementById('stop-map-status');
+      const ledSelect = document.getElementById('led-route');
+      const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+      let map, layer, timer;
+      const shown = new Set();
+
+      function loadLeaflet() {
+        if (window.L) return Promise.resolve();
+        const css = Object.assign(document.createElement('link'), {rel: 'stylesheet',
+          href: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+          integrity: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=', crossOrigin: ''});
+        document.head.appendChild(css);
+        return new Promise((resolve, reject) => {
+          const js = Object.assign(document.createElement('script'), {
+            src: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+            integrity: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=', crossOrigin: '',
+            onload: resolve, onerror: reject});
+          document.head.appendChild(js);
+        });
+      }
+
+      function choose(stop) {
+        document.getElementById('stop-id').value = stop.id;
+        document.getElementById('stop-name').innerHTML = esc(stop.name) +
+          (stop.letter ? ' <span class="stop-letter">' + esc(stop.letter) + '</span>' : '') +
+          (stop.towards ? '<br><span class="note">towards ' + esc(stop.towards) + '</span>' : '');
+        const keep = ledSelect.value;
+        ledSelect.innerHTML = '<option value="">None: LED stays green</option>' +
+          stop.routes.map(r => '<option value="' + esc(r) + '">' + esc(r) + '</option>').join('');
+        ledSelect.value = stop.routes.includes(keep) ? keep : (stop.routes[0] || '');
+        dialog.close();
+        document.getElementById('stop-map-open').textContent = 'Change';
+      }
+
+      function popup(stop) {
+        const div = document.createElement('div');
+        div.className = 'stop-popup';
+        div.innerHTML = '<strong>' + esc(stop.name) + (stop.letter ? ' (' + esc(stop.letter) + ')' : '') + '</strong>' +
+          (stop.towards ? '<br>towards ' + esc(stop.towards) : '') +
+          '<div class="routes">' + stop.routes.map(r => '<span>' + esc(r) + '</span>').join('') + '</div>';
+        const btn = Object.assign(document.createElement('button'), {type: 'button', className: 'small', textContent: 'Use this stop'});
+        btn.addEventListener('click', () => choose(stop));
+        div.appendChild(btn);
+        return div;
+      }
+
+      async function loadStops() {
+        if (map.getZoom() < 15) { status.textContent = 'Zoom in to see bus stops.'; return; }
+        const c = map.getCenter();
+        status.textContent = 'Finding stops...';
+        try {
+          const resp = await fetch('{{ base }}/bus/stops?lat=' + c.lat.toFixed(4) + '&lon=' + c.lng.toFixed(4));
+          const stops = await resp.json();
+          if (!resp.ok) throw new Error(stops.error || resp.status);
+          for (const stop of stops) {
+            if (shown.has(stop.id)) continue;
+            shown.add(stop.id);
+            const current = stop.id === document.getElementById('stop-id').value;
+            L.marker([stop.lat, stop.lon], {icon: L.divIcon({className: 'stop-marker' + (current ? ' current' : ''),
+              html: esc(stop.letter || '•'), iconSize: [26, 26]}), title: stop.name})
+              .bindPopup(() => popup(stop)).addTo(layer);
+          }
+          status.textContent = stops.length ? 'Tap a stop to see its routes.' : 'No bus stops here: move the map.';
+        } catch (e) {
+          status.textContent = "Couldn't load stops: " + e.message;
+        }
+      }
+
+      document.getElementById('stop-map-open').addEventListener('click', async () => {
+        dialog.showModal();
+        if (map) { map.invalidateSize(); return; }
+        status.textContent = 'Loading the map...';
+        try { await loadLeaflet(); } catch (e) { status.textContent = "Couldn't load the map."; return; }
+        map = L.map('stop-map-canvas').setView({{ map_centre | tojson }}, 17);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19,
+          referrerPolicy: 'strict-origin-when-cross-origin',
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+        layer = L.layerGroup().addTo(map);
+        map.on('moveend', () => { clearTimeout(timer); timer = setTimeout(loadStops, 300); });
+        loadStops();
+      });
+      document.getElementById('stop-map-close').addEventListener('click', () => dialog.close());
+    })();
+
     // Keep the "LED follows" buttons showing the lines currently picked.
     document.querySelectorAll('select[data-slot]').forEach(sel => {
       sel.addEventListener('change', () => {

@@ -191,6 +191,7 @@ changing anything on the settings page never needs a reflash.
 | `GET /` | Browser | Your boards (or sign in) |
 | `GET/POST /signin` · `GET /auth/<token>` · `POST /signout` | Browser | Email sign-in link, session |
 | `GET/POST /pair` | Browser | Claim a board with its code |
+| `GET /b/<id>/bus/stops?lat=&lon=` | Browser (bus stop map) | Bus stops within 400 m: `[{"id", "name", "letter", "towards", "lat", "lon", "routes"}]`; the point is rounded to ~100 m and cached a day |
 | `GET/POST /b/<id>` | Browser | A board's settings page; saving validates everything |
 | `POST /b/<id>/share` · `POST /b/<id>/members/<user>/remove` · `…/owner` | Browser (owner) | Sharing; handing the board over |
 | `POST /b/<id>/remove` | Browser (owner) | Give the board up: back to pairing |
@@ -272,6 +273,12 @@ processes wouldn't share them. To try that locally:
 - TfL, Open-Meteo and Immich responses are cached in memory (arrivals 20s,
   line status 60s, weather 10 min). Keep any new outside call behind a
   cache, and skip it while the screen is off.
+- The bus stop map loads Leaflet 1.9.4 from unpkg (pinned, with SRI
+  hashes) and OpenStreetMap tiles in the visitor's browser, only when
+  **Choose on map** is opened. Stops come from our server
+  (`/b/<id>/bus/stops`, TfL behind the cache). TfL answers
+  `/StopPoint/<stop>` with the whole station area; `bus._find` picks the
+  stop itself out of its children.
 
 ## Working on the firmware
 

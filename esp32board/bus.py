@@ -62,12 +62,70 @@ def get_stop_name(stop_id):
     """e.g. "Clapham Common Station (Stop K)", or None if unknown."""
     if not stop_id:
         return None
-    data = tfl_get(f"/StopPoint/{stop_id}", ttl=24 * 3600)
+    data = _find(tfl_get(f"/StopPoint/{stop_id}", ttl=24 * 3600), stop_id)
     if not isinstance(data, dict):
         return None
     name = data.get("commonName") or stop_id
     indicator = data.get("indicator")
     return f"{name} ({indicator})" if indicator else name
+
+
+def _towards(stop):
+    for p in stop.get("additionalProperties") or []:
+        if p.get("key") == "Towards":
+            return p.get("value") or ""
+    return ""
+
+
+def _routes(stop):
+    """Route names, day routes first, in number order: 35, 88, 137, N137."""
+    names = {line.get("name", "") for line in stop.get("lines") or [] if line.get("name")}
+    return sorted(names, key=lambda n: (n.startswith("N") and n[1:].isdigit(), int("".join(c for c in n if c.isdigit()) or 0), n))
+
+
+def _find(data, stop_id):
+    """TfL answers /StopPoint/<stop> with the whole station area (e.g.
+    "Charing Cross" and all its stops); the stop itself is a child."""
+    if not isinstance(data, dict) or data.get("naptanId") in (None, stop_id):
+        return data
+    for child in data.get("children") or []:
+        found = _find(child, stop_id)
+        if isinstance(found, dict) and found.get("naptanId") == stop_id:
+            return found
+    return data
+
+
+def get_stop(stop_id):
+    """{"id", "name", "letter", "towards", "lat", "lon", "routes"} for a
+    stop, or None (cached a day, shared with get_stop_name)."""
+    if not stop_id:
+        return None
+    data = _find(tfl_get(f"/StopPoint/{stop_id}", ttl=24 * 3600), stop_id)
+    if not isinstance(data, dict) or "lat" not in data:
+        return None
+    return {"id": stop_id, "name": data.get("commonName") or stop_id, "letter": data.get("stopLetter") or "",
+            "towards": _towards(data), "lat": data["lat"], "lon": data["lon"], "routes": _routes(data)}
+
+
+def stops_near(lat, lon):
+    """Bus stops within about 400 m, nearest first, for the map picker.
+    The point is rounded to ~100 m so neighbouring requests share a cache
+    entry (kept a day: stops rarely change)."""
+    lat, lon = round(lat, 3), round(lon, 3)
+    data = tfl_get(f"/StopPoint?lat={lat}&lon={lon}&stopTypes=NaptanPublicBusCoachTram&radius=400&modes=bus",
+                   ttl=24 * 3600)
+    if not isinstance(data, dict):
+        return None
+    stops = []
+    for sp in data.get("stopPoints") or []:
+        if not sp.get("naptanId") or "lat" not in sp:
+            continue
+        routes = _routes(sp)
+        if not routes:
+            continue  # out of use
+        stops.append({"id": sp["naptanId"], "name": sp.get("commonName", ""), "letter": sp.get("stopLetter") or "",
+                      "towards": _towards(sp), "lat": sp["lat"], "lon": sp["lon"], "routes": routes})
+    return stops[:40]
 
 
 def stop_exists(stop_id):
