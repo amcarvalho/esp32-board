@@ -43,6 +43,7 @@ const char *resetReasonText() {
     case ESP_RST_WDT:      return "watchdog";
     case ESP_RST_BROWNOUT: return "brownout";  // the power supply dipped
     case ESP_RST_DEEPSLEEP: return "sleep";
+    case ESP_RST_USB:      return "usb";       // flashed (or reset) over USB
     default:               return "other";
   }
 }

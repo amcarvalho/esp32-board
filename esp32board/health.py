@@ -14,8 +14,9 @@ import time
 from . import boards, db, mailer, settings
 
 OFFLINE_AFTER = 15 * 60
-RESETS = {"power": "power on", "restart": "restarted itself", "crash": "crash", "watchdog": "froze (watchdog)",
-          "brownout": "power dip", "sleep": "woke from sleep", "other": "other"}
+RESETS = {"power": "plugged in", "restart": "restarted itself", "usb": "flashed over USB", "crash": "crashed",
+          "watchdog": "froze (watchdog)", "brownout": "power dip", "sleep": "woke from sleep", "other": "other"}
+TROUBLE = {"crash", "watchdog", "brownout"}  # worth a second look on the admin page
 
 
 def parse(header):
@@ -53,6 +54,26 @@ def _duration(seconds):
     if seconds < 172800:
         return f"{seconds // 3600} h"
     return f"{seconds // 86400} days"
+
+
+def details(health_json):
+    """For the admin page: {"signal", "rssi", "bars" (0-4), "free_kb",
+    "uptime", "started", "trouble"}; keys missing when not reported."""
+    try:
+        h = json.loads(health_json or "{}")
+    except ValueError:
+        return {}
+    out = {}
+    if signal(h.get("rssi")):
+        out.update(signal=signal(h["rssi"]).capitalize(), rssi=h["rssi"],
+                   bars={"excellent": 4, "good": 3, "fair": 2, "weak": 1}[signal(h["rssi"])])
+    if "heap" in h:
+        out["free_kb"] = h["heap"] // 1024
+    if "up" in h:
+        out["uptime"] = _duration(h["up"])
+    if "reset" in h:
+        out.update(started=RESETS[h["reset"]], trouble=h["reset"] in TROUBLE)
+    return out
 
 
 def describe(health_json):

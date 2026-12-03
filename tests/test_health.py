@@ -31,7 +31,9 @@ def test_admin_and_owner_see_it(client):
     check_in(client)
     with mock.patch.dict(os.environ, {"ADMIN_EMAILS": OWNER}):
         page = client.get("/admin").get_data(as_text=True)
-    assert "Wi-Fi good (-61 dBm) · 138 KB free · up 2 h · last start: power dip" in page
+    assert 'class="pill online">Online' in page and "bars bars-3" in page and "Good" in page
+    assert "-61 dBm" in page and "138 KB free" in page
+    assert '2 h <span class="err-text">· power dip' in page   # a power dip is worth a look
     with mock.patch.object(requests, "get", FakeTfl()):
         assert "Wi-Fi signal: good." in client.get(PAGE).get_data(as_text=True)
 

@@ -5,45 +5,63 @@
     <h1>Admin</h1>
     <p class="sub">Every board on this server, and the firmware they run.</p>
 
-    <section>
-      <h2>Boards</h2>
-      <ul class="people admin-list">
-        {% for b in boards %}
-          <li>
-            <span>
-              <strong>{{ b.name or "Board " ~ b.code }}</strong>{% if b.name %} <span class="mono note">{{ b.code }}</span>{% endif %}<br>
-              <span class="note">
-                {{ b.owner or "not paired" }}{% if b.people > 1 %} + {{ b.people - 1 }} more{% endif %}
-                · {{ b.mode }} · {{ b.seen }}
-              </span><br>
-              <span class="note">
-                firmware <span class="mono">{{ b.firmware or "?" }}</span>
-                {% if b.failed %}<span class="err-text">· couldn't install {{ b.failed }}</span>{% endif %}
-              </span>
-              {% if b.health %}<br><span class="note">{{ b.health }}</span>{% endif %}
-              {% if b.resetting %}<br><span class="err-text">Factory reset at its next check-in</span>{% endif %}
-            </span>
-            <span class="role">
-              {% if not b.resetting %}
-                <form method="post" action="/admin/boards/{{ b.id }}/reset" class="inline"
-                      onsubmit="return confirm('Factory reset {{ b.code }}? It forgets its Wi-Fi, ID and settings and needs setting up again on the spot.')">
-                  <button type="submit" class="linkbtn">Reset</button>
-                </form> ·
-              {% endif %}
-              <form method="post" action="/admin/boards/{{ b.id }}/delete" class="inline"
-                    onsubmit="return confirm('Delete {{ b.code }}? Its owner, people and settings are forgotten. If it\'s still running it shows a pairing screen.')">
-                <button type="submit" class="linkbtn">Delete</button>
-              </form>
-            </span>
-          </li>
-        {% else %}
-          <li class="note">No boards yet.</li>
-        {% endfor %}
-      </ul>
-    </section>
+    <h2 class="section-title">Boards <span class="count">{{ boards | length }}</span></h2>
+    {% for b in boards %}
+      <section class="board-card">
+        <div class="bc-head">
+          <div class="bc-name">
+            <strong>{{ b.name or "Board " ~ b.code }}</strong>
+            {% if b.name %}<span class="mono bc-id">{{ b.code }}</span>{% endif %}
+          </div>
+          <span class="pill {{ b.status }}">{{ {"online": "Online", "offline": "Offline", "never": "Never seen", "resetting": "Resetting"}[b.status] }}</span>
+        </div>
 
+        <dl class="facts">
+          <dt>Owner</dt>
+          <dd>{% if b.owner %}{{ b.owner }}{% if b.people > 1 %} <span class="dim">+ {{ b.people - 1 }}</span>{% endif %}{% else %}<span class="dim">Not paired</span>{% endif %}</dd>
+          <dt>Showing</dt>
+          <dd>{{ b.display }}</dd>
+          <dt>Last check-in</dt>
+          <dd>{{ b.last }}{% if b.via %} <span class="dim">· {{ b.via }}</span>{% endif %}</dd>
+          <dt>Firmware</dt>
+          <dd><span class="mono">{{ b.firmware or "?" }}</span>{% if b.failed %} <span class="err-text">· couldn't install {{ b.failed }}</span>{% endif %}</dd>
+          {% set d = b.details %}
+          {% if d.signal %}
+            <dt>Wi-Fi</dt>
+            <dd><span class="bars bars-{{ d.bars }}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{{ d.signal }} <span class="dim">· {{ d.rssi }} dBm</span></dd>
+          {% endif %}
+          {% if d.free_kb is defined %}
+            <dt>Memory</dt>
+            <dd>{{ d.free_kb }} KB free</dd>
+          {% endif %}
+          {% if d.uptime %}
+            <dt>Running</dt>
+            <dd>{{ d.uptime }}{% if d.started %} <span class="{{ 'err-text' if d.trouble else 'dim' }}">· {{ d.started }}</span>{% endif %}</dd>
+          {% endif %}
+        </dl>
+
+        {% if b.status == "resetting" %}
+          <p class="note bc-note">Factory reset at its next check-in: it erases its Wi-Fi and ID and restarts in setup.</p>
+        {% endif %}
+        <div class="bc-actions">
+          {% if b.status != "resetting" %}
+            <form method="post" action="/admin/boards/{{ b.id }}/reset"
+                  onsubmit="return confirm('Factory reset {{ b.code }}? It forgets its Wi-Fi, ID and settings and needs setting up again on the spot.')">
+              <button type="submit" class="small">Factory reset</button>
+            </form>
+          {% endif %}
+          <form method="post" action="/admin/boards/{{ b.id }}/delete"
+                onsubmit="return confirm('Delete {{ b.code }}? Its owner, people and settings are forgotten. If it\'s still running it shows a pairing screen.')">
+            <button type="submit" class="small danger-small">Delete</button>
+          </form>
+        </div>
+      </section>
+    {% else %}
+      <section><p class="note">No boards yet.</p></section>
+    {% endfor %}
+
+    <h2 class="section-title">Firmware</h2>
     <section>
-      <h2>Firmware</h2>
       <p class="hint">A push to main uploads a new release, which every board installs at its next check-in. To go back, use an older one.</p>
       <ul class="people">
         {% for r in releases %}

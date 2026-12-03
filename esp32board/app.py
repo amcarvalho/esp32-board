@@ -151,6 +151,20 @@ def signout():
     return resp
 
 
+def _ago(ts):
+    """"12s ago", "5 min ago", "3 h ago", "2 Dec 14:05", or "never"."""
+    if not ts:
+        return "never"
+    ago = int(time.time() - ts)
+    if ago < 60:
+        return f"{ago}s ago"
+    if ago < 3600:
+        return f"{ago // 60} min ago"
+    if ago < 86400:
+        return f"{ago // 3600} h ago"
+    return time.strftime("%-d %b %H:%M", time.localtime(ts))
+
+
 def _seen_text(ts, via):
     if not ts:
         return "never checked in"
@@ -216,8 +230,17 @@ def admin():
         abort(404)
     clean_up_stale_boards()
     rows = []
+    now = time.time()
     for b in boards.every_board():
+        seen = b["last_seen_at"]
+        mode = json.loads(b["settings"]).get("mode", "?")
         rows.append({
+            "status": ("resetting" if b["reset_requested"] else "never" if not seen
+                       else "online" if now - seen < 120 else "offline"),
+            "display": MODES[mode]["icon"] + " " + MODES[mode]["name"] if mode in MODES else mode,
+            "details": board_health.details(b["health"]),
+            "last": _ago(seen),
+            "via": {"home": "home network", "public": "internet"}.get(b["last_via"], ""),
             "id": b["id"], "code": boards.format_id(b["id"]), "name": b["name"],
             "owner": b["owner"], "people": b["people"],
             "mode": json.loads(b["settings"]).get("mode", "?"),
