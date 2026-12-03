@@ -78,6 +78,8 @@ COLUMNS = [
     ("boards", "firmware", "TEXT"),
     ("boards", "firmware_failed", "TEXT"),
     ("boards", "reset_requested", "REAL"),   # an admin asked for a factory reset
+    ("boards", "health", "TEXT"),            # the board's last X-Board-Health, as JSON
+    ("boards", "offline_alerted", "REAL"),   # when its owner was told it went offline
 ]
 
 _init_lock = threading.Lock()

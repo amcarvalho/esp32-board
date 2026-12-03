@@ -12,6 +12,7 @@ from pathlib import Path
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
 from . import accounts, boards, firmware, limits, mailer, photo, preview, secretbox
+from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop_name
 from .forms import _parse_form
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immich_albums, next_photo
@@ -222,6 +223,7 @@ def admin():
             "firmware": b["firmware"], "failed": b["firmware_failed"],
             "seen": _seen_text(b["last_seen_at"], b["last_via"]),
             "resetting": bool(b["reset_requested"]),
+            "health": board_health.describe(b["health"]),
         })
     return render_template("admin.html", boards=rows, releases=firmware.releases(), current=firmware.current())
 
@@ -270,6 +272,15 @@ def forget_board(board_id, why):
     return gone
 
 
+def board_link(board_id):
+    """A board's settings page, for emails (no request, so no url_for)."""
+    return f"{public_base_url()}/b/{board_id}"
+
+
+def public_base_url():
+    return os.getenv("PUBLIC_BASE_URL", "").rstrip("/") or "http://localhost:8000"
+
+
 def clean_up_stale_boards():
     for board_id in boards.stale_unpaired():
         forget_board(board_id, f"unpaired and not seen for {boards.UNPAIRED_DAYS} days")
@@ -287,6 +298,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         board_code=boards.format_id(board_id),
         board_name=board["name"],
         board_firmware=board.get("firmware"),
+        wifi_signal=board_health.wifi_signal(board.get("health")),
         board_label=board["name"] or f"Board {boards.format_id(board_id)}",
         is_owner=is_owner,
         members=boards.members(board_id) if is_owner else [],
@@ -482,6 +494,7 @@ def api_display():
         return jsonify({"reset": True})
     boards.seen(board_id, request.headers.get("X-Board-Via"))
     firmware.report(board_id, request.headers.get("X-Firmware"), request.headers.get("X-Firmware-Failed"))
+    board_health.record(board_id, request.headers.get("X-Board-Health"))
     settings = load_settings(board_id)
     body = {"wake_minutes": settings["general"]["wake_minutes"]}
     if preview_state(board_id)["requested"]:

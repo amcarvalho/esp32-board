@@ -97,6 +97,8 @@ DEFAULT_SETTINGS = {
         # Displays the BOOT button rotates through (in MODES order). The
         # one showing ("mode") is always one of these.
         "displays": list(MODES),
+        # Email the owner if the board stops checking in for 15 minutes.
+        "offline_email": True,
     },
     "bus": {
         "stop_id": os.getenv("TFL_STOP_ID", ""),

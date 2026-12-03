@@ -187,5 +187,7 @@ def _parse_form(form, current, allow_private=False):
         general["wake_minutes"] = value
     except ValueError:
         errors.append("Button wake time must be a whole number of minutes from 1 to 60.")
+    if "offline_email_shown" in form:  # the owner's checkbox was on the page
+        general["offline_email"] = form.get("offline_email") == "on"
 
     return s, errors

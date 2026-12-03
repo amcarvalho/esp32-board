@@ -23,6 +23,28 @@ void beginRequest(HTTPClient &http, const String &url) {
   http.addHeader("Authorization", "Bearer " + boardSecret);  // proves it's really this board
   http.addHeader("X-Firmware", FW_VERSION);
   if (otaFailed.length()) http.addHeader("X-Firmware-Failed", otaFailed);
+  http.addHeader("X-Board-Health", healthText());
+}
+
+// Wi-Fi signal, free memory, uptime and why it last restarted, for the
+// admin page: "rssi=-58;heap=141000;up=3600;reset=power".
+String healthText() {
+  return "rssi=" + String(WiFi.RSSI()) + ";heap=" + String(ESP.getFreeHeap()) +
+         ";up=" + String(millis() / 1000) + ";reset=" + resetReason;
+}
+
+const char *resetReasonText() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:  return "power";
+    case ESP_RST_SW:       return "restart";   // updates, Wi-Fi changes
+    case ESP_RST_PANIC:    return "crash";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:      return "watchdog";
+    case ESP_RST_BROWNOUT: return "brownout";  // the power supply dipped
+    case ESP_RST_DEEPSLEEP: return "sleep";
+    default:               return "other";
+  }
 }
 
 // Quick reachability check: GET <root>/health within a couple of seconds.

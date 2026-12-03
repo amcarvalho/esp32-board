@@ -20,6 +20,7 @@
                 firmware <span class="mono">{{ b.firmware or "?" }}</span>
                 {% if b.failed %}<span class="err-text">· couldn't install {{ b.failed }}</span>{% endif %}
               </span>
+              {% if b.health %}<br><span class="note">{{ b.health }}</span>{% endif %}
               {% if b.resetting %}<br><span class="err-text">Factory reset at its next check-in</span>{% endif %}
             </span>
             <span class="role">

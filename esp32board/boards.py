@@ -86,7 +86,7 @@ def get(board_id):
 def seen(board_id, via):
     """Record a check-in (when, and over which address)."""
     with db.connect() as conn:
-        conn.execute("UPDATE boards SET last_seen_at = ?, last_via = ? WHERE id = ?",
+        conn.execute("UPDATE boards SET last_seen_at = ?, last_via = ?, offline_alerted = NULL WHERE id = ?",
                      (time.time(), via if via in ("home", "public") else None, board_id))
 
 

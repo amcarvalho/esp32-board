@@ -207,6 +207,7 @@ const unsigned long FACTORY_RESET_HOLD_MS = 20000;   // held this long: new boar
 // ---- registration and pairing ----
 bool registered = false;   // the server knows this board's ID and secret
 int lastHttpCode = 0;
+const char *resetReason = "unknown";  // why the board last started, sent in X-Board-Health
 String pairKey;            // pairing screen drawn for this code + address
 
 // ---- firmware updates (ota.ino) ----
@@ -468,6 +469,7 @@ void setup() {
 #endif
   serverRoot = homeRoot;
 
+  resetReason = resetReasonText();
   otaStart();           // before Wi-Fi, which can wait forever
   WiFi.mode(WIFI_STA);  // radio on first: the ID is made from real randomness
   loadIdentity();
