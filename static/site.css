@@ -208,3 +208,4 @@ button.danger:hover { background: var(--err); color: #fff; filter: none; }
 .err-text { color: var(--err); }
 .admin-list li { align-items: flex-start; }
 .topbar a { color: var(--accent); text-decoration: none; }
+.admin-list .role { white-space: nowrap; }
