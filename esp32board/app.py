@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, boards, firmware, mailer, photo, preview, secretbox
+from . import accounts, boards, firmware, limits, mailer, photo, preview, secretbox
 from .bus import bus_led, get_next_buses, get_stop_name
 from .forms import _parse_form
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immich_albums, next_photo
@@ -46,6 +46,24 @@ def client_ip():
 
 
 # ================= PEOPLE =================
+# Nothing bigger than a firmware image (3.2 MB) is ever sent here.
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
+
+# Public endpoints, per visitor: (limit, window in seconds).
+PAIR_WRONG = (10, 15 * 60)     # wrong pairing codes
+REGISTER_NEW = (10, 60 * 60)   # new board IDs (a household registers one or two)
+
+
+@app.after_request
+def security_headers(resp):
+    """No framing (the pages have buttons that remove boards), no MIME
+    sniffing, and no sign-in link in the Referer."""
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    return resp
+
+
 def current_user():
     if "user_id" not in g:
         g.user_id = accounts.user_for_session(request.cookies.get(SESSION_COOKIE))
@@ -163,9 +181,14 @@ def home():
 @signed_in
 def pair():
     code = boards.clean_code(request.values.get("code"))
+    wrong_key = f"pair:{client_ip()}"
+    if code and limits.blocked(wrong_key, *PAIR_WRONG):
+        return render_template("pair.html", code="", board_label=None,
+                               error="Too many wrong codes. Try again in a few minutes."), 429
     if request.method == "POST":
         board_id = boards.claim(code, current_user())
         if not board_id:
+            limits.note(wrong_key)
             return render_template("pair.html", code=boards.format_code(code) if code else "", board_label=None,
                                    error="That code didn't work: it may have expired. Check the board's screen for the current one."), 400
         return redirect(url_for("board_page", board_id=board_id))
@@ -175,6 +198,7 @@ def pair():
         if board_id:
             board_label = f"Board {boards.format_id(board_id)}"
         else:
+            limits.note(wrong_key)
             error = "That code didn't work: it may have expired. Check the board's screen for the current one."
     return render_template("pair.html", code=boards.format_code(code) if len(code) == 8 else code,
                            board_label=board_label, error=error)
@@ -297,7 +321,7 @@ def board_page(board_id):
     board_for_person(board_id)
     current = load_settings(board_id)
     if request.method == "POST":
-        new, errors = _parse_form(request.form, current)
+        new, errors = _parse_form(request.form, current, allow_private=is_admin())
         if errors:
             return _render_board(board_id, new, errors=errors, status=400)
         save_settings(board_id, new)
@@ -418,7 +442,10 @@ def board_api(view):
 @app.route("/api/board/register", methods=["POST"])
 def api_register():
     data = request.get_json(silent=True) or {}
-    result = boards.register(str(data.get("id", "")), str(data.get("secret", "")))
+    board_id = str(data.get("id", ""))
+    if not boards.get(board_id) and not limits.hit((f"register:{client_ip()}", *REGISTER_NEW)):
+        return jsonify({"error": "too many new boards from here: try again later"}), 429
+    result = boards.register(board_id, str(data.get("secret", "")))
     status = {"created": 201, "ok": 200, "invalid": 400, "taken": 403}[result]
     if result == "created":
         clean_up_stale_boards()  # a new board may be an old one that was reset offline
@@ -514,6 +541,8 @@ def api_photo_next():
 @app.route("/api/board/photo/<asset_id>.rgb565")
 @board_api
 def api_photo_pixels(asset_id):
+    if not photo.ASSET_ID_RE.match(asset_id):
+        abort(404)
     try:
         pixels = photo.photo_pixels(g.board_id, load_settings(g.board_id), asset_id)
     except (ImmichError, OSError) as e:

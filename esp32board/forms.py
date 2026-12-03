@@ -11,7 +11,7 @@ from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, TUBE_LAYOUTS
 from .weather import describe_location, geocode
 
-def _parse_form(form, current):
+def _parse_form(form, current, allow_private=False):
     """Settings from a submitted form, plus a list of problems."""
     s = copy.deepcopy(current)
     errors = []
@@ -133,6 +133,11 @@ def _parse_form(form, current):
         url = form.get("immich_url", "").strip().rstrip("/")
         if url and not url.startswith(("http://", "https://")):
             errors.append("The Immich address should start with http:// or https://.")
+        elif (url and url != current["photo"]["immich_url"] and not allow_private
+              and photo_mod.private_address(url)):
+            # The server would be reaching into its own network for whoever asked.
+            errors.append("Use your Immich server's internet address: this server can't reach "
+                          "addresses on a private network.")
         else:
             photo["immich_url"] = url
         new_key = form.get("immich_key", "").strip()

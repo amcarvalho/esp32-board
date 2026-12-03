@@ -1,8 +1,12 @@
 """Photo display: picking photos from Immich and converting them for the board."""
 
 import io
+import ipaddress
 import random
+import re
+import socket
 import time
+import urllib.parse
 from datetime import datetime
 
 import requests
@@ -45,6 +49,23 @@ def state(board_id):
 def immich_ready(cfg):
     """True when this board's photo settings have an Immich address and key."""
     return bool(cfg.get("immich_url") and cfg.get("immich_key"))
+
+
+ASSET_ID_RE = re.compile(r"^[0-9A-Za-z-]{1,64}$")  # Immich asset IDs are UUIDs; nothing that changes the path
+
+
+def private_address(url):
+    """True if the URL's host is, or resolves to, a private, loopback,
+    link-local or otherwise non-public address. Unresolvable: False (the
+    connection check then fails anyway)."""
+    host = urllib.parse.urlsplit(url).hostname
+    if not host:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except (socket.gaierror, UnicodeError):
+        return False
+    return any(not ipaddress.ip_address(info[4][0].split("%")[0]).is_global for info in infos)
 
 
 class ImmichError(Exception):

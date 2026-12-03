@@ -49,7 +49,9 @@ def email_of(user_id):
 
 def safe_next(url):
     """Only redirect within this site."""
-    return url if url and url.startswith("/") and not url.startswith("//") else "/"
+    # Browsers treat a backslash after the first slash as a slash: another site.
+    ok = url and url.startswith("/") and not url.startswith("//") and "\\" not in url
+    return url if ok else "/"
 
 
 def make_login_token(email, next_url="/"):

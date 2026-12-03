@@ -494,3 +494,56 @@ def test_only_your_own_boards_can_be_copied(client):
     assert boards.source_settings(accounts.user_for_email("partner@example.com"), f"b:{BOARD}") is None
     for bad in ("", "x:1", "s:abc", "s:999", f"b:{BOARD}"):
         assert boards.source_settings(accounts.user_for_email("partner@example.com"), bad) is None
+
+
+# ---------- public endpoints: limits and hardening ----------
+
+def test_wrong_pairing_codes_are_limited(client):
+    register(client, OTHER_BOARD, OTHER_SECRET)
+    for _ in range(10):
+        assert client.post("/pair", data={"code": "WRONG123"}).status_code == 400
+    # Even the right code is refused for a while now.
+    good = boards.pairing_code(OTHER_BOARD)
+    assert client.post("/pair", data={"code": good}).status_code == 429
+    assert client.get(f"/pair?code={good}").status_code == 429
+    assert not boards.has_owner(OTHER_BOARD)
+
+
+def test_new_boards_are_limited_per_visitor(fresh):
+    for i in range(10):
+        assert register(fresh, f"3333333{i}", "ef" * 32).status_code == 201
+    assert register(fresh, "44444444", "ef" * 32).status_code == 429
+    assert register(fresh, "33333330", "ef" * 32).status_code == 200   # known boards still check in
+    assert register(fresh, "44444444", "ef" * 32,).status_code == 429
+    assert fresh.post("/api/board/register", json={"id": "55555555", "secret": "ef" * 32},
+                      headers={"CF-Connecting-IP": "203.0.113.9"}).status_code == 201
+
+
+def test_private_immich_addresses_only_for_admins(client):
+    def save(url):
+        form = _form(mode="photo", immich_url=url, immich_key="test-key", photo_source="memories")
+        albums = mock.Mock(status_code=200, ok=True, **{"json.return_value": []})
+        with mock.patch.object(requests, "request", return_value=albums):
+            return client.post(PAGE, data=form)
+    for url in ("http://192.168.1.78:2283", "http://127.0.0.1", "http://localhost:2283", "http://[::1]",
+                "http://169.254.169.254", "http://10.0.0.5"):
+        resp = save(url)
+        assert resp.status_code == 400 and "private network" in resp.get_data(as_text=True), url
+    with mock.patch.dict(os.environ, {"ADMIN_EMAILS": OWNER}):
+        assert save("http://192.168.1.78:2283").status_code == 302
+    assert settings.load_settings(BOARD)["photo"]["immich_url"] == "http://192.168.1.78:2283"
+    # Saving other settings later, as a member who isn't an admin, keeps it.
+    assert save("http://192.168.1.78:2283").status_code == 302
+
+
+def test_safe_next_stays_on_this_site():
+    for bad in ("//evil.com", "/\\evil.com", "/\\/evil.com", "https://evil.com", "", None):
+        assert accounts.safe_next(bad) == "/"
+    assert accounts.safe_next("/b/K7M29QX4?x=1") == "/b/K7M29QX4?x=1"
+
+
+def test_security_headers_and_size_limit(client):
+    resp = client.get("/signin")
+    assert resp.headers["X-Frame-Options"] == "DENY" and resp.headers["Referrer-Policy"] == "same-origin"
+    assert client.post("/api/board/preview", data=b"\0" * (5 * 1024 * 1024), headers=AUTH).status_code == 413
+    assert client.get("/api/board/photo/..%2F..%2Fx.rgb565", headers=AUTH).status_code == 404

@@ -9,19 +9,16 @@ per visitor: otherwise anyone could use the server to send mail.
 """
 
 import os
-import threading
-import time
 
 import requests
+
+from . import limits
 
 RESEND_URL = "https://api.resend.com/emails"
 
 # (limit, window in seconds)
 PER_EMAIL = (3, 15 * 60)
 PER_IP = (10, 60 * 60)
-
-_sent = {}  # key -> list of send times; one worker, so in memory is fine
-_lock = threading.Lock()
 
 
 def configured():
@@ -31,23 +28,12 @@ def configured():
 def allow(email, ip, now=None):
     """Record a sign-in request; False if this address or visitor has
     asked for too many links recently."""
-    now = time.time() if now is None else now
-    keys = [(f"email:{email}", PER_EMAIL), (f"ip:{ip}", PER_IP)]
-    with _lock:
-        for key, (limit, window) in keys:
-            recent = [t for t in _sent.get(key, []) if now - t < window]
-            _sent[key] = recent
-            if len(recent) >= limit:
-                return False
-        for key, _ in keys:
-            _sent[key].append(now)
-    return True
+    return limits.hit((f"email:{email}", *PER_EMAIL), (f"ip:{ip}", *PER_IP), now=now)
 
 
 def reset():
     """Forget the rate-limit history (tests)."""
-    with _lock:
-        _sent.clear()
+    limits.reset()
 
 
 def send_sign_in(email, link):
