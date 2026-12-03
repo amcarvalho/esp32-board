@@ -902,3 +902,10 @@ def test_health_reports_the_commit(fresh, tmp_path):
     (tmp_path / "COMMIT").write_text("abc123\n")
     with mock.patch.object(server, "ROOT", tmp_path):
         assert fresh.get("/health").get_json()["commit"] == "abc123"
+
+
+def test_stylesheet_url_changes_with_the_file(fresh):
+    import hashlib
+    with open(os.path.join(ROOT, "static", "site.css"), "rb") as f:
+        version = hashlib.sha256(f.read()).hexdigest()[:10]
+    assert f'/static/site.css?v={version}"' in fresh.get("/signin").get_data(as_text=True)

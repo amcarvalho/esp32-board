@@ -84,7 +84,20 @@ def is_admin():
 @app.context_processor
 def template_globals():
     uid = current_user()
-    return {"user_email": accounts.email_of(uid) if uid else None, "is_admin": is_admin()}
+    return {"user_email": accounts.email_of(uid) if uid else None, "is_admin": is_admin(), "css_version": CSS_VERSION}
+
+
+def _file_version(path):
+    """A short fingerprint of a static file, for its URL (?v=...): browsers
+    and Cloudflare may keep static files for hours, but a changed file
+    gets a new URL, so a new release's styles show straight away."""
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()[:10]
+    except OSError:
+        return "0"
+
+
+CSS_VERSION = _file_version(ROOT / "static" / "site.css")
 
 
 def signed_in(view):
