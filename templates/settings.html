@@ -318,8 +318,22 @@
             </div>
             <p class="note">They sign in with that email and the board appears in their list. They can change its settings but not share it. To hand the board over, share it with them and make them the owner.</p>
 
+            {% if copy_sources %}
+              <h2 style="margin-top:18px">Copy settings from another board</h2>
+              <div class="inline-row">
+                <select name="source" form="copy-form" aria-label="Board to copy from">
+                  {% for src in copy_sources %}
+                    <option value="{{ src.key }}">{{ src.label }}{% if src.note %} ({{ src.note }}){% endif %}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" form="copy-form"
+                        onclick="return confirm('Replace this board\'s displays, schedule, places and Immich details with the other board\'s?')">Copy</button>
+              </div>
+              <p class="note">For a replacement or a second board: everything except its name and the people it's shared with. Boards you reset, deleted or gave away are kept here for 90 days.</p>
+            {% endif %}
+
             <h2 style="margin-top:18px">Give this board away</h2>
-            <p class="note">Removing it forgets its settings, the people it's shared with and your Immich key. It shows a pairing screen for its next owner.</p>
+            <p class="note">Removing it forgets its settings, the people it's shared with and your Immich key. It shows a pairing screen for its next owner. You can still copy its settings to another of your boards for 90 days.</p>
             <button type="submit" class="danger" form="remove-form"
                     onclick="return confirm('Remove this board from your account? Its settings and Immich key are deleted, and it shows a pairing screen for its next owner.')">Remove this board</button>
           {% endif %}
@@ -332,6 +346,7 @@
       <form method="post" action="{{ base }}/share" id="share-form"></form>
       <form method="post" id="member-form"></form>
       <form method="post" action="{{ base }}/remove" id="remove-form"></form>
+      <form method="post" action="{{ base }}/copy" id="copy-form"></form>
     {% endif %}
 
     <p class="foot">

@@ -18,7 +18,7 @@ from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immic
 from .preview import SCREEN_H, SCREEN_W, preview_status_body, rgb565_to_png
 from .preview import state as preview_state
 from .schedule import schedule_on, screen_summary
-from .settings import DAY_NAMES, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, load_settings, save_settings
+from .settings import DAY_NAMES, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, load_settings, normalize, save_settings
 from .tube import get_tube_status, tube_led
 from .weather import describe_location, get_weather, weather_led
 
@@ -266,6 +266,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         board_label=board["name"] or f"Board {boards.format_id(board_id)}",
         is_owner=is_owner,
         members=boards.members(board_id) if is_owner else [],
+        copy_sources=boards.copy_sources(current_user(), board_id) if is_owner else [],
         s=settings,
         modes=MODES,
         lines=LINES,
@@ -304,6 +305,24 @@ def board_page(board_id):
             boards.rename(board_id, request.form["board_name"])
         return redirect(url_for("board_page", board_id=board_id, saved=1))
     return _render_board(board_id, current, saved=request.args.get("saved") == "1")
+
+
+@app.route("/b/<board_id>/copy", methods=["POST"])
+@signed_in
+def copy_settings(board_id):
+    """Replace this board's settings (displays, schedule, places, Immich)
+    with those of another board the person owns, or owned. Not the name."""
+    board_for_person(board_id, owner_only=True)
+    text = boards.source_settings(current_user(), request.form.get("source"))
+    if text is None:
+        abort(404)
+    try:
+        saved = json.loads(text)
+    except ValueError:
+        saved = None
+    save_settings(board_id, normalize(saved))
+    photo.forget(board_id)  # start the photo display afresh with the new album
+    return redirect(url_for("board_page", board_id=board_id, saved=1))
 
 
 @app.route("/b/<board_id>/share", methods=["POST"])

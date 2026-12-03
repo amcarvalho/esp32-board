@@ -55,6 +55,15 @@ CREATE TABLE IF NOT EXISTS firmware_current (   -- the release boards should run
     id       INTEGER PRIMARY KEY CHECK (id = 1),
     version  TEXT NOT NULL REFERENCES firmware_releases(version)
 );
+CREATE TABLE IF NOT EXISTS saved_settings (     -- an owner's board that was reset, deleted or given away
+    id        INTEGER PRIMARY KEY,
+    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    board_id  TEXT NOT NULL,                     -- the board they came from (gone, or someone else's now)
+    name      TEXT NOT NULL DEFAULT '',
+    settings  TEXT NOT NULL,                     -- as in boards.settings (Immich key still encrypted)
+    saved_at  REAL NOT NULL,
+    UNIQUE (user_id, board_id)
+);
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash  TEXT PRIMARY KEY,
     user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

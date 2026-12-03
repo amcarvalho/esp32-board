@@ -433,3 +433,64 @@ def test_unowned_boards_not_seen_for_30_days_are_cleaned_up(client):
     assert register(client, "33333333", "ef" * 32).status_code == 201
     assert boards.get(OTHER_BOARD) is None
     assert boards.get(BOARD) and boards.get("33333333")
+
+
+# ---------- copying settings between boards ----------
+
+def pair_other(c):
+    """OTHER_BOARD, registered and paired to the signed-in person."""
+    register(c, OTHER_BOARD, OTHER_SECRET)
+    assert c.post("/pair", data={"code": boards.pairing_code(OTHER_BOARD)}).status_code == 302
+
+
+def weather_settings(board):
+    s = settings.load_settings(board)
+    s["mode"] = "weather"
+    s["general"]["displays"] = ["weather", "bus"]
+    s["photo"]["immich_key"] = secretbox.encrypt("immich-key")
+    settings.save_settings(board, s)
+
+
+def test_copy_settings_from_another_board(client):
+    weather_settings(BOARD)
+    boards.rename(BOARD, "Kitchen")
+    pair_other(client)
+    page = client.get(f"/b/{OTHER_BOARD}").get_data(as_text=True)
+    assert "Copy settings from another board" in page and 'value="b:K7M29QX4">Kitchen<' in page
+    assert client.post(f"/b/{OTHER_BOARD}/copy", data={"source": f"b:{BOARD}"}).status_code == 302
+    copied = settings.load_settings(OTHER_BOARD)
+    assert copied["mode"] == "weather" and secretbox.decrypt(copied["photo"]["immich_key"]) == "immich-key"
+    assert boards.get(OTHER_BOARD)["name"] == ""  # not the name
+
+
+def test_settings_of_a_reset_board_are_kept_for_its_owner(client):
+    weather_settings(BOARD)
+    client.post("/api/board/forget", headers=AUTH)   # BOOT held 20 s
+    pair_other(client)                               # it comes back as a new board
+    page = client.get(f"/b/{OTHER_BOARD}").get_data(as_text=True)
+    assert "Board K7M2-9QX4 (reset or removed" in page
+    key = boards.copy_sources(accounts.user_for_email(OWNER), OTHER_BOARD)[0]["key"]
+    assert key.startswith("s:")
+    assert client.post(f"/b/{OTHER_BOARD}/copy", data={"source": key}).status_code == 302
+    assert settings.load_settings(OTHER_BOARD)["mode"] == "weather"
+    # Kept for 90 days, then gone.
+    with mock.patch.object(time, "time", return_value=time.time() + 91 * 86400):
+        assert boards.copy_sources(accounts.user_for_email(OWNER), OTHER_BOARD) == []
+
+
+def test_only_your_own_boards_can_be_copied(client):
+    weather_settings(BOARD)
+    pair_other(client)
+    client.post("/signout")
+    sign_in(client, "partner@example.com")
+    assert client.post(PAGE + "/copy", data={"source": f"b:{OTHER_BOARD}"}).status_code == 404  # not their board
+    client.post("/signout")
+    sign_in(client, OWNER)
+    boards.add_member(OTHER_BOARD, accounts.user_for_email("partner@example.com"))
+    client.post("/signout")
+    sign_in(client, "partner@example.com")
+    # A member can open OTHER_BOARD but can't copy onto it, nor copy the owner's boards elsewhere.
+    assert client.post(f"/b/{OTHER_BOARD}/copy", data={"source": f"b:{BOARD}"}).status_code == 404
+    assert boards.source_settings(accounts.user_for_email("partner@example.com"), f"b:{BOARD}") is None
+    for bad in ("", "x:1", "s:abc", "s:999", f"b:{BOARD}"):
+        assert boards.source_settings(accounts.user_for_email("partner@example.com"), bad) is None

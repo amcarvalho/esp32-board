@@ -22,6 +22,7 @@ SECRET_RE = re.compile(r"^[0-9a-f]{64}$")
 PAIR_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"  # no 0/O, 1/I/L, U
 PAIR_SECONDS = 15 * 60  # a pairing code lasts 15 minutes, then changes
 UNPAIRED_DAYS = 30      # an unowned board not seen for this long is cleaned up
+SAVED_DAYS = 90         # an owner can copy a gone board's settings for this long
 
 
 def _hash(secret):
@@ -152,6 +153,7 @@ def release(board_id):
     Immich key), no name. It shows the pairing screen at its next
     check-in, ready for its next owner."""
     with db.connect() as conn:
+        _keep_for_owner(conn, board_id)
         conn.execute("DELETE FROM members WHERE board_id = ?", (board_id,))
         conn.execute("UPDATE boards SET name = '', settings = ?, pair_code = NULL, pair_expires = NULL "
                      "WHERE id = ?", (json.dumps(settings.normalize(None)), board_id))
@@ -163,6 +165,7 @@ def delete(board_id, why):
     If it's still running it gets 401 at its next request, registers again
     with the same ID and shows the pairing screen."""
     with db.connect() as conn:
+        _keep_for_owner(conn, board_id)
         conn.execute("DELETE FROM members WHERE board_id = ?", (board_id,))
         gone = conn.execute("DELETE FROM boards WHERE id = ?", (board_id,)).rowcount
     if gone:
@@ -186,6 +189,57 @@ def stale_unpaired(days=UNPAIRED_DAYS):
             "SELECT id FROM boards b WHERE COALESCE(last_seen_at, created_at) < ? "
             "AND NOT EXISTS (SELECT 1 FROM members m WHERE m.board_id = b.id)", (cutoff,)).fetchall()
     return [r["id"] for r in rows]
+
+
+# ---------- copying settings between boards ----------
+
+def _keep_for_owner(conn, board_id):
+    """Before a board is deleted or given away: keep its name and settings
+    for its owner, who may want them on a replacement board."""
+    row = conn.execute(
+        "SELECT m.user_id, b.name, b.settings FROM boards b JOIN members m "
+        "ON m.board_id = b.id AND m.role = 'owner' WHERE b.id = ?", (board_id,)).fetchone()
+    if row:
+        conn.execute("INSERT OR REPLACE INTO saved_settings (user_id, board_id, name, settings, saved_at) "
+                     "VALUES (?, ?, ?, ?, ?)", (row["user_id"], board_id, row["name"], row["settings"], time.time()))
+
+
+def copy_sources(user_id, board_id):
+    """Where this person can copy settings from onto board_id: the other
+    boards they own, and their boards that were reset, deleted or given
+    away in the last SAVED_DAYS. [{"key", "label", "note"}]; a key is
+    "b:<board id>" or "s:<saved id>". Only their own, so nobody copies
+    someone else's Immich key."""
+    with db.connect() as conn:
+        conn.execute("DELETE FROM saved_settings WHERE saved_at < ?", (time.time() - SAVED_DAYS * 86400,))
+        owned = conn.execute(
+            "SELECT b.id, b.name FROM boards b JOIN members m ON m.board_id = b.id "
+            "WHERE m.user_id = ? AND m.role = 'owner' AND b.id != ? ORDER BY m.added_at DESC",
+            (user_id, board_id)).fetchall()
+        saved = conn.execute("SELECT id, board_id, name, saved_at FROM saved_settings WHERE user_id = ? "
+                             "ORDER BY saved_at DESC", (user_id,)).fetchall()
+    sources = [{"key": f"b:{r['id']}", "label": r["name"] or f"Board {format_id(r['id'])}", "note": ""}
+               for r in owned]
+    sources += [{"key": f"s:{r['id']}", "label": r["name"] or f"Board {format_id(r['board_id'])}",
+                 "note": "reset or removed " + time.strftime("%-d %b", time.localtime(r["saved_at"]))}
+                for r in saved]
+    return sources
+
+
+def source_settings(user_id, key):
+    """The saved settings (JSON text) behind a copy_sources key, if it's
+    this person's; else None."""
+    kind, _, ref = (key or "").partition(":")
+    with db.connect() as conn:
+        if kind == "b":
+            row = conn.execute("SELECT b.settings FROM boards b JOIN members m ON m.board_id = b.id "
+                               "WHERE b.id = ? AND m.user_id = ? AND m.role = 'owner'", (ref, user_id)).fetchone()
+        elif kind == "s" and ref.isdigit():
+            row = conn.execute("SELECT settings FROM saved_settings WHERE id = ? AND user_id = ? AND saved_at >= ?",
+                               (int(ref), user_id, time.time() - SAVED_DAYS * 86400)).fetchone()
+        else:
+            row = None
+    return row["settings"] if row else None
 
 
 def every_board():
