@@ -294,7 +294,7 @@
           </label>
           <p class="note">Board ID <span class="mono">{{ board_code }}</span>{% if board_firmware %}, firmware <span class="mono">{{ board_firmware }}</span>{% endif %}. It updates itself when a new firmware is released. To move it to another Wi-Fi, hold its BOOT button for 10 seconds; hold it for 20 seconds to reset it completely (it becomes a new board that needs pairing).</p>
           {% if is_owner %}
-            <label class="check" style="margin-top:12px">
+            <label class="option" style="margin-top:12px">
               <input type="hidden" name="offline_email_shown" value="1">
               <input type="checkbox" name="offline_email"{% if s.general.offline_email %} checked{% endif %}>
               Email me if this board stops checking in for 15 minutes

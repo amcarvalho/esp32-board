@@ -91,7 +91,7 @@ def test_pair_flow_makes_you_the_owner(fresh):
     page = fresh.get(f"/pair?code={code[:4].lower()}-{code[4:].lower()}").get_data(as_text=True)
     assert "Board K7M2-9QX4" in page and "Add this board" in page
     resp = fresh.post("/pair", data={"code": code})
-    assert resp.status_code == 302 and resp.headers["Location"].endswith(PAGE)
+    assert resp.status_code == 302 and resp.headers["Location"].endswith(PAGE + "/welcome")
     assert boards.role(BOARD, uid) == "owner"
     # Now it shows its display instead of the pairing screen, and the code is gone.
     with mock.patch.object(requests, "get", FakeTfl()):
@@ -547,3 +547,35 @@ def test_security_headers_and_size_limit(client):
     assert resp.headers["X-Frame-Options"] == "DENY" and resp.headers["Referrer-Policy"] == "same-origin"
     assert client.post("/api/board/preview", data=b"\0" * (5 * 1024 * 1024), headers=AUTH).status_code == 413
     assert client.get("/api/board/photo/..%2F..%2Fx.rgb565", headers=AUTH).status_code == 404
+
+
+# ---------- first-run page after pairing ----------
+
+def test_first_run_page_sets_the_basics(client):
+    page = client.get(PAGE + "/welcome").get_data(as_text=True)
+    assert "Set up your board" in page and "07:15-08:00, Monday to Friday" in page
+    assert "Set it up like another board" not in page  # nothing to copy yet
+    with mock.patch.object(requests, "get", FakeTfl()):
+        resp = client.post(PAGE + "/welcome", data={"board_name": "Hall", "mode": "tube", "screen": "always",
+                                                    "location": ""})
+    assert resp.status_code == 302 and resp.headers["Location"].endswith(PAGE + "?saved=1")
+    s = settings.load_settings(BOARD)
+    assert s["mode"] == "tube" and s["general"]["screen"] == "always" and boards.get(BOARD)["name"] == "Hall"
+
+
+def test_first_run_page_looks_up_the_town(client):
+    def geo(url, params=None, timeout=None):
+        found = [{"name": "Leeds", "admin1": "England", "country": "United Kingdom",
+                  "latitude": 53.8, "longitude": -1.55}] if params["name"] == "Leeds" else []
+        return mock.Mock(status_code=200, **{"json.return_value": {"results": found}})
+    with mock.patch.object(requests, "get", geo):
+        bad = client.post(PAGE + "/welcome", data={"mode": "weather", "screen": "schedule", "location": "Nowhereville"})
+        assert bad.status_code == 400 and "Couldn&#39;t find" in bad.get_data(as_text=True)
+        assert client.post(PAGE + "/welcome", data={"mode": "weather", "location": "Leeds"}).status_code == 302
+    assert settings.load_settings(BOARD)["weather"]["location"]["name"] == "Leeds"
+
+
+def test_first_run_page_is_for_the_owner_only(client):
+    client.post("/signout")
+    sign_in(client, "partner@example.com")
+    assert client.get(PAGE + "/welcome").status_code == 404

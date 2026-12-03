@@ -1,6 +1,7 @@
 """The Flask app: the owners' site (sign-in, boards, each board's settings
 page) and the API the boards use."""
 
+import copy
 import functools
 import hashlib
 import hmac
@@ -21,7 +22,7 @@ from .preview import state as preview_state
 from .schedule import schedule_on, screen_summary
 from .settings import DAY_NAMES, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, load_settings, normalize, save_settings
 from .tube import get_tube_status, tube_led
-from .weather import describe_location, get_weather, weather_led
+from .weather import describe_location, geocode, get_weather, weather_led
 
 # templates/ and static/ sit at the repository root, next to this package.
 ROOT = Path(__file__).resolve().parent.parent
@@ -192,7 +193,7 @@ def pair():
             limits.note(wrong_key)
             return render_template("pair.html", code=boards.format_code(code) if code else "", board_label=None,
                                    error="That code didn't work: it may have expired. Check the board's screen for the current one."), 400
-        return redirect(url_for("board_page", board_id=board_id))
+        return redirect(url_for("welcome", board_id=board_id))
     board_label, error = None, None
     if code:
         board_id = boards.board_for_code(code)
@@ -341,6 +342,65 @@ def board_page(board_id):
             boards.rename(board_id, request.form["board_name"])
         return redirect(url_for("board_page", board_id=board_id, saved=1))
     return _render_board(board_id, current, saved=request.args.get("saved") == "1")
+
+
+# What each display still needs after the first-run page.
+SET_UP_LATER = {"bus": "choose your stop next", "tube": "choose your lines next",
+                "photo": "connect Immich next"}
+
+
+def windows_text(windows):
+    """"07:15-08:00, Monday to Friday", for the first-run page."""
+    parts = []
+    for w in windows:
+        days = w["days"]
+        if days == [0, 1, 2, 3, 4]:
+            when = "Monday to Friday"
+        elif days == list(range(7)) or not days:
+            when = "every day"
+        else:
+            when = ", ".join(DAY_NAMES[d] for d in days)
+        parts.append(f"{w['start']}-{w['end']}, {when}")
+    return "; ".join(parts) or "no times set yet"
+
+
+@app.route("/b/<board_id>/welcome", methods=["GET", "POST"])
+@signed_in
+def welcome(board_id):
+    """First run, straight after pairing: name, display, town, screen."""
+    board_for_person(board_id, owner_only=True)
+    current = load_settings(board_id)
+    board = boards.get(board_id)
+    values = {"name": board["name"], "mode": current["mode"],
+              "location": describe_location(current["weather"]["location"]), "screen": current["general"]["screen"]}
+    error = None
+    if request.method == "POST":
+        form = request.form
+        values.update(name=form.get("board_name", "").strip(), location=form.get("location", "").strip(),
+                      mode=form.get("mode") if form.get("mode") in MODES else current["mode"],
+                      screen="always" if form.get("screen") == "always" else "schedule")
+        new = copy.deepcopy(current)
+        new["mode"] = values["mode"]
+        if values["mode"] not in new["general"]["displays"]:
+            new["general"]["displays"].append(values["mode"])
+        new["general"]["screen"] = values["screen"]
+        if values["location"] and values["location"].lower() != describe_location(current["weather"]["location"]).lower():
+            try:
+                found = geocode(values["location"])
+            except Exception:
+                found, error = None, "Couldn't look up that town right now; try again, or skip it."
+            if found:
+                new["weather"]["location"] = found
+            elif not error:
+                error = f"Couldn't find \"{values['location']}\". Try a nearby town or city."
+        if not error:
+            save_settings(board_id, normalize(new))
+            boards.rename(board_id, values["name"])
+            return redirect(url_for("board_page", board_id=board_id, saved=1))
+    return render_template(
+        "welcome.html", base=f"/b/{board_id}", board_label=board["name"] or f"Board {boards.format_id(board_id)}",
+        modes=MODES, later=SET_UP_LATER, copy_sources=boards.copy_sources(current_user(), board_id),
+        schedule_text=windows_text(current["general"]["windows"]), error=error, **values), (400 if error else 200)
 
 
 @app.route("/b/<board_id>/copy", methods=["POST"])
