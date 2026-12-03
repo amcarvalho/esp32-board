@@ -143,8 +143,14 @@ its own Wi-Fi hotspot and its screen shows a QR code:
 A new board shows **"Pair this board"** with a QR code and a code such as
 `W5Q9-7EVF`. Scan the QR code with your phone (or open `/pair` on the
 settings site and type the code), sign in with your email, and tap **Add
-this board**. You're its owner: it appears under Your boards, and starts
-showing its display. The code changes every 15 minutes.
+this board**. You're its owner. A short first-run page asks for a name,
+what it should show, your town for the weather and when the screen is on;
+if you have another board (or had one), you can set it up the same way
+instead. The code changes every 15 minutes.
+
+The board's General tab also has **Copy settings from another board**
+(for a replacement: boards you reset, deleted or gave away are kept for
+90 days) and **Email me if this board stops checking in**, on by default.
 
 The Wi-Fi password is stored on the board only. To change network, **hold
 BOOT for 10 seconds and let go** (a countdown appears after 3): the board
@@ -187,7 +193,9 @@ tab shows which firmware it runs.
 - **The screen is dark:** it's probably outside the schedule. Press BOOT,
   or check the General tab.
 - **Photo display says Immich isn't connected:** enter your Immich
-  address and API key in the board's Photo settings; saving checks them.
+  address and API key in the board's Photo settings; saving checks them. Use an address the server can reach over the internet: only admins can
+  enter one on a private network (such as `192.168.…`), because anyone can
+  pair a board here.
 - **The board shows "Pair this board" again:** nobody owns it (or the
   server's database was reset). Pair it again from your phone.
 - **Sign-in email never arrives:** check spam. Without `RESEND_API_KEY`

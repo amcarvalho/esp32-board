@@ -39,14 +39,16 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/db.py` | SQLite storage: boards, users, members, sign-in tokens, sessions |
 | `esp32board/boards.py` · `accounts.py` | Board registration, auth and pairing; people, sign-in links and sessions |
 | `esp32board/secretbox.py` | Encrypting stored secrets (Immich API keys) |
-| `esp32board/mailer.py` | Emailing sign-in links (Resend) and rate-limiting them |
+| `esp32board/mailer.py` | Emailing sign-in links and offline alerts (Resend) |
+| `esp32board/limits.py` | In-memory rate limits for the public endpoints (sign-in, pairing, registering) |
+| `esp32board/health.py` | Board health (`X-Board-Health`) and the offline-alert thread (started by `main.py`) |
 | `esp32board/settings.py` | Displays (`MODES`), lines, `DEFAULT_SETTINGS`, loading/saving and migrations |
 | `esp32board/forms.py` | Parsing and validating the settings form |
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
 | `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
 | `esp32board/weather.py` · `photo.py` · `preview.py` | Weather, photo (Immich) and screenshots |
 | `esp32board/firmware.py` | Firmware releases, which board gets which update; a small command line |
-| `templates/` | Pages (Jinja, extending `base.html`): sign-in, boards, pairing, a board's settings |
+| `templates/` | Pages (Jinja, extending `base.html`): sign-in, boards, pairing, first run (`welcome.html`), a board's settings, admin |
 | `static/site.css` | Shared styles (plain CSS, no build step) |
 | `static/` | Favicon, touch icon, styles |
 | `tests/` | pytest suite for the server (all external APIs are faked) |
@@ -101,6 +103,37 @@ changing anything on the settings page never needs a reflash.
   `reset_requested`; the next check-in answers `{"reset": true}` and
   deletes the record, and the board erases everything and restarts in
   Wi-Fi setup, so someone has to be there.
+- **First run:** pairing redirects the owner to `/b/<id>/welcome`: name,
+  display, town (geocoded), screen always on or on the schedule, or "set
+  it up like another board". Skipping keeps the defaults.
+- **Copying settings:** `/b/<id>/copy` (owner) replaces a board's settings
+  (not its name or people) with those of another board the person owns,
+  or of one they owned that was reset, deleted or given away: before any
+  of those, `boards._keep_for_owner` saves its name and settings in
+  `saved_settings` for its owner, kept 90 days. Only your own boards are
+  sources, so nobody copies someone else's Immich key.
+- **Public endpoints are limited** per visitor (`CF-Connecting-IP`, else
+  the connection; `limits.py`): sign-in links (3 per address per 15
+  minutes, 10 per visitor per hour), wrong pairing codes (10 per 15
+  minutes, then even the right one waits) and new board IDs (10 per hour;
+  known boards always get through). Requests are capped at 4 MB; pages
+  send `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy:
+  same-origin`.
+- **Immich addresses on private networks** (`192.168.x`, `10.x`,
+  `localhost`, link-local…; the host is resolved) can only be saved by
+  people in `ADMIN_EMAILS`. Anyone can register a board and pair it, so
+  otherwise the server would fetch addresses inside its own network for
+  strangers (SSRF). A hosted server can't reach customers' home networks
+  anyway. Saved addresses aren't re-checked, so existing boards keep
+  working.
+- **Health and offline alerts:** every board request carries
+  `X-Board-Health: rssi=-58;heap=141000;up=3600;reset=power` (reset:
+  power, restart, crash, watchdog, brownout, sleep, other). The admin page
+  shows it; the owner sees the Wi-Fi signal. A thread checks every minute
+  and emails the owner once when a board hasn't checked in for 15 minutes
+  (`offline_alerted`, cleared at its next check-in); not in the first 15
+  minutes after the server starts, and not if the owner turned it off
+  (`general.offline_email`, General tab).
 - **Secrets at rest:** Immich API keys are encrypted with Fernet
   (`secretbox`), using `BOARD_SECRET_KEY` or a key file created next to
   the database.
@@ -137,7 +170,8 @@ changing anything on the settings page never needs a reflash.
 - `{"reset": true}`, alone, tells the board to factory reset now (asked
   for on the admin page). The server deletes the record as it sends it;
   firmware that ignores it gets 401 next and comes back unpaired.
-- Every board request carries `X-Firmware: <version>`, and
+- Every board request carries `X-Board-Health` (see People, boards and
+  access) and `X-Firmware: <version>`, and
   `X-Firmware-Failed: <version>` after an update that couldn't be
   installed or didn't start.
 
@@ -159,6 +193,8 @@ changing anything on the settings page never needs a reflash.
 | `GET/POST /b/<id>` | Browser | A board's settings page; saving validates everything |
 | `POST /b/<id>/share` · `POST /b/<id>/members/<user>/remove` · `…/owner` | Browser (owner) | Sharing; handing the board over |
 | `POST /b/<id>/remove` | Browser (owner) | Give the board up: back to pairing |
+| `GET/POST /b/<id>/welcome` | Browser (owner) | First run after pairing |
+| `POST /b/<id>/copy` | Browser (owner) | Copy settings from another of your boards (`source`: `b:<id>` or `s:<saved id>`) |
 | `GET /admin` · `POST /admin/firmware/<version>/use` | Browser (`ADMIN_EMAILS`) | All boards; switch firmware release |
 | `POST /admin/boards/<id>/delete` · `…/reset` | Browser (`ADMIN_EMAILS`) | Delete a board's record; factory reset it at its next check-in |
 | `POST /b/<id>/preview/request` · `GET /b/<id>/preview/status` · `GET /b/<id>/preview.png` | Browser | Screenshots |
