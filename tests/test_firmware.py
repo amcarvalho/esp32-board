@@ -152,3 +152,28 @@ def test_usb_flash_ahead_of_the_upload_is_kept(client):
     assert "update" not in display(client, "1.0.12")      # the upload is what it already runs
     upload(client, "1.0.13")
     assert display(client, "1.0.12")["update"]["version"] == "1.0.13"
+
+
+# ---------- instant deploys ----------
+
+def test_deploy_asks_wud_to_check_now(fresh):
+    env = {**ENV, "WUD_URL": "http://wud.test:4000/"}
+    listed = mock.Mock(**{"json.return_value": [{"id": "other", "name": "immich"},
+                                                {"id": "abc", "name": "esp32-board-esp32-board-1"}]})
+    with mock.patch.dict(os.environ, env), mock.patch.object(requests, "get", return_value=listed) as get, \
+            mock.patch.object(requests, "post") as post, mock.patch("time.sleep"), \
+            mock.patch("threading.Thread", lambda target, daemon: mock.Mock(start=target)):
+        assert fresh.post("/api/deploy").status_code == 401
+        assert fresh.post("/api/deploy", headers={"Authorization": "Bearer wrong"}).status_code == 401
+        resp = fresh.post("/api/deploy", headers=UPLOAD)
+    assert resp.status_code == 202
+    get.assert_called_once_with("http://wud.test:4000/api/containers", timeout=5)
+    post.assert_called_once_with("http://wud.test:4000/api/containers/abc/watch", timeout=30)
+
+
+def test_deploy_without_wud(fresh):
+    with mock.patch.dict(os.environ, ENV):
+        assert fresh.post("/api/deploy", headers=UPLOAD).status_code == 503
+    with mock.patch.dict(os.environ, {**ENV, "WUD_URL": "http://wud.test:4000"}), \
+            mock.patch.object(requests, "get", side_effect=requests.ConnectionError):
+        assert fresh.post("/api/deploy", headers=UPLOAD).status_code == 502

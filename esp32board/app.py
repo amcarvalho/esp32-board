@@ -7,9 +7,11 @@ import hashlib
 import hmac
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
+import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
 from . import accounts, boards, firmware, limits, mailer, photo, preview, secretbox
@@ -695,6 +697,40 @@ def api_firmware_upload(version):
     if error:
         return jsonify({"error": error}), 400
     return jsonify({"version": version, "current": True}), 201
+
+
+@app.route("/api/deploy", methods=["POST"])
+def api_deploy():
+    """GitHub, straight after pushing a new image (same token as firmware
+    uploads): ask What's Up Docker to check this container now instead of
+    at its next scheduled check, so the server updates within seconds.
+    WUD_URL is WUD's address on the home network (e.g. http://192.168.1.78:4000);
+    WUD_CONTAINER the container's name (default esp32-board)."""
+    if not release_token_ok():
+        return jsonify({"error": "missing or wrong upload token"}), 401
+    wud = os.getenv("WUD_URL", "").rstrip("/")
+    if not wud:
+        return jsonify({"error": "WUD_URL isn't set: What's Up Docker finds the image on its own schedule"}), 503
+    name = os.getenv("WUD_CONTAINER", "esp32-board")
+    try:
+        found = [c["id"] for c in requests.get(f"{wud}/api/containers", timeout=5).json()
+                 if name in c.get("name", "")]
+    except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+        return jsonify({"error": f"couldn't reach What's Up Docker: {e.__class__.__name__}"}), 502
+    if not found:
+        return jsonify({"error": f"What's Up Docker doesn't watch a container named {name}"}), 404
+
+    def watch():
+        # After this reply has gone: WUD may replace this very container.
+        time.sleep(1)
+        try:
+            requests.post(f"{wud}/api/containers/{found[0]}/watch", timeout=30)
+        except requests.RequestException as e:
+            print(f"Deploy: What's Up Docker didn't answer: {e.__class__.__name__}", flush=True)
+
+    threading.Thread(target=watch, daemon=True).start()
+    print("Deploy: asked What's Up Docker to check for the new image now", flush=True)
+    return jsonify({"result": "checking"}), 202
 
 
 def running_commit():

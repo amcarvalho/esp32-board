@@ -187,6 +187,7 @@ changing anything on the settings page never needs a reflash.
 | `POST /api/board/preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |
 | `GET /api/board/firmware/<version>.bin` | Board | A signed release to install |
 | `POST /api/firmware/<version>` | GitHub (upload token) | Upload a signed build; it becomes the current release |
+| `POST /api/deploy` | GitHub (upload token) | Ask What's Up Docker to check for the new image now (202) |
 | `GET /` | Browser | Your boards (or sign in) |
 | `GET/POST /signin` · `GET /auth/<token>` · `POST /signout` | Browser | Email sign-in link, session |
 | `GET/POST /pair` | Browser | Claim a board with its code |
@@ -233,6 +234,7 @@ the rotation). Environment variables:
 | `FIRMWARE_UPLOAD_TOKEN_SHA256` | SHA-256 (hex) of the token GitHub uploads firmware with; unset = no uploads |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Send sign-in links through Resend; unset = links go to the log |
 | `ADMIN_EMAILS` | Comma-separated emails that can open `/admin` |
+| `WUD_URL` · `WUD_CONTAINER` | What's Up Docker's address on the home network, for instant deploys (`/api/deploy`); the container name to look for (default `esp32-board`) |
 
 ## Working on the server
 
@@ -353,10 +355,14 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
   native ARM runner (with layer caching, about 45 seconds) and pushes
   `ghcr.io/amcarvalho/esp32-board:latest` and `:<sha>`. Firmware and docs
   changes don't trigger an image build (firmware has its own workflow).
-  What's Up Docker on the server (label `wud.watch=true`, digest
-  watching, `WUD_WATCHER_LOCAL_CRON=*/5 * * * *`) checks `latest` every 5 minutes and redeploys the container by
+  The workflow's last step calls `POST /api/deploy` (upload token), and
+  the server asks What's Up Docker (`WUD_URL`, its address on the home
+  network) to check this container now (`POST /api/containers/<id>/watch`),
+  so the new version is live seconds after the build, about 1.5 minutes
+  after the push. As a fallback, What's Up Docker (label `wud.watch=true`, digest
+  watching, `WUD_WATCHER_LOCAL_CRON=*/5 * * * *`) checks `latest` every 5 minutes anyway and redeploys the container by
   itself. It reuses the running container's settings, so after changing
-  `.env` run `update.sh` once. To deploy straight away instead:
+  `.env` run `update.sh` once. To deploy by hand:
 
   ```bash
   ssh m 'cd ~/Containers/esp32-board && ./update.sh'
