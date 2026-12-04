@@ -98,15 +98,20 @@ def _window_end(window, now):
     return end_dt
 
 
-def reminder_on(board_id, settings, now=None):
-    """Is it one of Bin day's reminder times (and not dismissed)?"""
+def reminder_time(settings, now=None):
+    """Is it one of Bin day's reminder times (with bins entered)?"""
     cfg = settings["bins"]
     if not any(valid_collection(c) for c in cfg["collections"]):
         return False
     now = now or clock.local_now()
-    if _dismissed.get(board_id, 0) > now.timestamp():
-        return False
     return any(in_window(w, now) for w in cfg["windows"])
+
+
+def reminder_on(board_id, settings, now=None):
+    """Should the board switch to Bin day by itself: a reminder time that
+    BOOT hasn't dismissed."""
+    now = now or clock.local_now()
+    return reminder_time(settings, now) and _dismissed.get(board_id, 0) <= now.timestamp()
 
 
 def dismiss(board_id, settings, now=None):

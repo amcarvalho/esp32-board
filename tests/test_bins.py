@@ -127,3 +127,24 @@ def test_reminder_needs_days(client):
 def test_bad_saved_bins_are_dropped():
     s = settings.normalize({"bins": {"collections": [RECYCLING, {"name": "x"}, "junk"], "windows": ["junk"], "led": "?"}})
     assert s["bins"]["collections"] == [RECYCLING] and s["bins"]["windows"] == [] and s["bins"]["led"] == "colour"
+
+
+def test_switching_back_to_bins_during_the_reminder_keeps_it_on(client):
+    use_bins(windows=[{"start": "17:00", "end": "22:00", "days": [1]}])
+    s = settings.load_settings(BOARD)
+    s["general"]["displays"] = ["bus", "bins"]
+    settings.save_settings(BOARD, s)
+    assert boot(client, TUE_1800) == {"mode": "bus"}           # leaves the reminder
+    assert display(client, TUE_1800)["screen"] == "off"        # normal: outside the schedule
+    assert boot(client, TUE_1800) == {"mode": "bins"}          # back to Bin day
+    body = display(client, TUE_1800)
+    assert body["mode"] == "bins" and body["screen"] == "on"   # stays on
+    assert display(client, TUE_2130.replace(hour=22, minute=5))["screen"] == "off"  # after the reminder time
+
+
+def test_boot_on_a_reminder_when_bins_was_already_showing_moves_on(client):
+    use_bins(mode="bins")
+    s = settings.load_settings(BOARD)
+    s["general"]["displays"] = ["bus", "tube", "bins"]
+    settings.save_settings(BOARD, s)
+    assert boot(client, TUE_1800) == {"mode": "bus"}

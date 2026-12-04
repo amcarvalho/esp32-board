@@ -725,6 +725,8 @@ def api_display():
         # Bin day's own reminder times: on, and showing Bin day.
         settings = {**settings, "mode": "bins"}
         on = True
+    elif settings["mode"] == "bins" and bins.reminder_time(settings):
+        on = True  # switched back to Bin day during its reminder: stays on
     body.update(mode=settings["mode"], screen="on" if on else "off", theme=_theme(settings))
     if not on and request.args.get("wake") != "1":
         return jsonify(body)
@@ -762,9 +764,11 @@ def api_next_mode():
         notes.clear(g.board_id)
         return jsonify({"mode": settings["mode"]})
     if bins.reminder_on(g.board_id, settings):
-        # BOOT during a bin reminder hides it until its time ends.
+        # BOOT during a bin reminder hides it until its time ends: back to
+        # the display that was showing (or on to the next, if that was Bin day).
         bins.dismiss(g.board_id, settings)
-        return jsonify({"mode": settings["mode"]})
+        if settings["mode"] != "bins":
+            return jsonify({"mode": settings["mode"]})
     order = settings["general"]["displays"]
     current = settings["mode"]
     new = order[(order.index(current) + 1) % len(order)] if current in order else order[0]

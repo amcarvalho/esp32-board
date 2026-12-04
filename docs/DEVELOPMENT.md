@@ -181,7 +181,9 @@ changing anything on the settings page never needs a reflash.
   `next` ("Then General waste · Wed 9 Dec") and `note` when no bins are
   set. During its reminder times (`bins.windows`) the reply is Bin day with
   `screen: "on"` whatever the display and schedule; BOOT
-  (`/api/board/mode/next`) dismisses that until the time ends (in memory).
+  (`/api/board/mode/next`) dismisses that until the time ends (in memory)
+  and goes back to the display showing (on to the next if that was Bin
+  day). Choosing Bin day again during the reminder time keeps the screen on.
 - `mode: "note"` (a note from the board's page) comes with `message`
   (`{"text", "from", "time"}`), `items: []` and `led: "note"` (blink). It
   overrides the schedule when the note asked to wake the screen, otherwise
