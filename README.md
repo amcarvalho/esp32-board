@@ -28,7 +28,7 @@ in that display's settings (by default bus and trains are amber on black,
 tube and weather are light).
 
 **Notes:** anyone the board is shared with can send a short note from the
-top of its page ("Dinner's in the oven"). It takes over the screen in the
+**Note** tab of its page ("Dinner's in the oven"). It takes over the screen in the
 biggest text that fits, with who sent it and when, and the LED blinks pink
 until someone presses BOOT (or it's removed on the page, or a day passes).
 By default it turns the screen on if it's off; untick that to have it wait
@@ -67,6 +67,8 @@ tabs:
   tube lines (1 or 3) and LED line, train station (type its name or
   code), an optional "calling at" station and a platform, weather location, photo source and how
   often it changes.
+- **Note:** send a note to the screen, or remove the one showing (the tab
+  has a pink dot while a note is up).
 - **Screenshot:** what the board is showing right now (it takes up to 15
   seconds to arrive).
 - **General:** when the screen is on (always, or on a schedule; by
