@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, boards, firmware, limits, mailer, notes, photo, preview, rail, secretbox
+from . import accounts, bins, boards, firmware, limits, mailer, notes, photo, preview, rail, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -351,6 +351,10 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         map_centre=_map_centre(settings),
         rail_ready=rail.rail_ready(),
         note=notes.current(board_id),
+        bin_colours=bins.COLOURS,
+        max_bins=bins.MAX_BINS,
+        max_bin_windows=bins.MAX_BIN_WINDOWS,
+        bins_preview=bins.get_bins(settings),
         note_status=request.args.get("note"),
         note_max=notes.MAX_TEXT,
         note_from_max=notes.MAX_FROM,
@@ -392,6 +396,7 @@ def board_page(board_id):
 
 # What each display still needs after the first-run page.
 SET_UP_LATER = {"bus": "choose your stop next", "tube": "choose your lines next", "train": "choose your station next",
+                "bins": "add your bins next",
                 "photo": "connect Immich next"}
 
 
@@ -716,6 +721,10 @@ def api_display():
         body.update(mode="note", screen="on", led="note", items=[], message=notes.for_board(note),
                     theme=_theme(settings))
         return jsonify(body)
+    if bins.reminder_on(board_id, settings):
+        # Bin day's own reminder times: on, and showing Bin day.
+        settings = {**settings, "mode": "bins"}
+        on = True
     body.update(mode=settings["mode"], screen="on" if on else "off", theme=_theme(settings))
     if not on and request.args.get("wake") != "1":
         return jsonify(body)
@@ -727,6 +736,10 @@ def api_display():
         trains = rail.get_trains(settings)
         body["led"] = rail.train_led(trains, settings)
         body.update(trains)
+    elif settings["mode"] == "bins":
+        found = bins.get_bins(settings)
+        body["led"] = bins.bins_led(found, settings)
+        body.update(found)
     elif settings["mode"] == "weather":
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)
@@ -747,6 +760,10 @@ def api_next_mode():
     if notes.current(g.board_id):
         # BOOT on a note clears it; the display stays as it was.
         notes.clear(g.board_id)
+        return jsonify({"mode": settings["mode"]})
+    if bins.reminder_on(g.board_id, settings):
+        # BOOT during a bin reminder hides it until its time ends.
+        bins.dismiss(g.board_id, settings)
         return jsonify({"mode": settings["mode"]})
     order = settings["general"]["displays"]
     current = settings["mode"]

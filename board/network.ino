@@ -209,6 +209,7 @@ void fetchAndDisplay() {
   else if (modeName == "photo") mode = MODE_PHOTO;
   else if (modeName == "pair") mode = MODE_PAIR;
   else if (modeName == "note") mode = MODE_NOTE;
+  else if (modeName == "bins") mode = MODE_BINS;
 
   // Dark or light screen (older servers don't say: each display's usual look).
   String themeName = doc["theme"] | "";
@@ -232,6 +233,7 @@ void fetchAndDisplay() {
     photoId = "";
     pairKey = "";
     noteKey = "";
+    binsKey = "";
   }
 
   JsonArray items = doc["items"].as<JsonArray>();
@@ -243,6 +245,7 @@ void fetchAndDisplay() {
   else if (mode == MODE_PHOTO) showPhoto(items);
   else if (mode == MODE_PAIR) showPair(doc["pair"]);
   else if (mode == MODE_NOTE) showNote(doc["message"]);
+  else if (mode == MODE_BINS) showBins(items, doc["title"] | "", doc["date"] | "", doc["next"] | "", doc["note"] | "");
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
   setLED(doc["led"] | "");
@@ -280,7 +283,11 @@ void setLED(const String &name) {
     return;
   }
   uint32_t colour;
-  if (name == "green")      colour = strip.Color(0, 255, 0);
+  if (name.length() == 7 && name[0] == '#') {  // any colour, e.g. a bin's
+    long v = strtol(name.c_str() + 1, nullptr, 16);
+    colour = strip.Color((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
+  }
+  else if (name == "green") colour = strip.Color(0, 255, 0);
   else if (name == "amber") colour = strip.Color(255, 165, 0);
   else if (name == "red")   colour = strip.Color(255, 0, 0);
   else if (name == "blue")  colour = strip.Color(0, 90, 255);

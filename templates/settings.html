@@ -279,6 +279,74 @@
           <p class="note">Based on the highlighted day.</p>
         </section>
 
+        <section data-for="bins">
+          <h2>🗑️ Bin day</h2>
+{{ theme_picker("bins") }}
+          <input type="hidden" name="bins_shown" value="1">
+          {% if bins_preview["items"] %}
+            <p class="msg ok">Next: {{ bins_preview.title }}{% if bins_preview.title != bins_preview.date %} ({{ bins_preview.date }}){% endif %}:
+              {{ bins_preview["items"] | map(attribute="name") | join(" + ") }}. {{ bins_preview.next }}.</p>
+          {% endif %}
+          <p class="field-label">Your bins</p>
+          <p class="hint">For each bin: how often it's collected and the date of any collection; the board works out the rest.</p>
+          {% for i in range(max_bins) %}
+            {% set c = s.bins.collections[i] if i < s.bins.collections|length else none %}
+            {% set folded = not c and i > s.bins.collections|length %}
+            {% if folded %}<details class="more"><summary>+ Add another bin</summary>{% endif %}
+            <div class="bin-row">
+              <label class="field"><span>Bin</span>
+                <input type="text" name="bin{{ i }}_name" value="{{ c.name if c else '' }}" maxlength="24" placeholder="e.g. Recycling"></label>
+              <label class="field"><span>Colour</span>
+                <select name="bin{{ i }}_colour">
+                  {% for key, (label, screen, led) in bin_colours.items() %}
+                    <option value="{{ key }}" {% if c and c.colour == key %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select></label>
+              <label class="field"><span>Collected</span>
+                <select name="bin{{ i }}_every">
+                  {% for n, label in ((1, "Every week"), (2, "Every 2 weeks"), (3, "Every 3 weeks"), (4, "Every 4 weeks")) %}
+                    <option value="{{ n }}" {% if (c and c.every == n) or (not c and n == 1) %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select></label>
+              <label class="field"><span>A collection on</span>
+                <input type="date" name="bin{{ i }}_next" value="{{ c.next if c else '' }}"></label>
+            </div>
+            {% if folded %}</details>{% endif %}
+          {% endfor %}
+
+          <p class="field-label" style="margin-top:16px">Reminder</p>
+          <p class="hint">At these times the screen turns on and shows Bin day, even outside the screen schedule (UK time). Pressing BOOT hides it until the time ends.</p>
+          {% for i in range(max_bin_windows) %}
+            {% set w = s.bins.windows[i] if i < s.bins.windows|length else none %}
+            {% set folded = i > 0 and not w %}
+            {% if folded %}<details class="more"><summary>+ Add another reminder time</summary>{% endif %}
+            <div class="window">
+              <div class="row">
+                <label class="field"><span>From</span>
+                  <input type="time" name="binwin{{ i }}_start" value="{{ w.start if w else '' }}"></label>
+                <label class="field"><span>Until</span>
+                  <input type="time" name="binwin{{ i }}_end" value="{{ w.end if w else '' }}"></label>
+              </div>
+              <div class="days" role="group" aria-label="Days for bin reminder {{ i + 1 }}">
+                {% for d in range(7) %}
+                  <label class="day">
+                    <input type="checkbox" name="binwin{{ i }}_days" value="{{ d }}" {% if w and d in w.days %}checked{% endif %}>
+                    <span>{{ day_names[d] }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+            </div>
+            {% if folded %}</details>{% endif %}
+          {% endfor %}
+          <label class="field" style="margin-top:14px">
+            <span>LED</span>
+            <select name="bins_led">
+              <option value="colour" {% if s.bins.led == "colour" %}selected{% endif %}>The colour of the bin going out</option>
+              <option value="off" {% if s.bins.led == "off" %}selected{% endif %}>Off</option>
+            </select>
+          </label>
+        </section>
+
         <section data-for="photo">
           <h2>🖼️ Photo</h2>
           {% if not immich_ready %}

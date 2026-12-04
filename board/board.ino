@@ -204,7 +204,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_BINS, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -329,6 +329,9 @@ const int CALL_X = 4, CALL_Y = 34, CALL_W = SCREEN_WIDTH - 8, CALL_H = 18;
 const unsigned long CALL_SCROLL_MS = 30;  // one pixel per tick
 const int CALL_GAP = 60;                  // space before the text repeats
 Arduino_Canvas *callingCanvas = nullptr;  // off-screen strip: no flicker
+
+// ---- bins ----
+String binsKey;                 // what's on screen, to redraw only on change
 
 // ---- note ----
 String noteKey;                 // note on screen ("" = none yet)

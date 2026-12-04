@@ -38,6 +38,11 @@ MODES = {
         "icon": "🌤️",
         "desc": "Today and tomorrow, to decide what to wear",
     },
+    "bins": {
+        "name": "Bin day",
+        "icon": "🗑️",
+        "desc": "Which bins go out next, with its own reminder times",
+    },
     "photo": {
         "name": "Photo",
         "icon": "🖼️",
@@ -87,7 +92,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather")
+THEMED = ("bus", "tube", "train", "weather", "bins")
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MAX_WINDOWS = 3
@@ -157,6 +162,17 @@ DEFAULT_SETTINGS = {
         "led": "rain",
         "theme": "light",
     },
+    "bins": {
+        # Up to 4: {"name", "colour" (bins.COLOURS), "every" (weeks, 1-4),
+        # "next" (a collection date, "YYYY-MM-DD"; the pattern runs from it)}.
+        "collections": [],
+        # Reminder times: the screen turns on and shows Bin day, whatever
+        # the general schedule says (same format as general.windows).
+        "windows": [],
+        # "colour": the LED in the colour of the bin going out next. "off".
+        "led": "colour",
+        "theme": "dark",
+    },
     "photo": {
         # "memories": on this day in past years (falls back to favourites),
         # "favorites": any favourite, "album": any photo in album_id.
@@ -195,6 +211,7 @@ def normalize(saved):
                     if key in settings[section] and type(value) is type(settings[section][key]):
                         settings[section][key] = value
         _migrate_tube(settings["tube"], saved.get("tube"))
+        _fix_bins(settings["bins"])
         for mode in THEMED:
             if settings[mode]["theme"] not in THEMES:
                 settings[mode]["theme"] = DEFAULT_SETTINGS[mode]["theme"]
@@ -229,6 +246,16 @@ def load_settings(board_id):
 def save_settings(board_id, settings):
     with db.connect() as conn:
         conn.execute("UPDATE boards SET settings = ? WHERE id = ?", (json.dumps(settings), board_id))
+
+
+def _fix_bins(cfg):
+    """Drop malformed collections and reminder windows."""
+    from .bins import valid_collection  # bins imports schedule, which imports this module
+    cfg["collections"] = [c for c in cfg["collections"] if isinstance(c, dict) and valid_collection(c)][:4]
+    cfg["windows"] = [w for w in cfg["windows"] if isinstance(w, dict) and isinstance(w.get("start"), str)
+                      and isinstance(w.get("end"), str) and isinstance(w.get("days"), list)][:2]
+    if cfg["led"] not in ("colour", "off"):
+        cfg["led"] = "colour"
 
 
 def _fix_displays(settings):

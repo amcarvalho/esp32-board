@@ -48,6 +48,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/forms.py` | Parsing and validating the settings form |
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
 | `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
+| `esp32board/bins.py` | Bin day: next collections, the reminder times and dismissing them |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
 | `esp32board/rail.py` | Train display: National Rail departures (LDBWS via the Rail Data Marketplace), platform filter, LED, station search |
 | `esp32board/weather.py` · `photo.py` · `preview.py` | Weather, photo (Immich) and screenshots |
@@ -58,7 +59,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `bins.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -148,11 +149,11 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | photo | pair | note",
+  "mode": "bus | tube | train | weather | bins | photo | pair | note",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
-  "led": "green | amber | red | blue | off | note",
+  "led": "green | amber | red | blue | off | note | #RRGGBB",
   "theme": "dark | light",
   "title": "London",
   "pair": {"code": "W5Q9-7EVF", "url": "https://…/pair?code=W5Q97EVF", "site": "https://…/pair"},
@@ -175,6 +176,12 @@ changing anything on the settings page never needs a reflash.
 - `theme` is the display's screen colours (`settings[<mode>].theme`);
   notes follow the display showing, photo is always dark. Firmware that
   doesn't get one uses each display's usual look.
+- Bin day (`mode: "bins"`) sends `items` (`name`, `colour` and `led` as
+  `#RRGGBB`), `title` ("Tomorrow", "Wednesday", "Wed 9 Dec"), `date`,
+  `next` ("Then General waste · Wed 9 Dec") and `note` when no bins are
+  set. During its reminder times (`bins.windows`) the reply is Bin day with
+  `screen: "on"` whatever the display and schedule; BOOT
+  (`/api/board/mode/next`) dismisses that until the time ends (in memory).
 - `mode: "note"` (a note from the board's page) comes with `message`
   (`{"text", "from", "time"}`), `items: []` and `led: "note"` (blink). It
   overrides the schedule when the note asked to wake the screen, otherwise
@@ -240,6 +247,7 @@ bus.stop_id / results / led_route / red_within / amber_within / theme ("dark" | 
 tube.layout (1|3) / lines[3] / led_slot
 train.crs / station / to_crs / to_station / platform ("" = whole station) / led ("next" | "off")
 weather.location {name, region, country, lat, lon} / switch_hour / rain_threshold / led
+bins.collections[] {name, colour, every (weeks), next (a collection date)} / windows[] (reminder times) / led ("colour" | "off")
 photo.source / album_id / interval (seconds) / immich_url / immich_key (encrypted)
 ```
 

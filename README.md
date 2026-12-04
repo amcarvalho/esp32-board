@@ -21,9 +21,10 @@ It's made of two parts:
 | 🚇 **Tube status** | 1 line in large text, or 3 lines as cards, each with a status badge. Disruption details scroll when they're too long | Green when the line it follows has a good service, otherwise red |
 | 🚆 **Train departures** | A station's next departures (time, destination, platform, expected time), optionally only trains calling at a station you pick. Or choose one platform for a station-style platform indicator: the next train, a scrolling "Calling at" line, the two trains after it and a big clock | Follows the next train: green on time, amber late, red cancelled (or off) |
 | 🌤️ **Weather** | Today and tomorrow side by side: icon, high/low, rain chance, wind, morning/afternoon/evening, and a "what to wear" tip (coat, jacket, umbrella…). Today is highlighted until 18:00, then tomorrow | Blue if you'll need an umbrella on the highlighted day, otherwise green (or off) |
+| 🗑️ **Bin day** | When the next collection is ("Tomorrow"), a wheelie bin in each colour going out with its name, and the collection after that. You enter each bin, its colour, how often it's collected and one collection date. It also has its own **reminder times** (e.g. Tuesdays 17:00–21:00): then the screen turns on and shows Bin day even outside the screen schedule; BOOT hides it until that time ends | The colour of the bin going out (or off) |
 | 🖼️ **Photo** | A photo from Immich: "on this day" in past years (or a favourite), a random favourite, or a random photo from an album. Changes every 30 seconds by default | Off |
 
-Bus, tube, train and weather each have a **dark or light** screen, chosen
+Bus, tube, train, weather and bin day each have a **dark or light** screen, chosen
 in that display's settings (by default bus and trains are amber on black,
 tube and weather are light).
 

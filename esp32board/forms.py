@@ -6,6 +6,7 @@ from datetime import datetime
 import requests
 
 from .bus import stop_exists
+from . import bins as bins_mod
 from . import rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
@@ -89,6 +90,28 @@ def _parse_form(form, current, allow_private=False):
         theme = form.get(f"{mode}_theme", s[mode]["theme"])
         if theme in THEMES:
             s[mode]["theme"] = theme
+
+    bins = s["bins"]
+    if "bins_shown" in form:
+        bins["windows"] = _parse_windows(form, "binwin", bins_mod.MAX_BIN_WINDOWS, "Bin day reminder", errors)
+        collections = []
+        for i in range(bins_mod.MAX_BINS):
+            name = " ".join(form.get(f"bin{i}_name", "").split())[:24]
+            if not name:
+                continue
+            c = {"name": name, "colour": form.get(f"bin{i}_colour", ""), "next": form.get(f"bin{i}_next", "").strip()}
+            try:
+                c["every"] = int(form.get(f"bin{i}_every", "1"))
+            except ValueError:
+                c["every"] = 0
+            if bins_mod.valid_collection(c):
+                collections.append(c)
+            else:
+                errors.append(f"{name}: pick a colour, how often, and the date of a collection.")
+        bins["collections"] = collections
+    led = form.get("bins_led", bins["led"])
+    if led in ("colour", "off"):
+        bins["led"] = led
 
     train = s["train"]
     for key, label in (("crs", "station"), ("to_crs", "calling-at station")):
@@ -193,27 +216,7 @@ def _parse_form(form, current, allow_private=False):
     else:
         errors.append("Pick when the screen is on.")
     if "win0_start" in form:  # the schedule fields were on the page
-        windows = []
-        for i in range(MAX_WINDOWS):
-            start = form.get(f"win{i}_start", "").strip()
-            end = form.get(f"win{i}_end", "").strip()
-            days = sorted({int(d) for d in form.getlist(f"win{i}_days") if d.isdigit() and 0 <= int(d) <= 6})
-            if not start and not end:
-                continue
-            label = f"Time window {i + 1}"
-            try:
-                datetime.strptime(start, "%H:%M")
-                datetime.strptime(end, "%H:%M")
-            except ValueError:
-                errors.append(f"{label} needs a start and end time.")
-                continue
-            if start == end:
-                errors.append(f"{label} starts and ends at the same time.")
-            elif not days:
-                errors.append(f"{label} needs at least one day.")
-            else:
-                windows.append({"start": start, "end": end, "days": days})
-        general["windows"] = windows
+        general["windows"] = _parse_windows(form, "win", MAX_WINDOWS, "Time window", errors)
     if general["screen"] == "schedule" and not general["windows"]:
         errors.append("Add at least one time window, or choose Always on.")
     raw = form.get("wake_minutes", str(general["wake_minutes"])).strip()
@@ -228,3 +231,28 @@ def _parse_form(form, current, allow_private=False):
         general["offline_email"] = form.get("offline_email") == "on"
 
     return s, errors
+
+
+def _parse_windows(form, prefix, count, title, errors):
+    """Time windows from fields <prefix><i>_start / _end / _days."""
+    windows = []
+    for i in range(count):
+        start = form.get(f"{prefix}{i}_start", "").strip()
+        end = form.get(f"{prefix}{i}_end", "").strip()
+        days = sorted({int(d) for d in form.getlist(f"{prefix}{i}_days") if d.isdigit() and 0 <= int(d) <= 6})
+        if not start and not end:
+            continue
+        label = f"{title} {i + 1}" if count > 1 else title
+        try:
+            datetime.strptime(start, "%H:%M")
+            datetime.strptime(end, "%H:%M")
+        except ValueError:
+            errors.append(f"{label} needs a start and end time.")
+            continue
+        if start == end:
+            errors.append(f"{label} starts and ends at the same time.")
+        elif not days:
+            errors.append(f"{label} needs at least one day.")
+        else:
+            windows.append({"start": start, "end": end, "days": days})
+    return windows

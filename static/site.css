@@ -292,3 +292,7 @@ button.small.danger-small:hover { background: var(--err); color: #fff; filter: n
 .theme-light span { background: #fff; color: #16181d; }
 .theme-opt input:checked + span { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .theme-opt input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Bin day. */
+.bin-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.bin-row .field { margin: 0; }
