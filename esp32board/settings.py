@@ -28,6 +28,11 @@ MODES = {
         "icon": "🚇",
         "desc": "Status of 1 or 3 lines",
     },
+    "train": {
+        "name": "Train departures",
+        "icon": "🚆",
+        "desc": "National Rail departures, or one platform's indicator",
+    },
     "weather": {
         "name": "Weather",
         "icon": "🌤️",
@@ -113,6 +118,20 @@ DEFAULT_SETTINGS = {
         "layout": 3,
         "lines": _env_lines,
         "led_slot": 0,
+    },
+    "train": {
+        # National Rail station by its three-letter code, e.g. "CLJ".
+        "crs": "",
+        "station": "",
+        # Optional: only trains that call at this station.
+        "to_crs": "",
+        "to_station": "",
+        # "" shows the station's departures; a platform ("3") shows that
+        # platform's indicator: the next train, where it calls, then two more.
+        "platform": "",
+        # "next": the LED shows the next train (green on time, amber late,
+        # red cancelled). "off": LED off.
+        "led": "next",
     },
     "weather": {
         "location": {

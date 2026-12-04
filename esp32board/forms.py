@@ -6,6 +6,7 @@ from datetime import datetime
 import requests
 
 from .bus import stop_exists
+from . import rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, TUBE_LAYOUTS
@@ -33,7 +34,8 @@ def _parse_form(form, current, allow_private=False):
     bus = s["bus"]
     stop_id = form.get("stop_id", bus["stop_id"]).strip().upper()
     if not stop_id:
-        errors.append("Enter a bus stop ID.")
+        if s["mode"] == "bus":
+            errors.append("Enter a bus stop ID.")
     elif stop_id != current["bus"]["stop_id"]:
         exists = stop_exists(stop_id)
         if exists is False:
@@ -82,6 +84,36 @@ def _parse_form(form, current, allow_private=False):
         tube["led_slot"] = slot
     except ValueError:
         errors.append("Pick which line the LED follows.")
+
+    train = s["train"]
+    for key, label in (("crs", "station"), ("to_crs", "calling-at station")):
+        name_key = "station" if key == "crs" else "to_station"
+        if f"train_{key}" not in form:
+            continue
+        crs = form.get(f"train_{key}", "").strip().upper()
+        if crs == train[key] or not crs:
+            if not crs:
+                train[key], train[name_key] = "", ""
+            continue
+        info = rail.station_info(crs)
+        if info is None:
+            errors.append(f"National Rail doesn't know a station with code {crs}.")
+        elif info is False:
+            errors.append(f"Couldn't check the {label} with National Rail right now; try again.")
+        else:
+            train[key], train[name_key] = info["crs"], info["name"]
+    if train["to_crs"] and train["to_crs"] == train["crs"]:
+        errors.append("The calling-at station should be different from the station.")
+    platform = form.get("train_platform", train["platform"]).strip()
+    if len(platform) > 4 or not all(c.isalnum() for c in platform):
+        errors.append("A platform is a short number or letter, like 3 or 10A.")
+    else:
+        train["platform"] = platform.upper()
+    led = form.get("train_led", train["led"])
+    if led in ("next", "off"):
+        train["led"] = led
+    if s["mode"] == "train" and not train["crs"]:
+        errors.append("Choose a station for the train display.")
 
     weather = s["weather"]
     place = form.get("location", "").strip()

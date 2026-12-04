@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, boards, firmware, limits, mailer, photo, preview, secretbox
+from . import accounts, boards, firmware, limits, mailer, photo, preview, rail, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -349,6 +349,8 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         stop_name=get_stop_name(settings["bus"]["stop_id"]),
         stop=get_stop(settings["bus"]["stop_id"]),
         map_centre=_map_centre(settings),
+        rail_ready=rail.rail_ready(),
+        **_train_page(settings),
         place=describe_location(settings["weather"]["location"]),
         day_names=DAY_NAMES,
         max_windows=MAX_WINDOWS,
@@ -385,7 +387,7 @@ def board_page(board_id):
 
 
 # What each display still needs after the first-run page.
-SET_UP_LATER = {"bus": "choose your stop next", "tube": "choose your lines next",
+SET_UP_LATER = {"bus": "choose your stop next", "tube": "choose your lines next", "train": "choose your station next",
                 "photo": "connect Immich next"}
 
 
@@ -468,6 +470,40 @@ def _map_centre(settings):
         return [stop["lat"], stop["lon"]]
     loc = settings["weather"]["location"]
     return [loc["lat"], loc["lon"]]
+
+
+def _train_page(settings):
+    """The chosen station's live info (for its platform list); only looked
+    up when the train display is in use, to spare National Rail calls."""
+    cfg = settings["train"]
+    info = None
+    if cfg["crs"] and "train" in settings["general"]["displays"]:
+        info = rail.station_info(cfg["crs"]) or None
+    return {"train_info": info, "train_platforms": info["platforms"] if info else []}
+
+
+@app.route("/b/<board_id>/train/stations")
+@signed_in
+def train_stations(board_id):
+    """Stations matching ?q= (the station search): JSON list."""
+    board_for_person(board_id)
+    q = request.args.get("q", "")[:60]
+    if not rail.rail_ready():
+        return jsonify({"error": "Train times aren't set up on this server."})
+    return jsonify(rail.search_stations(q))
+
+
+@app.route("/b/<board_id>/train/station")
+@signed_in
+def train_station(board_id):
+    """A station's name and the platforms it's using: JSON."""
+    board_for_person(board_id)
+    info = rail.station_info(request.args.get("crs", ""))
+    if info is None:
+        abort(404)
+    if info is False:
+        return jsonify({"error": "Couldn't reach National Rail just now."}), 502
+    return jsonify(info)
 
 
 @app.route("/b/<board_id>/bus/stops")
@@ -645,6 +681,12 @@ def api_display():
         return jsonify(body)
     if settings["mode"] == "tube":
         body["items"], body["led"] = get_tube_status(settings), tube_led(settings)
+    elif settings["mode"] == "train":
+        # Also "layout" (board | platform), "title" (the station),
+        # "platform" and "note" (shown when there are no trains).
+        trains = rail.get_trains(settings)
+        body["led"] = rail.train_led(trains, settings)
+        body.update(trains)
     elif settings["mode"] == "weather":
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)

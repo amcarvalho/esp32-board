@@ -5,7 +5,7 @@
 // =====================================================================
 //                          SHARED DRAWING
 // =====================================================================
-// Bus: black. Tube and weather: white.
+// Bus and train: black. Tube and weather: white.
 uint16_t screenBg() {
   if (currentMode == MODE_PAIR) return WHITE;
   if (currentMode == MODE_PHOTO) return BLACK;
@@ -63,6 +63,8 @@ void drawBottomRow(int countdown) {
     showScreen();
     return;
   }
+
+  drawTrainClock();  // platform indicator's big clock (train display only)
 
   // Current time (left)
   time_t now = time(nullptr);

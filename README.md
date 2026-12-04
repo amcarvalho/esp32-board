@@ -1,8 +1,8 @@
 # esp32-board
 
 A small desk display that shows what you need at a glance: the next buses
-from a nearby stop, tube line status, today's and tomorrow's weather, or a
-photo from your Immich library. You choose what it shows, and when, on a
+from a nearby stop, tube line status, National Rail departures, today's and
+tomorrow's weather, or a photo from your Immich library. You choose what it shows, and when, on a
 settings page in your browser, or with a button on the board.
 
 It's made of two parts:
@@ -19,6 +19,7 @@ It's made of two parts:
 |---|---|---|
 | 🚌 **Bus arrivals** | The next bus of each route at your stop: route, destination and minutes until due | Follows one route you pick: red when it's due within 3 min, amber within 5, otherwise green (both thresholds adjustable) |
 | 🚇 **Tube status** | 1 line in large text, or 3 lines as cards, each with a status badge. Disruption details scroll when they're too long | Green when the line it follows has a good service, otherwise red |
+| 🚆 **Train departures** | A station's next departures (time, destination, platform, expected time), optionally only trains calling at a station you pick. Or choose one platform for a station-style platform indicator: the next train, a scrolling "Calling at" line, the two trains after it and a big clock | Follows the next train: green on time, amber late, red cancelled (or off) |
 | 🌤️ **Weather** | Today and tomorrow side by side: icon, high/low, rain chance, wind, morning/afternoon/evening, and a "what to wear" tip (coat, jacket, umbrella…). Today is highlighted until 18:00, then tomorrow | Blue if you'll need an umbrella on the highlighted day, otherwise green (or off) |
 | 🖼️ **Photo** | A photo from Immich: "on this day" in past years (or a favourite), a random favourite, or a random photo from an album. Changes every 30 seconds by default | Off |
 
@@ -52,7 +53,8 @@ tabs:
   rotates through, and each display's settings: bus stop (**Choose on
   map** shows the stops nearby with their routes; pick one) and the LED
   route from that stop's routes,
-  tube lines (1 or 3) and LED line, weather location, photo source and how
+  tube lines (1 or 3) and LED line, train station (type its name or
+  code), an optional "calling at" station and a platform, weather location, photo source and how
   often it changes.
 - **Screenshot:** what the board is showing right now (it takes up to 15
   seconds to arrive).
@@ -64,8 +66,8 @@ tabs:
   board.
 
 Changes reach the board within about 15 seconds. Outside the schedule the
-screen and LED are off, and the server doesn't call TfL, the weather
-service or Immich.
+screen and LED are off, and the server doesn't call TfL, National Rail,
+the weather service or Immich.
 
 To use it from outside your home, publish it through a
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)

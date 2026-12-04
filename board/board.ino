@@ -193,7 +193,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_WEATHER, MODE_PHOTO, MODE_PAIR, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_PHOTO, MODE_PAIR, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -304,6 +304,20 @@ const int S_LINE_H = 23;                 // line height for FONT_REASON
 const unsigned long S_SCROLL_MS = 40;    // one pixel per tick
 const unsigned long S_PAUSE_MS = 2500;   // pause at the start of each loop
 const int S_SCROLL_GAP = 30;             // space before the text repeats
+
+// ---- train ----
+const int MAX_TRAINS = 5;
+bool trainPlatformLayout = false;   // one platform's indicator, not the station's board
+String trainTitle;                  // station name
+String trainPlatform;
+String callingText;                 // platform layout: where the next train calls
+int callingWidth = 0;
+int callingOffset = 0;              // scroll position in pixels
+unsigned long callingScrollAt = 0;
+const int CALL_X = 4, CALL_Y = 34, CALL_W = SCREEN_WIDTH - 8, CALL_H = 18;
+const unsigned long CALL_SCROLL_MS = 30;  // one pixel per tick
+const int CALL_GAP = 60;                  // space before the text repeats
+Arduino_Canvas *callingCanvas = nullptr;  // off-screen strip: no flicker
 
 // ---- photo ----
 String photoId;       // photo on screen ("" = none yet)
@@ -460,6 +474,9 @@ void setup() {
   singleCanvas = new Arduino_Canvas(S_TEXT_W, S_TEXT_H, tft, S_TEXT_X, S_TEXT_Y);
   singleCanvas->begin(GFX_SKIP_OUTPUT_BEGIN);
   singleCanvas->setUTF8Print(true);
+  callingCanvas = new Arduino_Canvas(CALL_W, CALL_H, tft, CALL_X, CALL_Y);
+  callingCanvas->begin(GFX_SKIP_OUTPUT_BEGIN);
+  callingCanvas->setUTF8Print(true);
   Serial.printf("Memory after screen buffers: %u bytes free, largest block %u\n",
                 ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 
@@ -542,6 +559,10 @@ void loop() {
     singleOffset = (singleOffset + 1) % cycle;
     if (singleOffset == 0) singlePauseUntil = now + S_PAUSE_MS;
     drawSingleText();
+  }
+  if (currentMode == MODE_TRAIN && trainPlatformLayout && now - callingScrollAt >= CALL_SCROLL_MS) {
+    callingScrollAt = now;
+    drawCalling(true);
   }
 
   delay(5);

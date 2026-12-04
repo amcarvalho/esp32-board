@@ -14,12 +14,14 @@ flowchart LR
         server[Flask server<br/>main.py in Docker]
     end
     tfl[TfL API]
+    rail[National Rail<br/>Rail Data Marketplace]
     meteo[Open-Meteo]
     immich[Immich]
 
     board -- "GET /api/board/display every 15s<br/>POST /api/board/mode/next, photo/next, preview" --> server
     browser -- "sign in, /pair, /b/&lt;id&gt;" --> server
     server --> tfl
+    server --> rail
     server --> meteo
     server --> immich
 ```
@@ -46,6 +48,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/forms.py` | Parsing and validating the settings form |
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
 | `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
+| `esp32board/rail.py` | Train display: National Rail departures (LDBWS via the Rail Data Marketplace), platform filter, LED, station search |
 | `esp32board/weather.py` · `photo.py` · `preview.py` | Weather, photo (Immich) and screenshots |
 | `esp32board/firmware.py` | Firmware releases, which board gets which update; a small command line |
 | `templates/` | Pages (Jinja, extending `base.html`): sign-in, boards, pairing, first run (`welcome.html`), a board's settings, admin |
@@ -54,7 +57,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `weather.ino` · `photo.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `photo.ino` | One display each |
 | `board/drawing.ino` | Themes, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -144,7 +147,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | weather | photo | pair",
+  "mode": "bus | tube | train | weather | photo | pair",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -161,10 +164,17 @@ changing anything on the settings page never needs a reflash.
   `?wake=1` because its button woke it. Pairing ignores the schedule.
 - `items` depends on `mode`: bus rows (`route`, `destination`,
   `due_in_minutes`), tube lines (`line`, `colour`, `headline`, `severity`,
-  `reason`; one item means the 1-line layout), weather days (`label`,
+  `reason`; one item means the 1-line layout), trains (`time`, `dest`,
+  `plat`, `status` such as "On time", "Exp 08:15", "Delayed" or
+  "Cancelled", `state`: `ok | late | cancelled`, and `calling` on the
+  first train of the platform layout), weather days (`label`,
   `day`, `icon`, `high`, `low`, `rain_chance`, `wind`, `parts`, `wear`,
   `focus`), or one photo (`id`, `url`, `taken`, `ago`, `width`, `height`).
-- `title` is only sent for weather; `pair` only for a board without an owner.
+- `title` is sent for weather (the place) and trains (the station); `pair`
+  only for a board without an owner.
+- Trains also send `layout` (`board`: the station's departures, up to 5;
+  `platform`: one platform's next 3 trains), `platform`, and `note`
+  (shown instead when there are no trains, e.g. National Rail's message).
 - `screenshot: true` asks the board to upload its screen to `POST /api/board/preview`.
 - `update` asks the board to install that release (see Firmware updates).
 - `{"reset": true}`, alone, tells the board to factory reset now (asked
@@ -192,6 +202,8 @@ changing anything on the settings page never needs a reflash.
 | `GET/POST /signin` · `GET /auth/<token>` · `POST /signout` | Browser | Email sign-in link, session |
 | `GET/POST /pair` | Browser | Claim a board with its code |
 | `GET /b/<id>/bus/stops?lat=&lon=` | Browser (bus stop map) | Bus stops within 400 m: `[{"id", "name", "letter", "towards", "lat", "lon", "routes"}]`; the point is rounded to ~100 m and cached a day |
+| `GET /b/<id>/train/stations?q=` | Browser (station search) | `[{"crs", "name"}]` from the Knowledgebase stations list (cached a week); without it, a three-letter code is looked up on the live board |
+| `GET /b/<id>/train/station?crs=` | Browser (platform list) | `{"crs", "name", "platforms", "platforms_shown"}`: the platforms used in the next two hours |
 | `GET/POST /b/<id>` | Browser | A board's settings page; saving validates everything |
 | `POST /b/<id>/share` · `POST /b/<id>/members/<user>/remove` · `…/owner` | Browser (owner) | Sharing; handing the board over |
 | `POST /b/<id>/remove` | Browser (owner) | Give the board up: back to pairing |
@@ -214,6 +226,7 @@ general.wake_minutes         BOOT wake time
 general.displays[]           displays in the BOOT rotation
 bus.stop_id / results / led_route / red_within / amber_within
 tube.layout (1|3) / lines[3] / led_slot
+train.crs / station / to_crs / to_station / platform ("" = whole station) / led ("next" | "off")
 weather.location {name, region, country, lat, lon} / switch_hour / rain_threshold / led
 photo.source / album_id / interval (seconds) / immich_url / immich_key (encrypted)
 ```
@@ -227,6 +240,8 @@ the rotation). Environment variables:
 |---|---|
 | `TFL_APP_ID`, `TFL_APP_KEY` | TfL API credentials |
 | `TFL_STOP_ID`, `TFL_RESULTS_LIMIT`, `TFL_TUBE_LINES`, `BOARD_LED_ROUTE` | Defaults for new boards |
+| `RAIL_LDBWS_URL`, `RAIL_API_KEY` | National Rail Live Departure Board (Rail Data Marketplace): the address up to `/LDBWS`, and the key (sent as `x-apikey`); unset = no train times |
+| `RAIL_STATIONS_URL`, `RAIL_STATIONS_KEY` | Knowledgebase Stations, for the station search (key defaults to `RAIL_API_KEY`); optional |
 | `PUBLIC_BASE_URL` | The address people use, for pairing QR codes and sign-in links (else the request's own) |
 | `BOARD_DB_FILE` | SQLite database (default `/data/board.db`) |
 | `BOARD_SECRET_KEY` | Fernet key for secrets at rest (default: a key file next to the database) |
@@ -270,8 +285,14 @@ processes wouldn't share them. To try that locally:
   under `PAGE`), `immich_client`, plus `FakeTfl` and `FakeImmich`.
 - To sign in locally, request a link on `/signin` and copy it from the
   server's output.
-- TfL, Open-Meteo and Immich responses are cached in memory (arrivals 20s,
-  line status 60s, weather 10 min). Keep any new outside call behind a
+- TfL, National Rail, Open-Meteo and Immich responses are cached in memory
+  (arrivals 20s, line status and departures 60s, weather 10 min).
+- Trains: LDBWS gives at most 10 services "with details" per call, so for
+  one platform at a busy station `rail.get_trains()` asks again further
+  ahead (`timeOffset`, up to 4 calls) until it has 3 trains. Platforms
+  aren't published in advance at some big stations (`platformAvailable`).
+  Data from National Rail Enquiries, under the NRE open licence:
+  credit it where train times are shown. Keep any new outside call behind a
   cache, and skip it while the screen is off.
 - The bus stop map loads Leaflet 1.9.4 from unpkg (pinned, with SRI
   hashes) and OpenStreetMap tiles in the visitor's browser, only when

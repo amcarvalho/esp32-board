@@ -204,6 +204,7 @@ void fetchAndDisplay() {
   Mode mode = MODE_UNKNOWN;
   if (modeName == "bus") mode = MODE_BUS;
   else if (modeName == "tube") mode = MODE_TUBE;
+  else if (modeName == "train") mode = MODE_TRAIN;
   else if (modeName == "weather") mode = MODE_WEATHER;
   else if (modeName == "photo") mode = MODE_PHOTO;
   else if (modeName == "pair") mode = MODE_PAIR;
@@ -228,6 +229,8 @@ void fetchAndDisplay() {
   JsonArray items = doc["items"].as<JsonArray>();
   if (mode == MODE_TUBE) showTube(items);
   else if (mode == MODE_BUS) showBuses(items, switched);
+  else if (mode == MODE_TRAIN) showTrains(items, doc["layout"] | "board", doc["title"] | "",
+                                          doc["platform"] | "", doc["note"] | "");
   else if (mode == MODE_WEATHER) showWeather(items, doc["title"] | "");
   else if (mode == MODE_PHOTO) showPhoto(items);
   else if (mode == MODE_PAIR) showPair(doc["pair"]);

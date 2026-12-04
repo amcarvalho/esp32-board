@@ -228,6 +228,7 @@ def test_unknown_stop_rejected(client):
 
 def test_next_mode_cycles(client):
     assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "tube"}
+    assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "train"}
     assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "weather"}
     assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "photo"}
     assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "bus"}
@@ -771,7 +772,7 @@ def copy_settings():
 
 
 def test_all_displays_in_rotation_by_default(client):
-    assert settings.load_settings(BOARD)["general"]["displays"] == ["bus", "tube", "weather", "photo"]
+    assert settings.load_settings(BOARD)["general"]["displays"] == ["bus", "tube", "train", "weather", "photo"]
 
 
 def test_button_rotates_only_through_ticked_displays(client):

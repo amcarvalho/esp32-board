@@ -54,7 +54,7 @@ input[type=radio] { accent-color: var(--accent); width: 20px; height: 20px; marg
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 14px; align-items: start; }
 .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: start; }
 .row .field, .row3 .field { margin: 0; }
-input[type=text], input[type=number], input[type=email], input[type=password], select {
+input[type=text], input[type=search], input[type=number], input[type=email], input[type=password], select {
   width: 100%; font: inherit; color: var(--text); background: var(--field);
   border: 1px solid var(--border); border-radius: 10px; padding: 0 11px; height: 42px;
 }
@@ -259,3 +259,13 @@ button.small.danger-small:hover { background: var(--err); color: #fff; filter: n
 .stop-popup .routes span { background: #d4351c; color: #fff; border-radius: 4px; padding: 1px 6px; font-weight: 600; font-size: 12px; }
 .stop-popup button { width: 100%; }
 .stop-pick button { white-space: nowrap; flex: none; }
+
+/* Train station search. */
+.station-pick { position: relative; margin-bottom: 14px; }
+.station-current { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-weight: 600; }
+.station-results { list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+  max-height: 260px; overflow-y: auto; }
+.station-results li { padding: 0; }
+.station-results li.note { padding: 8px 10px; }
+.station-results button { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: 6px; color: var(--text); text-decoration: none; }
+.station-results button:hover, .station-results button:focus-visible { background: var(--bg); }

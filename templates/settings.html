@@ -163,6 +163,45 @@
           </p>
         </section>
 
+        <section data-for="train">
+          <h2>🚆 Train departures</h2>
+          {% if not rail_ready %}
+            <p class="msg err">Train times aren't set up on this server yet (it needs a National Rail data key).</p>
+          {% endif %}
+          {% for key, label, name, placeholder in (("crs", "Station", s.train.station, "Type a station name or code"),
+                                                   ("to_crs", "Only trains calling at (optional)", s.train.to_station, "Type a station name or code")) %}
+            <div class="station-pick" data-key="{{ key }}">
+              <span class="field-label">{{ label }}</span>
+              <div class="station-current">
+                <span class="station-name">{% if s.train[key] %}{{ name }} <span class="mono note">{{ s.train[key] }}</span>{% else %}<span class="note">{{ "No station chosen" if key == "crs" else "Any destination" }}</span>{% endif %}</span>
+                {% if key == "to_crs" %}<button type="button" class="linkbtn station-clear" {% if not s.train.to_crs %}hidden{% endif %}>Clear</button>{% endif %}
+              </div>
+              <input type="hidden" name="train_{{ key }}" value="{{ s.train[key] }}">
+              <input type="search" class="station-search" placeholder="{{ placeholder }}" autocomplete="off" spellcheck="false"
+                     aria-label="Search for {{ label | lower }}">
+              <ul class="station-results" role="listbox" hidden></ul>
+            </div>
+          {% endfor %}
+
+            <label class="field">
+              <span>Show</span>
+              <select name="train_platform" id="train-platform">
+                <option value="">All platforms: departures board</option>
+                {% for p in train_platforms %}<option value="{{ p }}" {% if p == s.train.platform %}selected{% endif %}>Platform {{ p }} only: platform indicator</option>{% endfor %}
+                {% if s.train.platform and s.train.platform not in train_platforms %}<option value="{{ s.train.platform }}" selected>Platform {{ s.train.platform }} only: platform indicator</option>{% endif %}
+              </select>
+            </label>
+          <p class="note" id="train-platform-note" style="margin:-8px 0 14px">{% if train_info and not train_info.platforms_shown %}This station doesn't publish platforms in advance, so one platform's indicator may stay empty. {% endif %}Platforms listed are the ones used in the next two hours.</p>
+          <label class="field">
+            <span>LED</span>
+            <select name="train_led">
+              <option value="next" {% if s.train.led == "next" %}selected{% endif %}>Follows the next train</option>
+              <option value="off" {% if s.train.led == "off" %}selected{% endif %}>Off</option>
+            </select>
+          </label>
+          <p class="note">LED: <i class="led g"></i> on time, <i class="led a"></i> late, <i class="led r"></i> cancelled. Train times from National Rail Enquiries.</p>
+        </section>
+
         <section data-for="weather">
           <h2>🌤️ Weather</h2>
           <p class="hint">Today and tomorrow side by side, with a tip on what to wear.</p>
@@ -568,6 +607,75 @@
       try { start = sessionStorage.getItem('tab') || 'config'; } catch (e) {}
       if (!document.getElementById('tab-' + start)) start = 'config';
       select(start);
+    })();
+  </script>
+  <script>
+    // Train stations: type to search, tap a result. Choosing the station
+    // refills the platform list from its live board.
+    (() => {
+      const base = {{ base | tojson }};
+      const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+      const platformSelect = document.getElementById('train-platform');
+      const platformNote = document.getElementById('train-platform-note');
+
+      function fillPlatforms(crs) {
+        if (!crs) return;
+        fetch(base + '/train/station?crs=' + encodeURIComponent(crs)).then(r => r.ok ? r.json() : null).then(info => {
+          if (!info) return;
+          const keep = platformSelect.value;
+          platformSelect.innerHTML = '<option value="">All platforms: departures board</option>' +
+            info.platforms.map(p => '<option value="' + esc(p) + '">Platform ' + esc(p) + ' only: platform indicator</option>').join('');
+          platformSelect.value = info.platforms.includes(keep) ? keep : '';
+          platformNote.textContent = (info.platforms_shown ? '' : "This station doesn't publish platforms in advance, so one platform's indicator may stay empty. ") +
+            (info.platforms.length ? 'Platforms listed are the ones used in the next two hours.' : 'No departures with a platform in the next two hours.');
+        });
+      }
+
+      document.querySelectorAll('.station-pick').forEach(pick => {
+        const hidden = pick.querySelector('input[type=hidden]');
+        const search = pick.querySelector('.station-search');
+        const list = pick.querySelector('.station-results');
+        const current = pick.querySelector('.station-name');
+        const clear = pick.querySelector('.station-clear');
+        let timer, asked = 0;
+
+        function choose(st) {
+          hidden.value = st ? st.crs : '';
+          current.innerHTML = st ? esc(st.name) + ' <span class="mono note">' + esc(st.crs) + '</span>' : '<span class="note">Any destination</span>';
+          if (clear) clear.hidden = !st;
+          search.value = '';
+          list.hidden = true;
+          if (st && pick.dataset.key === 'crs') fillPlatforms(st.crs);
+        }
+        if (clear) clear.addEventListener('click', () => choose(null));
+
+        search.addEventListener('input', () => {
+          clearTimeout(timer);
+          const q = search.value.trim();
+          if (q.length < 2) { list.hidden = true; return; }
+          timer = setTimeout(() => {
+            const n = ++asked;
+            fetch(base + '/train/stations?q=' + encodeURIComponent(q)).then(r => r.json()).then(found => {
+              if (n !== asked) return;  // a newer search is on its way
+              if (found.error || !found.length) {
+                list.innerHTML = '<li class="note">' + esc(found.error || 'No station found. Try its three-letter code, like CLJ.') + '</li>';
+              } else {
+                list.innerHTML = found.map((st, i) => '<li><button type="button" class="linkbtn" data-i="' + i + '">' +
+                  esc(st.name) + ' <span class="mono note">' + esc(st.crs) + '</span></button></li>').join('');
+                list.querySelectorAll('button').forEach(b => b.addEventListener('click', () => choose(found[b.dataset.i])));
+              }
+              list.hidden = false;
+            }).catch(() => {});
+          }, 250);
+        });
+        // Enter picks the first result instead of submitting the form.
+        search.addEventListener('keydown', e => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          const first = list.querySelector('button');
+          if (first && !list.hidden) first.click();
+        });
+      });
     })();
   </script>
 {% endblock %}
