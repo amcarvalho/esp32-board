@@ -51,23 +51,27 @@ void drawTrainNote(const String &text, int top, int height) {
   }
 }
 
-// One train: [ordinal] time  destination  [platform]  status.
-void drawTrainRow(JsonObject t, int y, int h, const uint8_t *font, const String &ordinal, bool withPlatform) {
+// One train: [ordinal] time  destination  [platform]  status. The
+// ordinal and status use sideFont (smaller for the first train, so its
+// destination gets the room).
+void drawTrainRow(JsonObject t, int y, int h, const uint8_t *font, const uint8_t *sideFont,
+                  const String &ordinal, bool withPlatform) {
   String state = t["state"] | "ok";
   String status = t["status"] | "";
-  gfx->setFont(font);
-  gfx->setTextSize(1);
   int x = 4;
   if (ordinal.length()) {
-    drawTextCentredY(gfx, font, ordinal, x, y, h, ORANGE);
-    x += textWidth(gfx, "3rd") + 8;
+    drawTextCentredY(gfx, sideFont, ordinal, x, y, h, ORANGE);
+    x += textWidth(gfx, "2nd") + 6;  // the widest ordinal
   }
   drawTextCentredY(gfx, font, t["time"] | "", x, y, h, ORANGE);
   x += textWidth(gfx, "00:00") + 8;
 
+  gfx->setFont(sideFont);
   int statusW = textWidth(gfx, status);
-  drawTextCentredY(gfx, font, status, TR_RIGHT - statusW, y, h, trainStateColour(state));
-  int destRight = TR_RIGHT - max(statusW, textWidth(gfx, "Exp 00:00")) - 8;
+  int statusCol = max(statusW, textWidth(gfx, "Exp 00:00"));
+  drawTextCentredY(gfx, sideFont, status, TR_RIGHT - statusW, y, h, trainStateColour(state));
+  int destRight = TR_RIGHT - statusCol - 8;
+  gfx->setFont(font);
   if (withPlatform) {
     String plat = t["plat"] | "";
     int pw = textWidth(gfx, plat);
@@ -95,7 +99,7 @@ void drawDepartureBoard(JsonArray items, const String &note) {
     return;
   }
   for (int i = 0; i < count; i++) {
-    drawTrainRow(items[i], TR_HEAD_H + i * TR_ROW_H, TR_ROW_H, FONT_ROW, "", true);
+    drawTrainRow(items[i], TR_HEAD_H + i * TR_ROW_H, TR_ROW_H, FONT_ROW, FONT_ROW, "", true);
   }
 }
 
@@ -114,11 +118,11 @@ void drawPlatformBoard(JsonArray items, const String &note) {
     drawTrainNote(note.length() ? note : "No trains from platform " + trainPlatform + " in the next two hours",
                   0, TP_INFO_Y);
   } else {
-    drawTrainRow(items[0], 0, TP_FIRST_H, FONT_BIG, "1st", false);
+    drawTrainRow(items[0], 0, TP_FIRST_H, FONT_BIG, FONT_ROW, "1st", false);
     drawCalling(false);
     const char *ordinals[] = {"1st", "2nd", "3rd"};
     for (int i = 1; i < count; i++) {
-      drawTrainRow(items[i], TP_ROW_Y + (i - 1) * TP_ROW_H, TP_ROW_H, FONT_ROW, ordinals[i], false);
+      drawTrainRow(items[i], TP_ROW_Y + (i - 1) * TP_ROW_H, TP_ROW_H, FONT_ROW, FONT_ROW, ordinals[i], false);
     }
   }
 
