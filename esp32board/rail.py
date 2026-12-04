@@ -34,6 +34,11 @@ def rail_ready():
     return bool(RAIL_LDBWS_URL and RAIL_API_KEY)
 
 
+def _headers(key):
+    # The marketplace's firewall refuses Python's default User-Agent (403).
+    return {"x-apikey": key, "Accept": "application/json", "User-Agent": "esp32-board/1.0"}
+
+
 def _get(url, key, params, ttl):
     """GET JSON, cached for `ttl` seconds; on error the last good answer
     (or None). False means the server said the request was bad (e.g. an
@@ -44,7 +49,7 @@ def _get(url, key, params, ttl):
     if hit and now - hit["timestamp"] < ttl:
         return hit["data"]
     try:
-        r = requests.get(url, params=params, headers={"x-apikey": key, "Accept": "application/json"}, timeout=8)
+        r = requests.get(url, params=params, headers=_headers(key), timeout=8)
         if r.status_code in (400, 404):
             data = False
         else:

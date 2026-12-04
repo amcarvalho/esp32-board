@@ -108,6 +108,7 @@ def test_departures_board(client):
     url, params, headers = fake.calls[0]
     assert url == f"{LDBWS}/api/20220120/GetDepBoardWithDetails/CLJ"
     assert headers["x-apikey"] == "k" and "filterCrs" not in params
+    assert not headers["User-Agent"].startswith("python-requests")  # refused by the marketplace
 
 
 @pytest.mark.parametrize("etd,cancelled,led", [("On time", False, "green"), ("07:40", False, "amber"),
