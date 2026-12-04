@@ -18,12 +18,12 @@ const int TP_ROW_Y = CALL_Y + CALL_H + 4, TP_ROW_H = 24;
 const int TP_INFO_Y = TP_ROW_Y + 2 * TP_ROW_H + 2, TP_INFO_H = 14;
 const int TP_CLOCK_Y = TP_INFO_Y + TP_INFO_H, TP_CLOCK_H = BOTTOM_ROW_Y - TP_CLOCK_Y;
 
-uint16_t trainDim() { return gfx->color565(150, 100, 0); }
+uint16_t trainDim() { return B_DIM; }
 
 uint16_t trainStateColour(const String &state) {
-  if (state == "cancelled") return RED;
-  if (state == "late") return YELLOW;
-  return ORANGE;
+  if (state == "cancelled") return B_CANCEL;
+  if (state == "late") return B_LATE;
+  return B_TEXT;
 }
 
 void showTrains(JsonArray items, const String &layout, const String &title,
@@ -31,7 +31,7 @@ void showTrains(JsonArray items, const String &layout, const String &title,
   trainPlatformLayout = layout == "platform";
   trainTitle = title;
   trainPlatform = platform;
-  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, BLACK);
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   if (trainPlatformLayout) drawPlatformBoard(items, note);
   else drawDepartureBoard(items, note);
   showScreen();
@@ -46,7 +46,7 @@ void drawTrainNote(const String &text, int top, int height) {
   const int lineH = 20;
   int y = top + (height - n * lineH) / 2;
   for (int i = 0; i < n; i++) {
-    drawTextCentredY(gfx, FONT_ROW, rows[i], (SCREEN_WIDTH - textWidth(gfx, rows[i])) / 2, y, lineH, ORANGE);
+    drawTextCentredY(gfx, FONT_ROW, rows[i], (SCREEN_WIDTH - textWidth(gfx, rows[i])) / 2, y, lineH, B_TEXT);
     y += lineH;
   }
 }
@@ -60,10 +60,10 @@ void drawTrainRow(JsonObject t, int y, int h, const uint8_t *font, const uint8_t
   String status = t["status"] | "";
   int x = 4;
   if (ordinal.length()) {
-    drawTextCentredY(gfx, sideFont, ordinal, x, y, h, ORANGE);
+    drawTextCentredY(gfx, sideFont, ordinal, x, y, h, B_TEXT);
     x += textWidth(gfx, "2nd") + 6;  // the widest ordinal
   }
-  drawTextCentredY(gfx, font, t["time"] | "", x, y, h, ORANGE);
+  drawTextCentredY(gfx, font, t["time"] | "", x, y, h, B_TEXT);
   x += textWidth(gfx, "00:00") + 8;
 
   gfx->setFont(sideFont);
@@ -75,19 +75,19 @@ void drawTrainRow(JsonObject t, int y, int h, const uint8_t *font, const uint8_t
   if (withPlatform) {
     String plat = t["plat"] | "";
     int pw = textWidth(gfx, plat);
-    drawTextCentredY(gfx, font, plat, TR_PLAT_X + (TR_PLAT_W - pw) / 2, y, h, ORANGE);
+    drawTextCentredY(gfx, font, plat, TR_PLAT_X + (TR_PLAT_W - pw) / 2, y, h, B_TEXT);
     destRight = TR_PLAT_X - 4;
   }
   gfx->setFont(font);
   String dest = fitText(gfx, t["dest"] | "", destRight - x);
-  drawTextCentredY(gfx, font, dest, x, y, h, state == "cancelled" ? trainDim() : ORANGE);
+  drawTextCentredY(gfx, font, dest, x, y, h, state == "cancelled" ? trainDim() : B_TEXT);
 }
 
 void drawDepartureBoard(JsonArray items, const String &note) {
   uint16_t dim = trainDim();
   gfx->setFont(FONT_PILL);
   String title = fitText(gfx, trainTitle, TR_PLAT_X - 12);
-  drawTextCentredY(gfx, FONT_PILL, title, 4, 0, TR_HEAD_H, ORANGE);
+  drawTextCentredY(gfx, FONT_PILL, title, 4, 0, TR_HEAD_H, B_TEXT);
   gfx->setFont(FONT_SMALL);
   drawTextCentredY(gfx, FONT_SMALL, "Plat", TR_PLAT_X + (TR_PLAT_W - textWidth(gfx, "Plat")) / 2, 0, TR_HEAD_H, dim);
   drawTextCentredY(gfx, FONT_SMALL, "Expected", TR_RIGHT - textWidth(gfx, "Expected"), 0, TR_HEAD_H, dim);
@@ -114,7 +114,7 @@ void drawPlatformBoard(JsonArray items, const String &note) {
   }
 
   if (count == 0) {
-    callingCanvas->fillScreen(BLACK);
+    callingCanvas->fillScreen(B_BG);
     drawTrainNote(note.length() ? note : "No trains from platform " + trainPlatform + " in the next two hours",
                   0, TP_INFO_Y);
   } else {
@@ -138,11 +138,11 @@ void drawCalling(bool advance) {
   Arduino_Canvas *c = callingCanvas;
   bool scrolls = callingWidth > CALL_W;
   if (advance && !scrolls) return;
-  c->fillScreen(BLACK);
+  c->fillScreen(B_BG);
   c->setFont(FONT_ROW);
   c->setTextSize(1);
   c->setTextWrap(false);
-  c->setTextColor(ORANGE);
+  c->setTextColor(B_TEXT);
   const int baseline = 13;  // FONT_ROW cap height plus a pixel; descenders below
   if (scrolls) {
     if (advance) callingOffset = (callingOffset + 1) % (callingWidth + CALL_GAP);
@@ -162,12 +162,12 @@ void drawCalling(bool advance) {
 // Called every second from drawBottomRow(), which shows the screen.
 void drawTrainClock() {
   if (currentMode != MODE_TRAIN || !trainPlatformLayout) return;
-  gfx->fillRect(0, TP_CLOCK_Y, SCREEN_WIDTH, TP_CLOCK_H, BLACK);
+  gfx->fillRect(0, TP_CLOCK_Y, SCREEN_WIDTH, TP_CLOCK_H, B_BG);
   time_t now = time(nullptr);
   struct tm t;
   localtime_r(&now, &t);
   char buf[9];
   snprintf(buf, sizeof(buf), "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec);
   gfx->setFont(FONT_HUGE);
-  drawTextCentredY(gfx, FONT_HUGE, buf, (SCREEN_WIDTH - textWidth(gfx, buf)) / 2, TP_CLOCK_Y, TP_CLOCK_H, ORANGE);
+  drawTextCentredY(gfx, FONT_HUGE, buf, (SCREEN_WIDTH - textWidth(gfx, buf)) / 2, TP_CLOCK_Y, TP_CLOCK_H, B_TEXT);
 }

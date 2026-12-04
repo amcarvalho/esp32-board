@@ -5,21 +5,85 @@
 // =====================================================================
 //                          SHARED DRAWING
 // =====================================================================
-// Bus and train: black. Tube and weather: white.
+// The palettes for a dark or light screen. Dark bus and train screens
+// look like dot-matrix signs (amber on black); light tube and weather
+// screens have pale cards on white. The other way round is the inverse.
+void applyTheme(bool dark) {
+  darkTheme = dark;
+  if (dark) {
+    B_BG = BLACK; B_TEXT = ORANGE; B_ROUTE = CYAN; B_DUE = YELLOW; B_LINE = 0x39E7;
+    B_DIM = gfx->color565(150, 100, 0); B_LATE = YELLOW; B_CANCEL = RED;
+    COL_CARD   = gfx->color565(30, 34, 42);
+    COL_SHADOW = gfx->color565(14, 16, 20);
+    COL_TEXT   = gfx->color565(235, 238, 242);
+    COL_DIM    = gfx->color565(150, 156, 168);
+    COL_GOOD   = gfx->color565(30, 180, 85);
+    COL_MINOR  = gfx->color565(245, 170, 30);
+    COL_SEVERE = gfx->color565(230, 55, 55);
+    COL_CLOSED = gfx->color565(125, 125, 125);
+    COL_FOOTER = gfx->color565(150, 156, 168);
+    W_BG = BLACK;
+    W_CARD       = COL_CARD;
+    W_SHADOW     = COL_SHADOW;
+    W_TEXT       = COL_TEXT;
+    W_FOCUS      = gfx->color565(80, 160, 255);
+    W_DIM        = COL_DIM;
+    W_HIGH       = gfx->color565(255, 140, 60);
+    W_LOW        = gfx->color565(100, 165, 255);
+    W_RAIN       = gfx->color565(100, 165, 255);
+    W_LINE       = gfx->color565(60, 66, 78);
+    W_CLOUD      = gfx->color565(160, 168, 182);
+    W_CLOUD_DARK = gfx->color565(115, 123, 138);
+    W_SNOW       = gfx->color565(160, 200, 245);
+  } else {
+    B_BG = WHITE; B_TEXT = gfx->color565(20, 22, 28); B_ROUTE = gfx->color565(0, 90, 180);
+    B_DUE = gfx->color565(200, 90, 0); B_LINE = gfx->color565(214, 219, 227);
+    B_DIM = gfx->color565(110, 115, 125); B_LATE = gfx->color565(200, 115, 0); B_CANCEL = gfx->color565(205, 30, 30);
+    COL_CARD   = gfx->color565(238, 241, 245);
+    COL_SHADOW = gfx->color565(205, 210, 218);
+    COL_TEXT   = gfx->color565(20, 22, 28);
+    COL_DIM    = gfx->color565(105, 111, 122);
+    COL_GOOD   = gfx->color565(0, 150, 60);
+    COL_MINOR  = gfx->color565(245, 160, 0);
+    COL_SEVERE = gfx->color565(210, 30, 30);
+    COL_CLOSED = gfx->color565(120, 120, 120);
+    COL_FOOTER = gfx->color565(70, 75, 85);
+    W_BG         = WHITE;
+    W_CARD       = gfx->color565(238, 241, 245);
+    W_SHADOW     = gfx->color565(205, 210, 218);
+    W_TEXT       = gfx->color565(20, 22, 28);
+    W_FOCUS      = gfx->color565(0, 120, 230);
+    W_DIM        = gfx->color565(105, 111, 122);
+    W_HIGH       = gfx->color565(225, 105, 15);
+    W_LOW        = gfx->color565(25, 110, 215);
+    W_RAIN       = gfx->color565(20, 110, 220);
+    W_LINE       = gfx->color565(214, 219, 227);
+    W_CLOUD      = gfx->color565(168, 177, 191);
+    W_CLOUD_DARK = gfx->color565(105, 113, 126);
+    W_SNOW       = gfx->color565(110, 165, 230);
+  }
+}
+
+// What each display looked like before themes, for a server that
+// doesn't send "theme". Pairing is always light.
+bool defaultDark(Mode m) { return m == MODE_BUS || m == MODE_TRAIN || m == MODE_NOTE; }
+
 uint16_t screenBg() {
+  if (currentMode == MODE_NONE || currentMode == MODE_UNKNOWN) return BLACK;  // start-up messages
   if (currentMode == MODE_PAIR) return WHITE;
   if (currentMode == MODE_PHOTO) return BLACK;
-  if (currentMode == MODE_TUBE) return WHITE;
+  if (currentMode == MODE_TUBE) return darkTheme ? BLACK : WHITE;
   if (currentMode == MODE_WEATHER) return W_BG;
-  return BLACK;
+  return B_BG;
 }
 
 uint16_t footerColour() {
+  if (currentMode == MODE_NONE || currentMode == MODE_UNKNOWN) return ORANGE;
   if (currentMode == MODE_PAIR) return COL_DIM;
   if (currentMode == MODE_PHOTO) return gfx->color565(190, 190, 190);
   if (currentMode == MODE_TUBE) return COL_FOOTER;
   if (currentMode == MODE_WEATHER) return COL_FOOTER;
-  return ORANGE;
+  return darkTheme ? B_TEXT : B_DIM;
 }
 
 void drawBottomRow(int countdown) {
@@ -85,6 +149,8 @@ void drawBottomRow(int countdown) {
     char wbuf[24];
     snprintf(wbuf, sizeof(wbuf), "Screen off in %lu:%02lu", left / 60, left % 60);
     cdText = wbuf;
+  } else if (currentMode == MODE_NOTE) {
+    cdText = "Press BOOT to clear";
   } else if (currentMode == MODE_WEATHER && weatherTitle.length()) {
     cdText = weatherTitle + "  \xC2\xB7  " + cdText;  // "London · Update in 9s"
   }

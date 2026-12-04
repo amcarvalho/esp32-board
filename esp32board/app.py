@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, boards, firmware, limits, mailer, photo, preview, rail, secretbox
+from . import accounts, boards, firmware, limits, mailer, notes, photo, preview, rail, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -22,7 +22,7 @@ from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immic
 from .preview import SCREEN_H, SCREEN_W, preview_status_body, rgb565_to_png
 from .preview import state as preview_state
 from .schedule import schedule_on, screen_summary
-from .settings import DAY_NAMES, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, load_settings, normalize, save_settings
+from .settings import DAY_NAMES, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, load_settings, normalize, save_settings
 from .tube import get_tube_status, tube_led
 from .weather import describe_location, geocode, get_weather, weather_led
 
@@ -350,6 +350,10 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         stop=get_stop(settings["bus"]["stop_id"]),
         map_centre=_map_centre(settings),
         rail_ready=rail.rail_ready(),
+        note=notes.current(board_id),
+        note_status=request.args.get("note"),
+        note_max=notes.MAX_TEXT,
+        note_from_max=notes.MAX_FROM,
         **_train_page(settings),
         place=describe_location(settings["weather"]["location"]),
         day_names=DAY_NAMES,
@@ -480,6 +484,35 @@ def _train_page(settings):
     if cfg["crs"] and "train" in settings["general"]["displays"]:
         info = rail.station_info(cfg["crs"]) or None
     return {"train_info": info, "train_platforms": info["platforms"] if info else []}
+
+
+@app.route("/b/<board_id>/note", methods=["POST"])
+@signed_in
+def send_note(board_id):
+    """Put a note on the board's screen (anyone it's shared with)."""
+    board_for_person(board_id)
+    text = notes.clean(request.form.get("note_text", ""), notes.MAX_TEXT)
+    if not text:
+        return redirect(f"/b/{board_id}?note=empty#note")
+    if not limits.hit((f"note:{current_user()}", *notes.PER_PERSON)):
+        return redirect(f"/b/{board_id}?note=limit#note")
+    notes.send(board_id, text, notes.clean(request.form.get("note_from", ""), notes.MAX_FROM),
+               wake=request.form.get("note_wake") == "1")
+    return redirect(f"/b/{board_id}?note=sent#note")
+
+
+@app.route("/b/<board_id>/note/clear", methods=["POST"])
+@signed_in
+def clear_note(board_id):
+    board_for_person(board_id)
+    notes.clear(board_id)
+    return redirect(f"/b/{board_id}?note=cleared#note")
+
+
+def _theme(settings):
+    """The display's screen: "dark" or "light" (photo and notes: dark)."""
+    mode = settings["mode"]
+    return settings[mode]["theme"] if mode in THEMED else "dark"
 
 
 @app.route("/b/<board_id>/train/stations")
@@ -676,7 +709,14 @@ def api_display():
         return jsonify(body)
 
     on = schedule_on(settings)
-    body.update(mode=settings["mode"], screen="on" if on else "off")
+    note = notes.current(board_id)
+    if note and (note["wake"] or on or request.args.get("wake") == "1"):
+        # A note takes over the screen (turning it on if it asked to) until
+        # BOOT is pressed (/api/board/mode/next) or it's removed or expires.
+        body.update(mode="note", screen="on", led="note", items=[], message=notes.for_board(note),
+                    theme=_theme(settings))
+        return jsonify(body)
+    body.update(mode=settings["mode"], screen="on" if on else "off", theme=_theme(settings))
     if not on and request.args.get("wake") != "1":
         return jsonify(body)
     if settings["mode"] == "tube":
@@ -704,6 +744,10 @@ def api_next_mode():
     """Step to the next display in the rotation (the board's button). The
     new one is saved as the display showing."""
     settings = load_settings(g.board_id)
+    if notes.current(g.board_id):
+        # BOOT on a note clears it; the display stays as it was.
+        notes.clear(g.board_id)
+        return jsonify({"mode": settings["mode"]})
     order = settings["general"]["displays"]
     current = settings["mode"]
     new = order[(order.index(current) + 1) % len(order)] if current in order else order[0]

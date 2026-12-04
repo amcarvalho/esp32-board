@@ -85,6 +85,10 @@ _env_lines = [
 if len(_env_lines) != MAX_TUBE_LINES:
     _env_lines = ["northern", "victoria", "district"]
 
+# Displays with a dark or light screen (settings[<mode>]["theme"]).
+THEMES = ("dark", "light")
+THEMED = ("bus", "tube", "train", "weather")
+
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MAX_WINDOWS = 3
 
@@ -111,6 +115,7 @@ DEFAULT_SETTINGS = {
         "led_route": os.getenv("BOARD_LED_ROUTE", ""),
         "red_within": 3,
         "amber_within": 5,
+        "theme": "dark",
     },
     "tube": {
         # 1: one line, big text, the LED follows it. 3: three lines and
@@ -118,6 +123,7 @@ DEFAULT_SETTINGS = {
         "layout": 3,
         "lines": _env_lines,
         "led_slot": 0,
+        "theme": "light",
     },
     "train": {
         # National Rail station by its three-letter code, e.g. "CLJ".
@@ -132,6 +138,7 @@ DEFAULT_SETTINGS = {
         # "next": the LED shows the next train (green on time, amber late,
         # red cancelled). "off": LED off.
         "led": "next",
+        "theme": "dark",
     },
     "weather": {
         "location": {
@@ -148,6 +155,7 @@ DEFAULT_SETTINGS = {
         # "rain": LED blue if an umbrella is needed on the highlighted day,
         # green if not. "off": LED off.
         "led": "rain",
+        "theme": "light",
     },
     "photo": {
         # "memories": on this day in past years (falls back to favourites),
@@ -187,6 +195,9 @@ def normalize(saved):
                     if key in settings[section] and type(value) is type(settings[section][key]):
                         settings[section][key] = value
         _migrate_tube(settings["tube"], saved.get("tube"))
+        for mode in THEMED:
+            if settings[mode]["theme"] not in THEMES:
+                settings[mode]["theme"] = DEFAULT_SETTINGS[mode]["theme"]
     _fix_displays(settings)
     return settings
 

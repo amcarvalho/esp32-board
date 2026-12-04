@@ -23,6 +23,17 @@ It's made of two parts:
 | 🌤️ **Weather** | Today and tomorrow side by side: icon, high/low, rain chance, wind, morning/afternoon/evening, and a "what to wear" tip (coat, jacket, umbrella…). Today is highlighted until 18:00, then tomorrow | Blue if you'll need an umbrella on the highlighted day, otherwise green (or off) |
 | 🖼️ **Photo** | A photo from Immich: "on this day" in past years (or a favourite), a random favourite, or a random photo from an album. Changes every 30 seconds by default | Off |
 
+Bus, tube, train and weather each have a **dark or light** screen, chosen
+in that display's settings (by default bus and trains are amber on black,
+tube and weather are light).
+
+**Notes:** anyone the board is shared with can send a short note from the
+top of its page ("Dinner's in the oven"). It takes over the screen in the
+biggest text that fits, with who sent it and when, and the LED blinks pink
+until someone presses BOOT (or it's removed on the page, or a day passes).
+By default it turns the screen on if it's off; untick that to have it wait
+for the screen's next on-time.
+
 Every display has the same bottom row: the time, a countdown to the next
 update, and when data last arrived (the photo display shows when the photo
 was taken instead). If the board loses its connection, the middle of that
@@ -32,7 +43,7 @@ row turns red: "No Wi-Fi since 20:31" or "Server offline since 20:31".
 
 | Button | Screen off | Screen on |
 |---|---|---|
-| **BOOT** (press) | Turns the screen on for 5 minutes | Switches to the next display |
+| **BOOT** (press) | Turns the screen on for 5 minutes | Clears a note if one is showing; otherwise switches to the next display |
 | **BOOT** (hold for a second) | Turns the screen on | On the photo display: next photo |
 | **BOOT** (hold 10 seconds, let go) | Forgets the Wi-Fi and starts setup again (countdown from 3 seconds) | Same |
 | **BOOT** (hold 20 seconds) | Resets the board completely: new Wi-Fi, and it's a new board that needs pairing | Same |

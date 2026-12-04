@@ -170,6 +170,11 @@ Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
 #define FONT_TEMP     u8g2_font_helvB24_tf   // weather high
 #define FONT_TEMP_LOW u8g2_font_helvB12_tf   // weather low
 #define FONT_PART     u8g2_font_helvB10_tf   // weather morning/afternoon/evening
+// Notes: the biggest that fits; _tf for accents (the server sends Latin-1 only).
+#define FONT_NOTE_L   u8g2_font_helvB18_tf
+#define FONT_NOTE_M   u8g2_font_helvB14_tf
+#define FONT_NOTE_S   u8g2_font_helvB12_tf
+#define FONT_NOTE_XS  u8g2_font_helvB10_tf
 const char *DEG = "\xC2\xB0";               // UTF-8 degree sign
 
 // ================= SHARED LAYOUT ========
@@ -186,14 +191,20 @@ const uint16_t RED    = 0xF800;
 const uint16_t ORANGE = 0xFD20;
 const uint16_t CYAN   = 0x07FF;
 const uint16_t YELLOW = 0xFFE0;
-// Tube display palette (light theme).
+// Tube display palette.
 uint16_t COL_CARD, COL_SHADOW, COL_TEXT, COL_DIM, COL_GOOD, COL_MINOR, COL_SEVERE, COL_CLOSED, COL_FOOTER;
-// Weather display palette (light theme, like the tube display).
+// Each display is dark or light (the server's "theme"); applyTheme() in
+// drawing.ino fills these palettes for the one showing.
+bool darkTheme = true;
+// Bus, train and note palette.
+uint16_t B_BG, B_TEXT, B_ROUTE, B_DUE, B_LINE, B_DIM, B_LATE, B_CANCEL;
+uint16_t INK;  // dark text on light colours (line blocks, amber pills): the same in both themes
+// Weather display palette.
 uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, W_LINE,
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_PHOTO, MODE_PAIR, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -319,6 +330,13 @@ const unsigned long CALL_SCROLL_MS = 30;  // one pixel per tick
 const int CALL_GAP = 60;                  // space before the text repeats
 Arduino_Canvas *callingCanvas = nullptr;  // off-screen strip: no flicker
 
+// ---- note ----
+String noteKey;                 // note on screen ("" = none yet)
+bool ledFlash = false;          // a note: the LED blinks
+bool ledFlashOn = false;
+unsigned long ledFlashAt = 0;
+const unsigned long LED_FLASH_MS = 600;
+
 // ---- photo ----
 String photoId;       // photo on screen ("" = none yet)
 String photoTaken;    // e.g. "30 Nov 2019"
@@ -439,29 +457,8 @@ void setup() {
   gfx->setTextWrap(false);  // we wrap text ourselves
   gfx->fillScreen(BLACK);
 
-  COL_CARD   = gfx->color565(238, 241, 245);
-  COL_SHADOW = gfx->color565(205, 210, 218);
-  COL_TEXT   = gfx->color565(20, 22, 28);
-  COL_DIM    = gfx->color565(105, 111, 122);
-  COL_GOOD   = gfx->color565(0, 150, 60);
-  COL_MINOR  = gfx->color565(245, 160, 0);
-  COL_SEVERE = gfx->color565(210, 30, 30);
-  COL_CLOSED = gfx->color565(120, 120, 120);
-  COL_FOOTER = gfx->color565(70, 75, 85);
-
-  W_BG         = WHITE;
-  W_CARD       = gfx->color565(238, 241, 245);
-  W_SHADOW     = gfx->color565(205, 210, 218);
-  W_TEXT       = gfx->color565(20, 22, 28);
-  W_FOCUS      = gfx->color565(0, 120, 230);
-  W_DIM        = gfx->color565(105, 111, 122);
-  W_HIGH       = gfx->color565(225, 105, 15);
-  W_LOW        = gfx->color565(25, 110, 215);
-  W_RAIN       = gfx->color565(20, 110, 220);
-  W_LINE       = gfx->color565(214, 219, 227);
-  W_CLOUD      = gfx->color565(168, 177, 191);
-  W_CLOUD_DARK = gfx->color565(105, 113, 126);
-  W_SNOW       = gfx->color565(110, 165, 230);
+  INK = gfx->color565(20, 22, 28);
+  applyTheme(false);  // light: the setup and pairing screens are white
 
   for (int i = 0; i < MAX_LINES; i++) {
     int y = CARD_TOP + i * (CARD_H + CARD_GAP) + REASON_DY;
@@ -559,6 +556,12 @@ void loop() {
     singleOffset = (singleOffset + 1) % cycle;
     if (singleOffset == 0) singlePauseUntil = now + S_PAUSE_MS;
     drawSingleText();
+  }
+  if (ledFlash && now - ledFlashAt >= LED_FLASH_MS) {
+    ledFlashAt = now;
+    ledFlashOn = !ledFlashOn;
+    strip.fill(ledFlashOn ? strip.Color(255, 0, 170) : strip.Color(0, 0, 0));
+    strip.show();
   }
   if (currentMode == MODE_TRAIN && trainPlatformLayout && now - callingScrollAt >= CALL_SCROLL_MS) {
     callingScrollAt = now;

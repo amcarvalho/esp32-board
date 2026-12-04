@@ -119,11 +119,11 @@ void drawCard(int i) {
   }
   String name = fitText(gfx, row.name, BLOCK_W - 10);
   int nameX = CARD_X + (BLOCK_W - textWidth(gfx, name)) / 2;
-  drawTextCentredY(gfx, nameFont, name, nameX, y, CARD_H, isLight(base) ? COL_TEXT : WHITE);
+  drawTextCentredY(gfx, nameFont, name, nameX, y, CARD_H, isLight(base) ? INK : WHITE);
 
   // Status pill: a dot then the headline; smaller font if it won't fit.
   uint16_t pillColour = levelColour(level);
-  uint16_t onPill = (level == MINOR) ? COL_TEXT : WHITE;
+  uint16_t onPill = (level == MINOR) ? INK : WHITE;
   const uint8_t *pillFont = FONT_PILL;
   gfx->setFont(pillFont);
   if (textWidth(gfx, row.headline) + 30 > RIGHT_W) {
@@ -231,7 +231,7 @@ void showTubeSingle(JsonObject l) {
   if (textWidth(gfx, name) > S_BLOCK_W - 14) { nameFont = FONT_BIG; gfx->setFont(nameFont); }
   name = fitText(gfx, name, S_BLOCK_W - 14);
   drawTextCentredY(gfx, nameFont, name, S_X + (S_BLOCK_W - textWidth(gfx, name)) / 2,
-                   S_Y, S_BAND_H, isLight(base) ? COL_TEXT : WHITE);
+                   S_Y, S_BAND_H, isLight(base) ? INK : WHITE);
 
   // Status pill, centred in the space right of the block.
   int areaX = S_X + S_BLOCK_W + 8, areaW = S_X + S_W - 8 - areaX;
@@ -242,7 +242,7 @@ void showTubeSingle(JsonObject l) {
   const int pillH = 26;
   int pillW = textWidth(gfx, headline) + 30;
   int pillX = areaX + (areaW - pillW) / 2, pillY = S_Y + (S_BAND_H - pillH) / 2;
-  uint16_t onPill = (level == MINOR) ? COL_TEXT : WHITE;
+  uint16_t onPill = (level == MINOR) ? INK : WHITE;
   gfx->fillRoundRect(pillX, pillY, pillW, pillH, pillH / 2, levelColour(level));
   gfx->fillCircle(pillX + 11, pillY + pillH / 2, 3, onPill);
   drawTextCentredY(gfx, pillFont, headline, pillX + 20, pillY, pillH, onPill);

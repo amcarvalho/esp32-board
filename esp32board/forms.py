@@ -9,7 +9,7 @@ from .bus import stop_exists
 from . import rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
-from .settings import LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, TUBE_LAYOUTS
+from .settings import LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
 from .weather import describe_location, geocode
 
 def _parse_form(form, current, allow_private=False):
@@ -84,6 +84,11 @@ def _parse_form(form, current, allow_private=False):
         tube["led_slot"] = slot
     except ValueError:
         errors.append("Pick which line the LED follows.")
+
+    for mode in THEMED:
+        theme = form.get(f"{mode}_theme", s[mode]["theme"])
+        if theme in THEMES:
+            s[mode]["theme"] = theme
 
     train = s["train"]
     for key, label in (("crs", "station"), ("to_crs", "calling-at station")):

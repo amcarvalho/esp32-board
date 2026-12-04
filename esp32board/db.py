@@ -80,6 +80,7 @@ COLUMNS = [
     ("boards", "reset_requested", "REAL"),   # an admin asked for a factory reset
     ("boards", "health", "TEXT"),            # the board's last X-Board-Health, as JSON
     ("boards", "offline_alerted", "REAL"),   # when its owner was told it went offline
+    ("boards", "note", "TEXT"),              # a note on its screen (notes.py), as JSON
 ]
 
 _init_lock = threading.Lock()

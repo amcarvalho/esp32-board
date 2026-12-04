@@ -136,7 +136,7 @@ bool httpRequest(const String &url, bool post, String &payload) {
 
 void nextDisplay() {
   Serial.println("Button: next display");
-  drawBottomStatus("Switching display...");
+  drawBottomStatus(currentMode == MODE_NOTE ? "Clearing the note..." : "Switching display...");
   String ignored;
   if (!httpRequest(serverRoot + "/api/board/mode/next", true, ignored)) {
     drawBottomStatus("Couldn't reach the server");
@@ -208,9 +208,16 @@ void fetchAndDisplay() {
   else if (modeName == "weather") mode = MODE_WEATHER;
   else if (modeName == "photo") mode = MODE_PHOTO;
   else if (modeName == "pair") mode = MODE_PAIR;
+  else if (modeName == "note") mode = MODE_NOTE;
 
-  bool switched = mode != currentMode || (mode == MODE_UNKNOWN && modeName != unknownModeName);
+  // Dark or light screen (older servers don't say: each display's usual look).
+  String themeName = doc["theme"] | "";
+  bool dark = mode == MODE_PAIR ? false : themeName.length() ? themeName == "dark" : defaultDark(mode);
+
+  bool switched = mode != currentMode || dark != darkTheme ||
+                  (mode == MODE_UNKNOWN && modeName != unknownModeName);
   if (switched) {
+    applyTheme(dark);
     Serial.print("Mode: ");
     Serial.println(modeName);
     currentMode = mode;
@@ -224,6 +231,7 @@ void fetchAndDisplay() {
     weatherKey = "";
     photoId = "";
     pairKey = "";
+    noteKey = "";
   }
 
   JsonArray items = doc["items"].as<JsonArray>();
@@ -234,6 +242,7 @@ void fetchAndDisplay() {
   else if (mode == MODE_WEATHER) showWeather(items, doc["title"] | "");
   else if (mode == MODE_PHOTO) showPhoto(items);
   else if (mode == MODE_PAIR) showPair(doc["pair"]);
+  else if (mode == MODE_NOTE) showNote(doc["message"]);
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
   setLED(doc["led"] | "");
@@ -265,6 +274,11 @@ void noteFailure() {
 
 // The server decides the colour; see the LED settings on the web form.
 void setLED(const String &name) {
+  if (name == "note") {  // blinks (in loop())
+    if (!ledFlash) ledFlashAt = 0;
+    ledFlash = true;
+    return;
+  }
   uint32_t colour;
   if (name == "green")      colour = strip.Color(0, 255, 0);
   else if (name == "amber") colour = strip.Color(255, 165, 0);
@@ -272,6 +286,7 @@ void setLED(const String &name) {
   else if (name == "blue")  colour = strip.Color(0, 90, 255);
   else if (name == "off")   colour = strip.Color(0, 0, 0);
   else return;  // unknown: leave as is
+  ledFlash = false;
   strip.fill(colour);
   strip.show();
 }

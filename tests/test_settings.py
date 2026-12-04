@@ -195,8 +195,8 @@ def test_saving_form_stores_everything(client):
     s = settings.load_settings(BOARD)
     assert s["mode"] == "tube"
     assert s["bus"] == {"stop_id": "490007938F", "results": 5, "led_route": "57",
-                        "red_within": 2, "amber_within": 6}
-    assert s["tube"] == {"layout": 3, "lines": ["northern", "jubilee", "central"], "led_slot": 2}
+                        "red_within": 2, "amber_within": 6, "theme": "dark"}
+    assert s["tube"] == {"layout": 3, "lines": ["northern", "jubilee", "central"], "led_slot": 2, "theme": "light"}
 
 
 @pytest.mark.parametrize("overrides,message", [
@@ -428,7 +428,7 @@ def test_display_off_skips_data_and_outside_calls(client):
     with mock.patch.object(clock, "local_now", return_value=london(2026, 11, 29, 20, 0)), \
          mock.patch.object(requests, "get", tfl):
         body = client.get("/api/board/display", headers=AUTH).get_json()
-    assert body == {"mode": "bus", "screen": "off", "wake_minutes": 5}
+    assert body == {"mode": "bus", "screen": "off", "wake_minutes": 5, "theme": "dark"}
 
 
 def test_display_woken_by_button_returns_data(client):
@@ -529,7 +529,7 @@ def test_saving_one_line_keeps_other_picks(client):
         # With 1 line the hidden pickers still submit; duplicates are fine.
         resp = client.post(PAGE, data=_form(tube_layout="1", line0="central", line1="central", line2="district"))
     assert resp.status_code == 302
-    assert settings.load_settings(BOARD)["tube"] == {"layout": 1, "lines": ["central", "central", "district"], "led_slot": 0}
+    assert settings.load_settings(BOARD)["tube"] == {"layout": 1, "lines": ["central", "central", "district"], "led_slot": 0, "theme": "light"}
 
 
 def test_old_tube_settings_are_migrated():

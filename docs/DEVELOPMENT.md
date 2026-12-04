@@ -48,6 +48,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/forms.py` | Parsing and validating the settings form |
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
 | `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
+| `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
 | `esp32board/rail.py` | Train display: National Rail departures (LDBWS via the Rail Data Marketplace), platform filter, LED, station search |
 | `esp32board/weather.py` · `photo.py` · `preview.py` | Weather, photo (Immich) and screenshots |
 | `esp32board/firmware.py` | Firmware releases, which board gets which update; a small command line |
@@ -57,8 +58,8 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `photo.ino` | One display each |
-| `board/drawing.ino` | Themes, bottom row, small canvases, screenshot upload |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
 | `board/config.example.h` | Template for `board/config.h`: server addresses, the same for every board (git-ignored) |
@@ -147,11 +148,12 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | photo | pair",
+  "mode": "bus | tube | train | weather | photo | pair | note",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
-  "led": "green | amber | red | blue | off",
+  "led": "green | amber | red | blue | off | note",
+  "theme": "dark | light",
   "title": "London",
   "pair": {"code": "W5Q9-7EVF", "url": "https://…/pair?code=W5Q97EVF", "site": "https://…/pair"},
   "screenshot": true,
@@ -170,6 +172,15 @@ changing anything on the settings page never needs a reflash.
   first train of the platform layout), weather days (`label`,
   `day`, `icon`, `high`, `low`, `rain_chance`, `wind`, `parts`, `wear`,
   `focus`), or one photo (`id`, `url`, `taken`, `ago`, `width`, `height`).
+- `theme` is the display's screen colours (`settings[<mode>].theme`);
+  notes follow the display showing, photo is always dark. Firmware that
+  doesn't get one uses each display's usual look.
+- `mode: "note"` (a note from the board's page) comes with `message`
+  (`{"text", "from", "time"}`), `items: []` and `led: "note"` (blink). It
+  overrides the schedule when the note asked to wake the screen, otherwise
+  shows only while the screen is on. BOOT (`/api/board/mode/next`) clears
+  it and keeps the display; older firmware shows "needs a firmware update"
+  for it and BOOT still clears it.
 - `title` is sent for weather (the place) and trains (the station); `pair`
   only for a board without an owner.
 - Trains also send `layout` (`board`: the station's departures, up to 5;
@@ -191,7 +202,7 @@ changing anything on the settings page never needs a reflash.
 |---|---|---|
 | `POST /api/board/register` | Board (start-up, after a 401) | `{"id", "secret"}`: 201 created, 200 known, 403 ID taken, 400 malformed |
 | `POST /api/board/forget` | Board (factory reset) | Delete this board's record before it resets |
-| `POST /api/board/mode/next` | Board (BOOT press) | Next display in the rotation; it becomes the display showing |
+| `POST /api/board/mode/next` | Board (BOOT press) | Clears the note if there is one; otherwise the next display in the rotation, which becomes the display showing |
 | `POST /api/board/photo/next` | Board (BOOT hold) | Skip to another photo |
 | `GET /api/board/photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
 | `POST /api/board/preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |
@@ -202,6 +213,7 @@ changing anything on the settings page never needs a reflash.
 | `GET/POST /signin` · `GET /auth/<token>` · `POST /signout` | Browser | Email sign-in link, session |
 | `GET/POST /pair` | Browser | Claim a board with its code |
 | `GET /b/<id>/bus/stops?lat=&lon=` | Browser (bus stop map) | Bus stops within 400 m: `[{"id", "name", "letter", "towards", "lat", "lon", "routes"}]`; the point is rounded to ~100 m and cached a day |
+| `POST /b/<id>/note` · `POST /b/<id>/note/clear` | Browser (anyone it's shared with) | Send a note (`note_text` ≤ 140, `note_from` ≤ 24, `note_wake=1`; 20 an hour per person) or remove it |
 | `GET /b/<id>/train/stations?q=` | Browser (station search) | `[{"crs", "name"}]` from the Knowledgebase stations list (cached a week); without it, a three-letter code is looked up on the live board |
 | `GET /b/<id>/train/station?crs=` | Browser (platform list) | `{"crs", "name", "platforms", "platforms_shown"}`: the platforms used in the next two hours |
 | `GET/POST /b/<id>` | Browser | A board's settings page; saving validates everything |
@@ -224,7 +236,7 @@ general.screen               "always" | "schedule"
 general.windows[]            {start, end, days[0-6]}  (UK time, may cross midnight)
 general.wake_minutes         BOOT wake time
 general.displays[]           displays in the BOOT rotation
-bus.stop_id / results / led_route / red_within / amber_within
+bus.stop_id / results / led_route / red_within / amber_within / theme ("dark" | "light", also for tube, train, weather)
 tube.layout (1|3) / lines[3] / led_slot
 train.crs / station / to_crs / to_station / platform ("" = whole station) / led ("next" | "off")
 weather.location {name, region, country, lat, lon} / switch_hour / rain_threshold / led
@@ -473,7 +485,8 @@ a new `ota_key.h`. To make a signed build by hand:
 3. **Firmware:** add a `Mode` value (`board.ino`), map the name in
    `fetchAndDisplay()` (`network.ino`), write `show<Display>()` in a new
    `<display>.ino` that draws into `gfx` and redraws only on change, and set
-   its colours in `screenBg()` / `footerColour()` (`drawing.ino`). Until the
+   its colours in `screenBg()` / `footerColour()` (`drawing.ino`), using
+   the palettes `applyTheme()` sets for dark and light. Until the
    firmware knows it, the board shows "needs a firmware update".
 4. **Tests:** cover the items, the LED rule, and saving and loading its
    settings.

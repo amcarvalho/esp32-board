@@ -30,9 +30,9 @@ void showBuses(JsonArray items, bool forceAnimate) {
   previousBusCount = count;
   for (int i = 0; i < count; i++) previousBuses[i] = current[i];
 
-  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, BLACK);
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   if (count == 0) {
-    showMessage("No buses due", ORANGE);
+    showMessage("No buses due", B_TEXT);
     return;
   }
 
@@ -40,7 +40,7 @@ void showBuses(JsonArray items, bool forceAnimate) {
   for (int i = 0; i < count; i++) {
     if (hasChanges) {
       for (int xOffset = -40; xOffset <= 0; xOffset += 8) {
-        gfx->fillRect(0, y, SCREEN_WIDTH, BUS_ROW_H - 2, BLACK);
+        gfx->fillRect(0, y, SCREEN_WIDTH, BUS_ROW_H - 2, B_BG);
         drawBusRow(current[i], y, xOffset);
         showScreen();
         delay(4);
@@ -50,7 +50,7 @@ void showBuses(JsonArray items, bool forceAnimate) {
     }
 
     if (i < count - 1) {
-      gfx->drawFastHLine(0, y + BUS_ROW_H - 1, SCREEN_WIDTH, 0x39E7);
+      gfx->drawFastHLine(0, y + BUS_ROW_H - 1, SCREEN_WIDTH, B_LINE);
     }
     y += BUS_ROW_H;
   }
@@ -59,16 +59,16 @@ void showBuses(JsonArray items, bool forceAnimate) {
 void drawBusRow(const BusRow &row, int y, int xOffset) {
   const int h = BUS_ROW_H - 2;
 
-  drawTextCentredY(gfx, FONT_BIG, row.route, 6 + xOffset, y, h, CYAN);
+  drawTextCentredY(gfx, FONT_BIG, row.route, 6 + xOffset, y, h, B_ROUTE);
 
   String dueText = (row.due == 0) ? "Due" : String(row.due) + " min";
   gfx->setFont(FONT_BIG);
   int dueW = textWidth(gfx, dueText);
   int dueX = SCREEN_WIDTH - 8 - dueW;
-  drawTextCentredY(gfx, FONT_BIG, dueText, dueX + xOffset, y, h, YELLOW);
+  drawTextCentredY(gfx, FONT_BIG, dueText, dueX + xOffset, y, h, B_DUE);
 
   const int destX = 62;
   gfx->setFont(FONT_ROW);
   String dest = fitText(gfx, row.dest, dueX - 10 - destX);
-  drawTextCentredY(gfx, FONT_ROW, dest, destX + xOffset, y, h, ORANGE);
+  drawTextCentredY(gfx, FONT_ROW, dest, destX + xOffset, y, h, B_TEXT);
 }

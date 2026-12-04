@@ -8,6 +8,17 @@
     {% endfor %}
   </style>
 {% endblock %}
+{% macro theme_picker(mode) %}
+          <div class="theme-pick" role="radiogroup" aria-label="Screen colours">
+            <span class="field-label">Screen</span>
+            {% for value, label in (("dark", "Dark"), ("light", "Light")) %}
+              <label class="theme-opt theme-{{ value }}">
+                <input type="radio" name="{{ mode }}_theme" value="{{ value }}" {% if s[mode].theme == value %}checked{% endif %}>
+                <span>{{ label }}</span>
+              </label>
+            {% endfor %}
+          </div>
+{% endmacro %}
 {% block content %}
     <a class="back" href="/">‹ Your boards</a>
     <h1>{{ board_label }}</h1>
@@ -22,6 +33,32 @@
         <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
       </div>
     {% endif %}
+
+    <section class="note-box" id="note">
+      <h2>✉️ Send a note</h2>
+      {% if note_status == "sent" %}<p class="msg ok" role="status">Sent. It's on the screen within about 15 seconds.</p>
+      {% elif note_status == "cleared" %}<p class="msg ok" role="status">Note removed.</p>
+      {% elif note_status == "empty" %}<p class="msg err" role="alert">Write something first.</p>
+      {% elif note_status == "limit" %}<p class="msg err" role="alert">That's a lot of notes: try again in a while.</p>{% endif %}
+      {% if note %}
+        <div class="note-current">
+          <div><span class="note-text">"{{ note.text }}"</span>
+            <span class="note">{% if note.from %}from {{ note.from }} · {% endif %}on the screen until someone presses BOOT</span></div>
+          <button type="submit" class="small" form="note-clear-form">Remove</button>
+        </div>
+      {% endif %}
+      <form method="post" action="{{ base }}/note" class="note-form">
+        <textarea name="note_text" maxlength="{{ note_max }}" rows="2" required
+                  placeholder="e.g. Dinner's in the oven" aria-label="Note"></textarea>
+        <div class="inline-row">
+          <input type="text" name="note_from" id="note-from" maxlength="{{ note_from_max }}" placeholder="From (optional)" aria-label="From">
+          <button type="submit">{{ "Replace note" if note else "Send" }}</button>
+        </div>
+        <label class="option" style="margin-top:8px"><input type="checkbox" name="note_wake" value="1" checked> Turn the screen on if it&#39;s off</label>
+        <p class="note">It shows until someone presses BOOT on the board (or for a day), with the LED flashing. Up to {{ note_max }} characters; emoji don't show on the board.</p>
+      </form>
+      <form method="post" action="{{ base }}/note/clear" id="note-clear-form"></form>
+    </section>
 
     <nav class="tabs" role="tablist" aria-label="Settings">
       <button type="button" role="tab" id="tabbtn-config" aria-controls="tab-config" data-tab="config">Configuration</button>
@@ -74,6 +111,7 @@
 
         <section data-for="bus">
           <h2>🚌 Bus arrivals</h2>
+{{ theme_picker("bus") }}
           <div class="stop-pick">
             <div>
               <span class="field-label">Stop</span>
@@ -124,6 +162,7 @@
 
         <section data-for="tube">
           <h2>🚇 Tube status</h2>
+{{ theme_picker("tube") }}
           <fieldset class="seg" style="margin-bottom:14px">
             <legend>Lines shown</legend>
             <label class="option">
@@ -165,6 +204,7 @@
 
         <section data-for="train">
           <h2>🚆 Train departures</h2>
+{{ theme_picker("train") }}
           {% if not rail_ready %}
             <p class="msg err">Train times aren't set up on this server yet (it needs a National Rail data key).</p>
           {% endif %}
@@ -204,6 +244,7 @@
 
         <section data-for="weather">
           <h2>🌤️ Weather</h2>
+{{ theme_picker("weather") }}
           <p class="hint">Today and tomorrow side by side, with a tip on what to wear.</p>
           <label class="field">
             <span>Location</span>
@@ -676,6 +717,15 @@
           if (first && !list.hidden) first.click();
         });
       });
+    })();
+  </script>
+  <script>
+    // Notes: remember who you sign them as, in this browser only.
+    (() => {
+      const from = document.getElementById('note-from');
+      if (!from) return;
+      from.value = localStorage.getItem('noteFrom') || '';
+      from.form.addEventListener('submit', () => localStorage.setItem('noteFrom', from.value.trim()));
     })();
   </script>
 {% endblock %}
