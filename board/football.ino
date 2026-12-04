@@ -81,13 +81,14 @@ void drawOneMatch(JsonObject m) {
 
 void drawMatchRow(JsonObject m, int top) {
   drawMatchHead(m, top, 20, FONT_PILL_SM);
-  const int y = top + 22, w = 64, h = 32;
-  drawBadge(48, y, w, h, m["home"], FONT_BIG);
-  drawBadge(SCREEN_WIDTH - 48, y, w, h, m["away"], FONT_BIG);
-  centredText(FONT_SMALL, m["home"]["name"] | "", 120, y, h, B_TEXT, 60);
-  centredText(FONT_SMALL, m["away"]["name"] | "", SCREEN_WIDTH - 120, y, h, B_TEXT, 60);
+  // Badges at the sides with the names under them; time or score between.
+  const int y = top + 20, w = 70, h = 30, cx = 64;
+  drawBadge(cx, y, w, h, m["home"], FONT_BIG);
+  drawBadge(SCREEN_WIDTH - cx, y, w, h, m["away"], FONT_BIG);
+  centredText(FONT_SMALL, m["home"]["name"] | "", cx, y + h + 1, 14, B_TEXT, 120);
+  centredText(FONT_SMALL, m["away"]["name"] | "", SCREEN_WIDTH - cx, y + h + 1, 14, B_TEXT, 120);
   String status = m["status"] | "next";
-  centredText(FONT_BIG, matchCentre(m), SCREEN_WIDTH / 2, y, h, status == "live" ? B_DUE : B_TEXT, 64);
+  centredText(FONT_HUGE, matchCentre(m), SCREEN_WIDTH / 2, y, h, status == "live" ? B_DUE : B_TEXT, 100);
 }
 
 void showFootball(JsonArray items, const String &layout, const String &note) {
