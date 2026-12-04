@@ -66,7 +66,8 @@ void applyTheme(bool dark) {
 
 // What each display looked like before themes, for a server that
 // doesn't send "theme". Pairing is always light.
-bool defaultDark(Mode m) { return m == MODE_BUS || m == MODE_TRAIN || m == MODE_NOTE || m == MODE_BINS; }
+bool defaultDark(Mode m) { return m == MODE_BUS || m == MODE_TRAIN || m == MODE_NOTE || m == MODE_BINS ||
+                            m == MODE_FOOTBALL; }
 
 uint16_t screenBg() {
   if (currentMode == MODE_NONE || currentMode == MODE_UNKNOWN) return BLACK;  // start-up messages

@@ -7,7 +7,7 @@ import requests
 
 from .bus import stop_exists
 from . import bins as bins_mod
-from . import rail
+from . import football, rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
@@ -142,6 +142,28 @@ def _parse_form(form, current, allow_private=False):
         train["led"] = led
     if s["mode"] == "train" and not train["crs"]:
         errors.append("Choose a station for the train display.")
+
+    fb = s["football"]
+    if "football_shown" in form:
+        known = {t["id"]: t for t in fb["teams"]}
+        teams = []
+        for i in range(football.MAX_TEAMS):
+            tid = form.get(f"team{i}", "").strip()
+            if not tid or tid in (t["id"] for t in teams):
+                continue
+            info = known.get(tid) or football.team_info(tid)
+            if info is None:
+                errors.append("That team couldn't be found; search for it again.")
+            elif info is False:
+                errors.append("Couldn't check the team with ESPN right now; try again.")
+            else:
+                teams.append(info)
+        fb["teams"] = teams
+    led = form.get("football_led", fb["led"])
+    if led in ("result", "off"):
+        fb["led"] = led
+    if s["mode"] == "football" and not fb["teams"]:
+        errors.append("Choose a team for the football display.")
 
     weather = s["weather"]
     place = form.get("location", "").strip()

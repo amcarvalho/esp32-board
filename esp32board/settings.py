@@ -43,6 +43,11 @@ MODES = {
         "icon": "🗑️",
         "desc": "Which bins go out next, with its own reminder times",
     },
+    "football": {
+        "name": "Football",
+        "icon": "⚽",
+        "desc": "Your teams' next match, or the live score while they play",
+    },
     "photo": {
         "name": "Photo",
         "icon": "🖼️",
@@ -92,7 +97,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "bins")
+THEMED = ("bus", "tube", "train", "weather", "bins", "football")
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MAX_WINDOWS = 3
@@ -173,6 +178,15 @@ DEFAULT_SETTINGS = {
         "led": "colour",
         "theme": "dark",
     },
+    "football": {
+        # Up to 2 favourite teams, from ESPN: {"id", "name", "short",
+        # "abbr", "colour", "league"} (football.team_info).
+        "teams": [],
+        # "result": while a team plays, green winning, amber drawing, red
+        # losing. "off": LED off.
+        "led": "result",
+        "theme": "dark",
+    },
     "photo": {
         # "memories": on this day in past years (falls back to favourites),
         # "favorites": any favourite, "album": any photo in album_id.
@@ -212,6 +226,7 @@ def normalize(saved):
                         settings[section][key] = value
         _migrate_tube(settings["tube"], saved.get("tube"))
         _fix_bins(settings["bins"])
+        _fix_football(settings["football"])
         for mode in THEMED:
             if settings[mode]["theme"] not in THEMES:
                 settings[mode]["theme"] = DEFAULT_SETTINGS[mode]["theme"]
@@ -246,6 +261,13 @@ def load_settings(board_id):
 def save_settings(board_id, settings):
     with db.connect() as conn:
         conn.execute("UPDATE boards SET settings = ? WHERE id = ?", (json.dumps(settings), board_id))
+
+
+def _fix_football(cfg):
+    from .football import MAX_TEAMS, valid_team
+    cfg["teams"] = [t for t in cfg["teams"] if valid_team(t)][:MAX_TEAMS]
+    if cfg["led"] not in ("result", "off"):
+        cfg["led"] = "result"
 
 
 def _fix_bins(cfg):

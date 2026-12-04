@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, bins, boards, firmware, limits, mailer, notes, photo, preview, rail, secretbox
+from . import accounts, bins, boards, firmware, football, limits, mailer, notes, photo, preview, rail, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -354,6 +354,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         bin_colours=bins.COLOURS,
         max_bins=bins.MAX_BINS,
         max_bin_windows=bins.MAX_BIN_WINDOWS,
+        max_teams=football.MAX_TEAMS,
         bins_preview=bins.get_bins(settings),
         note_status=request.args.get("note"),
         note_max=notes.MAX_TEXT,
@@ -396,7 +397,7 @@ def board_page(board_id):
 
 # What each display still needs after the first-run page.
 SET_UP_LATER = {"bus": "choose your stop next", "tube": "choose your lines next", "train": "choose your station next",
-                "bins": "add your bins next",
+                "bins": "add your bins next", "football": "choose your teams next",
                 "photo": "connect Immich next"}
 
 
@@ -542,6 +543,14 @@ def train_station(board_id):
     if info is False:
         return jsonify({"error": "Couldn't reach National Rail just now."}), 502
     return jsonify(info)
+
+
+@app.route("/b/<board_id>/football/teams")
+@signed_in
+def football_teams(board_id):
+    """Teams matching ?q= (the team search): JSON list."""
+    board_for_person(board_id)
+    return jsonify(football.search_teams(request.args.get("q", "")[:40]))
 
 
 @app.route("/b/<board_id>/bus/stops")
@@ -741,6 +750,11 @@ def api_display():
     elif settings["mode"] == "bins":
         found = bins.get_bins(settings)
         body["led"] = bins.bins_led(found, settings)
+        body.update(found)
+    elif settings["mode"] == "football":
+        # Also "layout" (one | two), "title" and "note" (no teams/matches).
+        found = football.get_football(settings)
+        body["led"] = football.football_led(found, settings)
         body.update(found)
     elif settings["mode"] == "weather":
         days = get_weather(settings)

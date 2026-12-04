@@ -1,0 +1,283 @@
+"""Football: one or two favourite teams. The display shows a team's match
+while it's on (live score), its result for a while after the final
+whistle, and otherwise its next match.
+
+Data: ESPN's public site API (no key). Unofficial, so every call is
+cached and a failure falls back to the last good answer."""
+
+import time
+import unicodedata
+from datetime import datetime, timedelta
+
+import requests
+
+from . import clock
+
+BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
+HEADERS = {"User-Agent": "esp32-board/1.0", "Accept": "application/json"}
+MAX_TEAMS = 2
+# Leagues whose teams the search looks through (ESPN slug -> name).
+LEAGUES = {
+    "eng.1": "Premier League", "eng.2": "Championship", "eng.3": "League One", "eng.4": "League Two",
+    "sco.1": "Scottish Premiership", "esp.1": "LaLiga", "ger.1": "Bundesliga", "ita.1": "Serie A",
+    "fra.1": "Ligue 1", "por.1": "Primeira Liga", "ned.1": "Eredivisie", "usa.1": "MLS",
+    "bra.1": "Brasileirão", "eng.w.1": "Women's Super League",
+}
+LIVE_FROM = timedelta(minutes=5)     # before kick-off: start checking the score
+RESULT_FOR = timedelta(hours=4)      # after kick-off: show the match (live, then the result)
+TEAMS_TTL, FIXTURES_TTL, RESULTS_TTL, LIVE_TTL = 24 * 3600, 1800, 900, 30
+WIN, DRAW, LOSE = "#00FF00", "#FFB000", "#FF0000"
+
+_CACHE = {}  # url -> {"timestamp", "data"}
+
+
+def _get(path, ttl, params=None):
+    """GET JSON from ESPN, cached for `ttl` seconds; on error the last good
+    answer, or None."""
+    url = f"{BASE}/{path}"
+    key = (url, tuple(sorted((params or {}).items())))
+    hit = _CACHE.get(key)
+    if hit and time.time() - hit["timestamp"] < ttl:
+        return hit["data"]
+    try:
+        r = requests.get(url, params=params, headers=HEADERS, timeout=8)
+        r.raise_for_status()
+        data = r.json()
+    except (requests.RequestException, ValueError) as e:
+        print(f"ESPN error: {e}")
+        return hit["data"] if hit else None
+    _CACHE[key] = {"timestamp": time.time(), "data": data}
+    return data
+
+
+def _colour(hex_):
+    hex_ = (hex_ or "").strip().lstrip("#")
+    try:
+        int(hex_, 16)
+    except ValueError:
+        return ""
+    return "#" + hex_.upper() if len(hex_) == 6 else ""
+
+
+def _team(t, league=""):
+    """A team as stored in settings and sent to the board."""
+    return {"id": str(t.get("id", "")), "name": t.get("displayName") or t.get("name") or "",
+            "short": t.get("shortDisplayName") or t.get("displayName") or "",
+            "abbr": t.get("abbreviation") or "", "colour": _colour(t.get("color")), "league": league}
+
+
+def valid_team(t):
+    return (isinstance(t, dict) and isinstance(t.get("id"), str) and t["id"].isdigit()
+            and all(isinstance(t.get(k), str) for k in ("name", "short", "abbr", "colour", "league")))
+
+
+# ================= TEAMS =================
+def league_teams(slug):
+    """Teams in a league (cached a day), or [] if ESPN can't be reached."""
+    data = _get(f"{slug}/teams", TEAMS_TTL)
+    try:
+        return [_team(t["team"], slug) for t in data["sports"][0]["leagues"][0]["teams"]]
+    except (KeyError, IndexError, TypeError):
+        return []
+
+
+def _fold(s):
+    s = unicodedata.normalize("NFKD", s.lower())
+    return "".join(c for c in s if not unicodedata.combining(c))
+
+
+def search_teams(q, limit=10):
+    """Teams whose name or code contains `q`, with their league's name."""
+    q = _fold(q.strip())
+    if len(q) < 2:
+        return []
+    found = []
+    for slug, league in LEAGUES.items():
+        for t in league_teams(slug):
+            if q in _fold(t["name"]) or q in _fold(t["short"]) or q == _fold(t["abbr"]):
+                found.append({**t, "league_name": league})
+    found.sort(key=lambda t: (not _fold(t["name"]).startswith(q), not _fold(t["short"]).startswith(q), t["name"]))
+    return found[:limit]
+
+
+def team_info(team_id):
+    """A team by its ESPN id, or None if unknown (False if ESPN can't be reached)."""
+    if not str(team_id).isdigit():
+        return None
+    data = _get(f"all/teams/{team_id}", TEAMS_TTL)
+    if data is None:
+        return False
+    t = data.get("team") if isinstance(data, dict) else None
+    if not t or not t.get("id"):
+        return None
+    return _team(t, (t.get("defaultLeague") or {}).get("slug") or "")
+
+
+def _known_colours(teams):
+    """Team id -> colour, from the favourites' leagues (for opponents)."""
+    colours = {}
+    for slug in {t["league"] for t in teams if t["league"]}:
+        colours.update({t["id"]: t["colour"] for t in league_teams(slug)})
+    colours.update({t["id"]: t["colour"] for t in teams if t["colour"]})
+    return colours
+
+
+# ================= MATCHES =================
+def _kickoff(s):
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(clock.LOCAL_TZ)
+    except (AttributeError, ValueError):
+        return None
+
+
+def _score(x):
+    s = x.get("score")
+    if isinstance(s, dict):
+        s = s.get("displayValue")
+    return str(s) if s not in (None, "") else ""
+
+
+def _match(e, colours):
+    """An ESPN event (schedule or summary header) as a plain dict."""
+    try:
+        c = e["competitions"][0]
+        sides = {x["homeAway"]: x for x in c["competitors"]}
+        home, away = sides["home"], sides["away"]
+    except (KeyError, IndexError, TypeError):
+        return None
+    kickoff = _kickoff(e.get("date") or c.get("date"))
+    if kickoff is None:
+        return None
+    status = c.get("status") or e.get("status") or {}
+    kind = status.get("type") or {}
+    league = e.get("league") or {}
+
+    def side(x):
+        t = x.get("team") or {}
+        tid = str(t.get("id") or x.get("id") or "")
+        return {"id": tid, "name": t.get("shortDisplayName") or t.get("displayName") or "",
+                "abbr": t.get("abbreviation") or "", "colour": _colour(t.get("color")) or colours.get(tid, ""),
+                "score": _score(x)}
+
+    return {"id": str(e.get("id") or c.get("id")), "kickoff": kickoff, "home": side(home), "away": side(away),
+            "comp": league.get("shortName") or league.get("abbreviation") or league.get("name") or "",
+            "state": kind.get("state") or "pre", "completed": bool(kind.get("completed")),
+            "detail": kind.get("shortDetail") or "", "clock": status.get("displayClock") or "",
+            "postponed": kind.get("name") in ("STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_ABANDONED")}
+
+
+def _schedule(team_id, colours, fixtures):
+    data = _get(f"all/teams/{team_id}/schedule", FIXTURES_TTL if fixtures else RESULTS_TTL,
+                {"fixture": "true"} if fixtures else None)
+    events = data.get("events") if isinstance(data, dict) else None
+    return [m for m in (_match(e, colours) for e in events or []) if m]
+
+
+def _live(match, colours):
+    """The match's latest state (score, clock) from its summary."""
+    data = _get("all/summary", LIVE_TTL, {"event": match["id"]})
+    header = data.get("header") if isinstance(data, dict) else None
+    if not header:
+        return match
+    fresh = _match({**header, "league": header.get("league") or {}}, colours)
+    if not fresh:
+        return match
+    fresh["comp"] = fresh["comp"] or match["comp"]
+    return fresh
+
+
+def _when(kickoff, now):
+    day = kickoff.date()
+    if day == now.date():
+        d = "Today"
+    elif day == now.date() + timedelta(days=1):
+        d = "Tomorrow"
+    elif day < now.date() + timedelta(days=7):
+        d = f"{kickoff:%a}"
+    else:
+        d = f"{kickoff:%a} {kickoff.day} {kickoff:%b}"
+    return d, f"{kickoff:%H:%M}"
+
+
+def _outcome(m, team_id):
+    """"win", "draw" or "lose" for the favourite (by the score so far)."""
+    try:
+        h, a = int(m["home"]["score"]), int(m["away"]["score"])
+    except ValueError:
+        return ""
+    mine, theirs = (h, a) if m["home"]["id"] == team_id else (a, h)
+    return "win" if mine > theirs else "lose" if mine < theirs else "draw"
+
+
+def _for_team(team, colours, now):
+    """The match to show for a team: on now / just finished, else next."""
+    fixtures = [m for m in _schedule(team["id"], colours, True) if not m["postponed"]]
+    results = _schedule(team["id"], colours, False)
+    recent = [m for m in fixtures + results if m["kickoff"] - LIVE_FROM <= now <= m["kickoff"] + RESULT_FOR]
+    if recent:
+        m = _live(min(recent, key=lambda m: m["kickoff"]), colours)
+        if m["state"] in ("in", "post") and not m["postponed"]:
+            m["status"] = "result" if m["completed"] or m["state"] == "post" else "live"
+            return m
+    upcoming = sorted((m for m in fixtures if m["kickoff"] > now and m["state"] == "pre"), key=lambda m: m["kickoff"])
+    if upcoming:
+        m = upcoming[0]
+        m["status"] = "next"
+        last = max((r for r in results if r["completed"] and r["kickoff"] < now), key=lambda r: r["kickoff"],
+                   default=None)
+        if last:
+            m["last"] = f"Last: {last['home']['name']} {last['home']['score']}-{last['away']['score']} {last['away']['name']}"
+        return m
+    return None
+
+
+def _for_board(m, team, now):
+    day, time_ = _when(m["kickoff"], now)
+    out = {"status": m["status"], "comp": m["comp"], "home": m["home"], "away": m["away"],
+           "side": "home" if m["home"]["id"] == team["id"] else "away", "day": day, "time": time_}
+    if m["status"] == "live":
+        clock_ = m["detail"] or m["clock"]
+        out["clock"] = clock_ if clock_ not in ("", "0'") else "LIVE"
+    elif m["status"] == "result":
+        out["clock"] = "FT" if m["detail"] in ("", "FT") else m["detail"]
+    if m["status"] != "next":
+        out["outcome"] = _outcome(m, team["id"])
+    if m.get("last"):
+        out["last"] = m["last"]
+    return out
+
+
+def get_football(settings, now=None):
+    """{"items", "layout", "title", "note"}: a match for each team (live
+    ones only, when any team is playing)."""
+    now = now or clock.local_now()
+    teams = [t for t in settings["football"]["teams"] if valid_team(t)]
+    out = {"items": [], "layout": "one", "title": "Football"}
+    if not teams:
+        out["note"] = "Choose your teams on the settings page"
+        return out
+    colours = _known_colours(teams)
+    seen, items = set(), []
+    for team in teams:
+        m = _for_team(team, colours, now)
+        if m and m["id"] not in seen:  # both teams in the same match: once
+            seen.add(m["id"])
+            items.append(_for_board(m, team, now))
+    playing = [i for i in items if i["status"] in ("live", "result")]
+    items = playing or items
+    out["items"] = items
+    out["layout"] = "two" if len(items) > 1 else "one"
+    if not items:
+        out["note"] = "No matches coming up"
+    return out
+
+
+def football_led(found, settings):
+    """While a team is playing (or just finished): green winning, amber
+    drawing, red losing. Otherwise off."""
+    if settings["football"]["led"] != "result":
+        return "off"
+    for i in found["items"]:
+        if i["status"] in ("live", "result") and i.get("outcome"):
+            return {"win": WIN, "draw": DRAW, "lose": LOSE}[i["outcome"]]
+    return "off"

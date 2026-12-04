@@ -263,7 +263,8 @@ button.small.danger-small:hover { background: var(--err); color: #fff; filter: n
 .stop-pick button { white-space: nowrap; flex: none; }
 
 /* Train station search. */
-.station-pick { position: relative; margin-bottom: 14px; }
+.station-pick, .team-pick { position: relative; margin-bottom: 14px; }
+.team-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border); margin-right: 8px; vertical-align: -1px; }
 .station-current { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-weight: 600; }
 .station-results { list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--card);
   max-height: 260px; overflow-y: auto; }

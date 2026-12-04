@@ -347,6 +347,35 @@
           </label>
         </section>
 
+        <section data-for="football">
+          <h2>⚽ Football</h2>
+{{ theme_picker("football") }}
+          <input type="hidden" name="football_shown" value="1">
+          <p class="note" style="margin-top:0">Shows each team's next match. While one is playing, its live score instead (and the result for a couple of hours after).</p>
+          {% for i in range(max_teams) %}
+            {% set t = s.football.teams[i] if i < s.football.teams|length else none %}
+            <div class="team-pick">
+              <span class="field-label">{{ "Team" if i == 0 else "Second team (optional)" }}</span>
+              <div class="station-current">
+                <span class="station-name">{% if t %}<span class="team-swatch" style="background:{{ t.colour or '#888' }}"></span>{{ t.name }} <span class="mono note">{{ t.abbr }}</span>{% else %}<span class="note">No team chosen</span>{% endif %}</span>
+                <button type="button" class="linkbtn station-clear" {% if not t %}hidden{% endif %}>Clear</button>
+              </div>
+              <input type="hidden" name="team{{ i }}" value="{{ t.id if t else '' }}">
+              <input type="search" class="station-search" placeholder="Type a team name" autocomplete="off" spellcheck="false"
+                     aria-label="Search for a team">
+              <ul class="station-results" role="listbox" hidden></ul>
+            </div>
+          {% endfor %}
+          <label class="field">
+            <span>LED</span>
+            <select name="football_led">
+              <option value="result" {% if s.football.led == "result" %}selected{% endif %}>While playing: green winning, amber drawing, red losing</option>
+              <option value="off" {% if s.football.led == "off" %}selected{% endif %}>Off</option>
+            </select>
+          </label>
+          <p class="note">Scores from ESPN.</p>
+        </section>
+
         <section data-for="photo">
           <h2>🖼️ Photo</h2>
           {% if not immich_ready %}
@@ -783,6 +812,57 @@
           }, 250);
         });
         // Enter picks the first result instead of submitting the form.
+        search.addEventListener('keydown', e => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          const first = list.querySelector('button');
+          if (first && !list.hidden) first.click();
+        });
+      });
+    })();
+  </script>
+  <script>
+    // Football teams: type to search, tap a result.
+    (() => {
+      const base = {{ base | tojson }};
+      const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+      const label = t => '<span class="team-swatch" style="background:' + esc(t.colour || '#888') + '"></span>' + esc(t.name) +
+        ' <span class="mono note">' + esc(t.abbr) + '</span>';
+      document.querySelectorAll('.team-pick').forEach(pick => {
+        const hidden = pick.querySelector('input[type=hidden]');
+        const search = pick.querySelector('.station-search');
+        const list = pick.querySelector('.station-results');
+        const current = pick.querySelector('.station-name');
+        const clear = pick.querySelector('.station-clear');
+        let timer, asked = 0;
+        function choose(t) {
+          hidden.value = t ? t.id : '';
+          current.innerHTML = t ? label(t) : '<span class="note">No team chosen</span>';
+          clear.hidden = !t;
+          search.value = '';
+          list.hidden = true;
+        }
+        clear.addEventListener('click', () => choose(null));
+        search.addEventListener('input', () => {
+          clearTimeout(timer);
+          const q = search.value.trim();
+          if (q.length < 2) { list.hidden = true; return; }
+          timer = setTimeout(() => {
+            const n = ++asked;
+            list.innerHTML = '<li class="note">Searching…</li>';
+            list.hidden = false;
+            fetch(base + '/football/teams?q=' + encodeURIComponent(q)).then(r => r.json()).then(found => {
+              if (n !== asked) return;
+              if (!found.length) {
+                list.innerHTML = '<li class="note">No team found. Teams from the main European leagues, the English leagues, MLS and Brazil.</li>';
+              } else {
+                list.innerHTML = found.map((t, i) => '<li><button type="button" class="linkbtn" data-i="' + i + '">' +
+                  label(t) + ' <span class="note">' + esc(t.league_name) + '</span></button></li>').join('');
+                list.querySelectorAll('button').forEach(b => b.addEventListener('click', () => choose(found[b.dataset.i])));
+              }
+            }).catch(() => {});
+          }, 300);
+        });
         search.addEventListener('keydown', e => {
           if (e.key !== 'Enter') return;
           e.preventDefault();

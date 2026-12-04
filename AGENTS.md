@@ -58,7 +58,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   check-in lives in memory. Shared dicts are mutated in place; keep it
   that way.
 - **No outside calls while the screen is off,** and keep every TfL /
-  National Rail / Open-Meteo / Immich call behind a cache.
+  National Rail / Open-Meteo / Immich / ESPN call behind a cache.
 - **Tests for server changes:** use the `fresh` (empty server) or `client`
   (registered, paired board `BOARD` with its owner signed in) fixtures,
   board requests with `headers=AUTH`, owner pages under `PAGE`; fake HTTP
