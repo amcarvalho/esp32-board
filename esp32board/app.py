@@ -772,7 +772,7 @@ def api_display():
         # The board keeps the time; this says how to show it.
         c = settings["clock"]
         body.update(items=[], led="off", hours=c["hours"], date=c["date"], brightness=c["brightness"])
-        body.update(clockface.get_face(settings))  # "face", and for words "quip", "sunrise", "sunset"
+        body.update(clockface.get_face(settings))  # "face"; words: "quip", "sunrise", "sunset"; weather: "weather"
     elif settings["mode"] == "weather":
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)

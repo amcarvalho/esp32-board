@@ -91,3 +91,29 @@ def test_face_from_the_form(client):
         client.post(PAGE, data=form)
     assert settings.load_settings(BOARD)["clock"]["face"] == "words"
     assert settings.normalize({"clock": {"face": "sundial"}})["clock"]["face"] == "digits"
+
+
+# ---------- the weather face ----------
+from esp32board import weather  # noqa: E402
+
+
+def test_weather_face_sends_today(client):
+    weather._WEATHER_CACHE.clear()
+    s = settings.load_settings(BOARD)
+    s.update(mode="clock")
+    s["general"]["screen"] = "always"
+    s["clock"]["face"] = "weather"
+    settings.save_settings(BOARD, s)
+    with mock.patch.object(clock, "local_now", return_value=at(11, 29, 20)), \
+            mock.patch.object(weather, "_local_hour", return_value=20), \
+            mock.patch.object(requests, "get", FakeTfl()):
+        body = client.get("/api/board/display", headers=AUTH).get_json()
+    assert body["face"] == "weather"
+    assert body["weather"] == {"now": 15, "high": 16, "low": 8, "icon": "partly", "summary": "Partly cloudy",
+                               "rain": 10, "night": True}
+
+
+def test_weather_face_without_a_forecast_sends_none():
+    s = settings.normalize({"clock": {"face": "weather"}})
+    with mock.patch.object(weather, "fetch_forecast", return_value=None):
+        assert clockface.get_face(s, at(12, 5, 13)) == {"face": "weather"}

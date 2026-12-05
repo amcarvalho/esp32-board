@@ -228,7 +228,8 @@ DEFAULT_SETTINGS = {
     },
     "clock": {
         # "digits" (big gradient digits) or "words" (the time in words,
-        # with a line for the time of day and the sun or moon).
+        # with a line for the time of day and the sun or moon) or "weather"
+        # (the time with today's weather).
         "face": "digits",
         # 24 or 12 (with am/pm; digits only).
         "hours": 24,
@@ -282,7 +283,7 @@ def normalize(saved):
         _fix_moments(settings["moments"])
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
-        if settings["clock"]["face"] not in ("digits", "words"):
+        if settings["clock"]["face"] not in ("digits", "words", "weather"):
             settings["clock"]["face"] = "digits"
         if settings["clock"]["hours"] not in (12, 24):
             settings["clock"]["hours"] = 24

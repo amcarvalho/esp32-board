@@ -1,13 +1,14 @@
 """The clock display's faces. "digits" needs nothing from here; "words"
 (the time in words, drawn on the board) gets a line for the time of day
-and today's sunrise and sunset, worked out here with no outside call."""
+and today's sunrise and sunset, worked out here with no outside call;
+"weather" gets today's weather (the weather display's forecast and cache)."""
 from datetime import datetime, timedelta, timezone
 from math import acos, cos, degrees, radians, sin, tan
 
-from . import clock, countdown
+from . import clock, countdown, weather
 from .clock import LOCAL_TZ
 
-FACES = ("digits", "words")
+FACES = ("digits", "words", "weather")
 
 # A line for each part of the day: (from hour, to hour, choices). One
 # choice per day, so it doesn't flick about.
@@ -75,9 +76,29 @@ def sun_times(lat, lon, day):
     return rise.astimezone(LOCAL_TZ), sett.astimezone(LOCAL_TZ)
 
 
+def today_weather(settings, now=None):
+    """Today at the weather location: {"now" (°C this hour), "high", "low",
+    "icon" (as the weather display's), "summary", "rain" (% chance),
+    "night" (the sun is down: a moon instead of a sun)}, or None."""
+    now = now or clock.local_now()
+    loc = settings["weather"]["location"]
+    data = weather.fetch_forecast(loc["lat"], loc["lon"])
+    if not data or not data.get("daily", {}).get("time"):
+        return None
+    day = weather.summarise_day(data, 0, "Today", settings["weather"])
+    hour = f'{data["daily"]["time"][0]}T{weather._local_hour(data):02d}:00'
+    hourly = data["hourly"]
+    temp = hourly["temperature_2m"][hourly["time"].index(hour)] if hour in hourly["time"] else None
+    times = sun_times(loc["lat"], loc["lon"], now.date())
+    return {"now": weather._round(temp), "high": day["high"], "low": day["low"], "icon": day["icon"],
+            "summary": day["summary"], "rain": day["rain_chance"],
+            "night": bool(times) and not times[0] <= now < times[1]}
+
+
 def get_face(settings, now=None):
     """What the board needs for the clock face: {"face"} and, for words,
-    "quip", "sunrise" and "sunset" ("HH:MM", for the sun and moon)."""
+    "quip", "sunrise" and "sunset" ("HH:MM", for the sun and moon); for
+    weather, "weather" (today_weather; missing if there's none)."""
     now = now or clock.local_now()
     face = settings["clock"]["face"]
     out = {"face": face}
@@ -87,4 +108,8 @@ def get_face(settings, now=None):
         times = sun_times(loc["lat"], loc["lon"], now.date())
         if times:
             out["sunrise"], out["sunset"] = (t.strftime("%H:%M") for t in times)
+    elif face == "weather":
+        today = today_weather(settings, now)
+        if today:
+            out["weather"] = today
     return out

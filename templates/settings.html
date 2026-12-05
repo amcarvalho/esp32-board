@@ -410,6 +410,7 @@
             <select name="clock_face">
               <option value="digits" {% if s.clock.face == "digits" %}selected{% endif %}>Digits: big, with a bar for the minute</option>
               <option value="words" {% if s.clock.face == "words" %}selected{% endif %}>Words: "almost half past one", with the sun or moon</option>
+              <option value="weather" {% if s.clock.face == "weather" %}selected{% endif %}>Weather: the time with today's weather (from the Weather settings' place)</option>
             </select>
           </label>
           <label class="field">

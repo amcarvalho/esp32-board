@@ -258,7 +258,8 @@ void fetchAndDisplay() {
   else if (mode == MODE_COUNTDOWN) showCountdown(items, doc["note"] | "");
   else if (mode == MODE_HISTORY) showHistory(items, doc["title"] | "", doc["note"] | "");
   else if (mode == MODE_CLOCK) showClock(doc["hours"] | 24, doc["date"] | true, doc["face"] | "digits",
-                                         doc["quip"] | "", doc["sunrise"] | "", doc["sunset"] | "");
+                                         doc["quip"] | "", doc["sunrise"] | "", doc["sunset"] | "",
+                                         doc["weather"]);
   else if (mode == MODE_BINS) showBins(items, doc["title"] | "", doc["date"] | "", doc["next"] | "", doc["note"] | "");
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 

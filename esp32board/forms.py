@@ -192,7 +192,7 @@ def _parse_form(form, current, allow_private=False):
 
     clk = s["clock"]
     hours, level = form.get("clock_hours", ""), form.get("clock_brightness", "")
-    if form.get("clock_face") in ("digits", "words"):
+    if form.get("clock_face") in ("digits", "words", "weather"):
         clk["face"] = form["clock_face"]
     if hours in ("12", "24"):
         clk["hours"] = int(hours)

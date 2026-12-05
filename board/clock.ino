@@ -3,7 +3,9 @@
 //   (redrawn every second: the colon blinks);
 // - words: "almost half past / one" in serif type, a line for the time of
 //   day from the server, and the sun (or moon) along an arc from sunrise to
-//   sunset (or back), with the date under it.
+//   sunset (or back), with the date under it;
+// - weather: the time and date, today's weather icon (a moon after dark),
+//   the temperature now with the high and low, and a card with the summary.
 // The server says which face, 24/12-hour, the date, and the brightness.
 // Part of the board sketch; shared state is declared in board.ino.
 
@@ -20,9 +22,25 @@ const int CLOCK_BAR_H = 3;
 const int CLOCK_BAR_W = 200;
 
 void showClock(int hours, bool date, const String &face, const String &quip,
-               const String &sunrise, const String &sunset) {
+               const String &sunrise, const String &sunset, JsonObject wx) {
   int h = hours == 12 ? 12 : 24;
   bool words = face == "words";
+  bool weather = face == "weather";
+  String wk;
+  if (!wx.isNull()) {
+    wxHasNow = !wx["now"].isNull();
+    wxNow = wx["now"] | 0;
+    wxHigh = wx["high"] | 0;
+    wxLow = wx["low"] | 0;
+    wxRain = wx["rain"] | 0;
+    wxIcon = wx["icon"] | "cloud";
+    wxSummary = wx["summary"] | "";
+    wxNight = wx["night"] | false;
+    wk = String(wxNow) + wxHasNow + wxHigh + wxLow + wxRain + wxIcon + wxSummary + wxNight;
+  }
+  if (wk != wxKey || weather != clockWeather) clockKey = "";
+  wxKey = wk;
+  clockWeather = weather;
   int rise = clockMinutes(sunrise), set = clockMinutes(sunset);
   if (h != clockHours || date != clockDate || words != clockWords || quip != clockQuip ||
       rise != sunriseMin || set != sunsetMin)
@@ -65,6 +83,10 @@ void drawClock() {
   }
   if (clockWords) {
     drawWordsClock(t);
+    return;
+  }
+  if (clockWeather) {
+    drawWeatherClock(t);
     return;
   }
   char hh[3], mm[3];
@@ -289,6 +311,134 @@ void drawWordsClock(const struct tm &t) {
     gfx->setFont(FONT_SMALL);
     drawTextCentredY(gfx, FONT_SMALL, when, (SCREEN_WIDTH - textWidth(gfx, when)) / 2, ARC_BASE - 10, 12, soft);
   }
+}
+
+// =====================================================================
+//                         THE WEATHER FACE
+// =====================================================================
+const int WX_SPLIT = 196;       // the divider between the time and the weather
+const int WX_CX = 258;          // centre of the weather side
+
+// A gradient over the ink pixels of a box (from the digits face's colours).
+void gradientInk(int x0, int y0, int x9, int y9, uint16_t ink) {
+  uint8_t ct[3], cb[3];
+  clockGradient(ct, cb);
+  uint16_t *fb = gfx->getFramebuffer();
+  x0 = max(0, x0); x9 = min(SCREEN_WIDTH, x9);
+  y0 = max(0, y0); y9 = min(BOTTOM_ROW_Y, y9);
+  for (int y = y0; y < y9; y++) {
+    int f = (y - y0) * 256 / max(1, y9 - y0);
+    uint16_t c = gfx->color565(ct[0] + (cb[0] - ct[0]) * f / 256, ct[1] + (cb[1] - ct[1]) * f / 256,
+                               ct[2] + (cb[2] - ct[2]) * f / 256);
+    uint16_t *row = fb + y * SCREEN_WIDTH;
+    for (int i = x0; i < x9; i++)
+      if (row[i] == ink) row[i] = c;
+  }
+}
+
+// Today's icon; at night a moon for clear skies (with a cloud if partly).
+void drawSkyIcon(int cx, int cy, int size) {
+  if (wxNight && (wxIcon == "sun" || wxIcon == "partly")) {
+    float k = size / 34.0;
+    uint16_t moon = darkTheme ? gfx->color565(225, 230, 255) : gfx->color565(120, 130, 185);
+    bool partly = wxIcon == "partly";
+    int mx = cx + (partly ? 5 * k : 0), my = cy - (partly ? 6 * k : 0);
+    int r = (partly ? 9 : 12) * k;
+    gfx->fillCircle(mx, my, r, moon);
+    gfx->fillCircle(mx + r * 0.55, my - r * 0.35, r * 0.85, B_BG);  // a crescent
+    if (partly) drawCloud(cx - 2 * k, cy + 4 * k, k * 0.9, W_CLOUD);
+    return;
+  }
+  drawWeatherIcon(wxIcon, cx, cy, size);
+}
+
+void drawWeatherClock(const struct tm &t) {
+  String key = "x|" + String(t.tm_hour * 60 + t.tm_min) + "|" + wxKey + (clockDate ? "|" + String(t.tm_yday) : "");
+  if (key == clockKey) return;
+  clockKey = key;
+
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
+  gfx->setTextSize(1);
+  gfx->setTextWrap(false);
+  bool haveWx = wxKey.length() > 0;
+  uint8_t ct[3], cb[3];
+  clockGradient(ct, cb);
+  uint16_t accent = gfx->color565(cb[0], cb[1], cb[2]);
+  uint16_t ink = B_TEXT;
+  const int left = 16;
+
+  // The time, top left, in the digits face's gradient.
+  char hh[3], mm[3];
+  const char *ampm = "";
+  if (clockHours == 12) {
+    int h = t.tm_hour % 12;
+    snprintf(hh, sizeof(hh), "%d", h == 0 ? 12 : h);
+    ampm = t.tm_hour < 12 ? "am" : "pm";
+  } else {
+    snprintf(hh, sizeof(hh), "%02d", t.tm_hour);
+  }
+  snprintf(mm, sizeof(mm), "%02d", t.tm_min);
+  String digits = String(hh) + ":" + mm;
+  gfx->setFont(FONT_X_TIME);
+  int16_t x1, y1;
+  uint16_t bw, bh;
+  gfx->getTextBounds(digits, 0, 0, &x1, &y1, &bw, &bh);
+  int w = bw, lb = x1;
+  gfx->getTextBounds("0", 0, 0, &x1, &y1, &bw, &bh);
+  const int timeTop = 18;
+  int base = timeTop + bh;
+  gfx->setTextColor(ink);
+  gfx->setCursor(left - lb, base);
+  gfx->print(digits);
+  gradientInk(left, timeTop - 2, left + w + 2, base + 2, ink);
+  if (*ampm) {
+    gfx->setFont(FONT_PILL);
+    gfx->setTextColor(accent);
+    gfx->setCursor(left + w + 5, base);
+    gfx->print(ampm);
+  }
+
+  // The date under it: SATURDAY in the accent, 5 December below.
+  if (clockDate) {
+    char day[12], date[20];
+    snprintf(day, sizeof(day), "%s", CLOCK_DAYS[t.tm_wday]);
+    for (char *p = day; *p; p++) *p = toupper(*p);
+    snprintf(date, sizeof(date), "%d %s", t.tm_mday, CLOCK_MONTHS[t.tm_mon]);
+    drawTextCentredY(gfx, FONT_PILL, day, left, base + 12, 14, accent);
+    drawTextCentredY(gfx, FONT_ROW, date, left, base + 30, 16, B_DIM);
+  }
+
+  gfx->drawFastVLine(WX_SPLIT, 18, 92, B_LINE);
+
+  if (!haveWx) {
+    drawTextCentredY(gfx, FONT_MED, "No weather", WX_CX - 36, 50, 20, B_DIM);
+    return;
+  }
+  // Today's weather: the icon, the temperature now, the high and low.
+  drawSkyIcon(WX_CX, 38, 46);
+  String now = wxHasNow ? String(wxNow) + "°" : String(wxHigh) + "°";
+  gfx->setFont(FONT_X_TEMP);
+  uint16_t cream = darkTheme ? gfx->color565(255, 240, 215) : gfx->color565(25, 30, 60);
+  drawTextCentredY(gfx, FONT_X_TEMP, now, WX_CX - textWidth(gfx, now) / 2 + 4, 66, 30, cream);
+  String range = "H " + String(wxHigh) + "°   L " + String(wxLow) + "°";
+  gfx->setFont(FONT_PART);
+  drawTextCentredY(gfx, FONT_PART, range, WX_CX - textWidth(gfx, range) / 2, 100, 12, B_DIM);
+
+  // A card along the bottom: the summary and the chance of rain.
+  const int cardY = 120, cardH = 28;
+  gfx->fillRoundRect(10, cardY, SCREEN_WIDTH - 20, cardH, 8, COL_CARD);
+  String summary = wxSummary.length() ? wxSummary : String("Today");
+  String rain = String(wxRain) + "% rain";
+  gfx->setFont(FONT_PILL);
+  int rw = textWidth(gfx, rain);
+  // A small drop before the rain chance.
+  int rx = SCREEN_WIDTH - 22 - rw;
+  int dropX = rx - 9, dropY = cardY + cardH / 2;
+  gfx->fillCircle(dropX, dropY + 2, 3, ICON_DROP);
+  gfx->fillTriangle(dropX - 3, dropY + 1, dropX + 3, dropY + 1, dropX, dropY - 5, ICON_DROP);
+  drawTextCentredY(gfx, FONT_PILL, rain, rx, cardY, cardH, COL_TEXT);
+  String s = fitText(gfx, summary, dropX - 12 - 24);
+  drawTextCentredY(gfx, FONT_PILL, s, 24, cardY, cardH, COL_TEXT);
 }
 
 // Backlight brightness, 0 (off) to 100. Active-low: the PWM duty is the

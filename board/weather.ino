@@ -112,8 +112,7 @@ void drawWeatherCard(JsonObject d, int x) {
 }
 
 // ---------- icons, drawn from shapes; size is roughly the width ----------
-const uint16_t ICON_SUN   = 0xFD60;  // deep yellow, visible on light grey
-const uint16_t ICON_DROP  = 0x2C7D;  // blue
+// ICON_SUN and ICON_DROP are in board.ino (the clock uses them too).
 
 void drawSun(int cx, int cy, float k) {
   for (int a = 0; a < 8; a++) {

@@ -185,6 +185,8 @@ Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
 #define FONT_W_HOUR   u8g2_font_osb41_tr       // "one", then smaller if it doesn't fit
 #define FONT_W_HOUR2  u8g2_font_osb35_tr
 #define FONT_W_HOUR3  u8g2_font_osb29_tr
+#define FONT_X_TIME   u8g2_font_logisoso58_tn  // weather clock: the time
+#define FONT_X_TEMP   u8g2_font_fur30_tf       // weather clock: the temperature now
 const char *DEG = "\xC2\xB0";               // UTF-8 degree sign
 
 // ================= SHARED LAYOUT ========
@@ -359,6 +361,13 @@ bool clockDate = true;          // the date under the time
 bool clockWords = false;        // the words face (else digits)
 String clockQuip;               // words face: a line for the time of day
 int sunriseMin = -1, sunsetMin = -1;  // words face: minutes after midnight (-1: unknown)
+const uint16_t ICON_SUN  = 0xFD60;  // weather icons: deep yellow, visible on light grey
+const uint16_t ICON_DROP = 0x2C7D;  // blue
+bool clockWeather = false;      // the weather face
+String wxKey;                   // weather face: today's weather as sent ("" = none)
+int wxNow, wxHigh, wxLow, wxRain;
+bool wxHasNow, wxNight;
+String wxIcon, wxSummary;
 int backlightPct = 100;         // backlight brightness, 0-100
 bool backlightPwm = false;      // the backlight pin is on PWM (else plain on/off)
 
