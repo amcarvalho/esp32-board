@@ -278,3 +278,35 @@ def test_old_settings_gain_train_defaults(client):
     s = settings.normalize({"mode": "bus", "general": {"displays": ["bus", "tube"]}})
     assert s["train"] == settings.DEFAULT_SETTINGS["train"]
     assert "train" not in s["general"]["displays"]
+
+
+def test_holding_boot_swaps_platform_and_whole_station(client):
+    rail.whole_station.clear()
+    use_trains(platform="3")
+    fake = FakeRail({("CLJ", 0): [svc("07:32", "London Waterloo", "3"), svc("07:33", "Epsom", "8")]})
+
+    def hold():
+        return client.post("/api/board/hold?mode=train", headers=AUTH).get_json()["done"]
+
+    def screen(on):
+        s = settings.load_settings(BOARD)
+        s["general"]["screen"] = "always" if on else "schedule"
+        s["general"]["windows"] = [] if not on else s["general"]["windows"]
+        settings.save_settings(BOARD, s)
+
+    screen(True)
+    assert hold()
+    body = display(client, fake)
+    assert body["layout"] == "board" and len(body["items"]) == 2 and body["platform"] == "3"
+    assert settings.load_settings(BOARD)["train"]["platform"] == "3"   # not saved
+    assert hold() and display(client, fake)["layout"] == "platform"    # and back
+    hold()
+    screen(False)
+    assert display(client, fake)["screen"] == "off"                    # forgotten when the screen goes off
+    screen(True)
+    assert display(client, fake)["layout"] == "platform"
+
+
+def test_holding_boot_without_a_platform_does_nothing(client):
+    use_trains()
+    assert client.post("/api/board/hold?mode=train", headers=AUTH).get_json()["done"] is False

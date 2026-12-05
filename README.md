@@ -67,7 +67,7 @@ row turns red: "No Wi-Fi since 20:31" or "Server offline since 20:31".
 | Button | Screen off | Screen on |
 |---|---|---|
 | **BOOT** (press) | Turns the screen on for 5 minutes | Clears a note if one is showing; otherwise switches to the next display |
-| **BOOT** (hold for a second) | Turns the screen on | Photo: next photo. Clock: next face (the settings page follows). History: next event |
+| **BOOT** (hold for a second) | Turns the screen on | Photo: next photo. Clock: next face (the settings page follows). History: next event. Trains with a platform chosen: that platform or the whole station (not saved; back to the platform next time the screen comes on) |
 | **BOOT** (hold 10 seconds, let go) | Forgets the Wi-Fi and starts setup again (countdown from 3 seconds) | Same |
 | **BOOT** (hold 20 seconds) | Resets the board completely: new Wi-Fi, and it's a new board that needs pairing | Same |
 | **RST** | Restarts the board; the screen then stays on for 5 minutes | Same |

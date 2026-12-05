@@ -657,7 +657,8 @@ void shortPress(unsigned long now) {
 }
 
 // Hold: wake the screen; on the photo display the next photo, on the clock
-// the next face, on history the next event (the server does it).
+// the next face, on history the next event, on trains the platform or the
+// whole station (the server does it; trains without a platform: nothing).
 void longPress(unsigned long now) {
   if (!screenOn) {
     wake();
@@ -667,6 +668,7 @@ void longPress(unsigned long now) {
   if (currentMode == MODE_PHOTO) { mode = "photo"; status = "Next photo..."; }
   else if (currentMode == MODE_CLOCK) { mode = "clock"; status = "Next clock face..."; }
   else if (currentMode == MODE_HISTORY) { mode = "history"; status = "Next event..."; }
+  else if (currentMode == MODE_TRAIN && trainPlatform.length()) { mode = "train"; status = trainPlatformLayout ? "Whole station..." : "Your platform..."; }
   else return;  // nothing to do on the other displays
   if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
   Serial.print("Button: hold on ");

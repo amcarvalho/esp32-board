@@ -265,7 +265,7 @@ changing anything on the settings page never needs a reflash.
 | `POST /api/board/forget` | Board (factory reset) | Delete this board's record before it resets |
 | `POST /api/board/mode/next` | Board (BOOT press) | Clears the note if there is one; otherwise the next display in the rotation, which becomes the display showing |
 | `GET /api/board/football/logo/<id>.rgb565?size=&theme=` | Board | A club logo as raw RGB565 (ESPN's PNG, shrunk, on the theme's background; cached a week) |
-| `POST /api/board/hold?mode=` | Board (BOOT hold) | On the display shown: photo, the next photo; clock, the next face (saved); history, the next event (skips kept in memory for the day). Others: nothing |
+| `POST /api/board/hold?mode=` | Board (BOOT hold) | On the display shown: photo, the next photo; clock, the next face (saved); history, the next event (skips kept in memory for the day); train, the chosen platform or the whole station (`rail.whole_station`, in memory until the screen goes off). Others: nothing |
 | `POST /api/board/photo/next` | Board (BOOT hold, firmware before 1.0.87) | Skip to another photo |
 | `GET /api/board/photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
 | `POST /api/board/preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |

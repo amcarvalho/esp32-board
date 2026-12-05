@@ -741,13 +741,14 @@ def api_display():
         settings = {**settings, "mode": moment}  # shown, not saved
     body.update(mode=settings["mode"], screen="on" if on else "off", theme=_theme(settings))
     if not visible:  # a button wake still gets data
+        rail.whole_station.discard(board_id)  # back to the platform next time
         return jsonify(body)
     if settings["mode"] == "tube":
         body["items"], body["led"] = get_tube_status(settings), tube_led(settings)
     elif settings["mode"] == "train":
         # Also "layout" (board | platform), "title" (the station),
         # "platform" and "note" (shown when there are no trains).
-        trains = rail.get_trains(settings)
+        trains = rail.get_trains(settings, board_id)
         body["led"] = rail.train_led(trains, settings)
         body.update(trains)
     elif settings["mode"] == "bins":
@@ -832,8 +833,9 @@ def api_photo_next():
 @board_api
 def api_hold():
     """Holding BOOT on a display (?mode=, the one the board shows): the next
-    photo, the next clock face (saved: the settings page shows it) or the
-    next event in history. Other displays: nothing."""
+    photo, the next clock face (saved: the settings page shows it), the
+    next event in history, or trains between the chosen platform and the
+    whole station (not saved). Other displays: nothing."""
     mode = request.args.get("mode", "")
     settings = load_settings(g.board_id)
     if mode == "photo":
@@ -844,6 +846,9 @@ def api_hold():
         return jsonify({"mode": mode, "face": settings["clock"]["face"]})
     elif mode == "history":
         history.skip(g.board_id)
+    elif mode == "train":
+        if not rail.toggle_view(g.board_id, settings):
+            return jsonify({"mode": mode, "done": False})
     else:
         return jsonify({"mode": mode, "done": False})
     return jsonify({"mode": mode, "done": True})
