@@ -57,16 +57,19 @@ void drawClock() {
     font = FONT_CLOCK_SM;
     gfx->setFont(font);
   }
-  int w = textWidth(gfx, digits);
-  // Digits-only font: measure a digit for the height (no capital H).
+  // Measure the ink, not the advance: x1 is the first glyph's left bearing.
   int16_t x1, y1;
   uint16_t bw, bh;
+  gfx->setTextWrap(false);
+  gfx->getTextBounds(digits, 0, 0, &x1, &y1, &bw, &bh);
+  int w = bw, left = x1;
+  // Digits-only font: measure a digit for the height (no capital H).
   gfx->getTextBounds("0", 0, 0, &x1, &y1, &bw, &bh);
   int total = bh + (clockDate ? CLOCK_GAP + CLOCK_DATE_H : 0);
   int top = (BOTTOM_ROW_Y - total) / 2;
   int x = (SCREEN_WIDTH - w - ampmW) / 2;
-  gfx->setTextColor(B_ROUTE);
-  gfx->setCursor(x, top + bh);
+  gfx->setTextColor(B_TEXT);  // warm amber on the dark screen
+  gfx->setCursor(x - left, top + bh);
   gfx->print(digits);
   if (*ampm) {
     gfx->setFont(FONT_HUGE);
