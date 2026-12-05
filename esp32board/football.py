@@ -276,8 +276,8 @@ def _for_board(m, team, now):
 
 
 def get_football(settings, now=None):
-    """{"items", "layout", "title", "note"}: a match for each team (live
-    ones only, when any team is playing)."""
+    """{"items", "layout", "title", "note"}: a match for each team, the
+    soonest first (live ones only, when any team is playing)."""
     now = now or clock.local_now()
     teams = [t for t in settings["football"]["teams"] if valid_team(t)]
     out = {"items": [], "layout": "one", "title": "Football"}
@@ -285,12 +285,14 @@ def get_football(settings, now=None):
         out["note"] = "Choose your teams on the settings page"
         return out
     colours = _known_colours(teams)
-    seen, items = set(), []
+    seen, found = set(), []
     for team in teams:
         m = _for_team(team, colours, now)
         if m and m["id"] not in seen:  # both teams in the same match: once
             seen.add(m["id"])
-            items.append(_for_board(m, team, now))
+            found.append((m, team))
+    found.sort(key=lambda x: x[0]["kickoff"])  # the next match first, on top
+    items = [_for_board(m, team, now) for m, team in found]
     playing = [i for i in items if i["status"] in ("live", "result")]
     items = playing or items
     out["items"] = items

@@ -766,7 +766,7 @@ def api_display():
         body.update(found)
     elif settings["mode"] == "history":
         # Also "title" (the date), "position" ("3 of 17") and "note".
-        body.update(history.get_history(settings))
+        body.update(history.get_history(settings, board_id=board_id))
         body["led"] = "off"
     elif settings["mode"] == "clock":
         # The board keeps the time; this says how to show it.
@@ -826,6 +826,27 @@ def api_football_logo(team_id):
 def api_photo_next():
     next_photo(g.board_id, load_settings(g.board_id))
     return jsonify({"id": photo.state(g.board_id)["id"]})
+
+
+@app.route("/api/board/hold", methods=["POST"])
+@board_api
+def api_hold():
+    """Holding BOOT on a display (?mode=, the one the board shows): the next
+    photo, the next clock face (saved: the settings page shows it) or the
+    next event in history. Other displays: nothing."""
+    mode = request.args.get("mode", "")
+    settings = load_settings(g.board_id)
+    if mode == "photo":
+        next_photo(g.board_id, settings)
+    elif mode == "clock":
+        settings["clock"]["face"] = clockface.next_face(settings["clock"]["face"])
+        save_settings(g.board_id, settings)
+        return jsonify({"mode": mode, "face": settings["clock"]["face"]})
+    elif mode == "history":
+        history.skip(g.board_id)
+    else:
+        return jsonify({"mode": mode, "done": False})
+    return jsonify({"mode": mode, "done": True})
 
 
 @app.route("/api/board/photo/<asset_id>.rgb565")

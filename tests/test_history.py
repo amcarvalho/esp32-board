@@ -96,3 +96,22 @@ def test_interval_from_the_form(client):
 
 def test_bad_saved_interval():
     assert settings.normalize({"history": {"interval": 7}})["history"]["interval"] == 2
+
+
+def test_holding_boot_skips_to_the_next_event(client):
+    s = settings.load_settings(BOARD)
+    s["mode"] = "history"
+    s["general"]["windows"] = [{"start": "00:00", "end": "23:59", "days": list(range(7))}]
+    settings.save_settings(BOARD, s)
+    history._SKIPS.clear()
+
+    def shown(now):
+        with mock.patch.object(clock, "local_now", return_value=now), mock.patch.object(requests, "get", FakeWiki()):
+            return client.get("/api/board/display", headers=AUTH).get_json()["items"][0]["year"]
+
+    first = shown(DEC5)
+    with mock.patch.object(clock, "local_now", return_value=DEC5):
+        assert client.post("/api/board/hold?mode=history", headers=AUTH).get_json()["done"]
+    assert shown(DEC5) != first
+    assert shown(DEC5.replace(day=6)) == shown(DEC5.replace(day=6))  # a new day: no skips carried over
+    assert history._skips(BOARD, DEC5.replace(day=6)) == 0

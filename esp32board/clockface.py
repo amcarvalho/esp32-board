@@ -95,6 +95,11 @@ def today_weather(settings, now=None):
             "night": bool(times) and not times[0] <= now < times[1]}
 
 
+def next_face(face):
+    """Holding BOOT on the clock: the face after this one."""
+    return FACES[(FACES.index(face) + 1) % len(FACES)] if face in FACES else FACES[0]
+
+
 def get_face(settings, now=None):
     """What the board needs for the clock face: {"face"} and, for words,
     "quip", "sunrise" and "sunset" ("HH:MM", for the sun and moon); for

@@ -113,7 +113,9 @@ def test_next_match_with_the_last_result():
 
 def test_two_teams_two_rows():
     found, _ = get([ARS, SLB], SAT_1200)
-    assert found["layout"] == "two" and [m["comp"] for m in found["items"]] == ["Premier League", "Liga Portugal"]
+    # The soonest match on top: Benfica today, before Arsenal tomorrow.
+    assert found["layout"] == "two" and [m["comp"] for m in found["items"]] == ["Liga Portugal", "Premier League"]
+    assert [m["comp"] for m in get([SLB, ARS], SAT_1200)[0]["items"]] == ["Liga Portugal", "Premier League"]
 
 
 def test_live_score_and_led():

@@ -24,6 +24,7 @@ TTL = 6 * 3600
 PICTURE_NOTE = re.compile(r"\s*\((?:[^()]*\b)?(?:pictured|depicted|shown|illustrated|photographed)\b[^()]*\)", re.I)
 
 _CACHE = {}  # (month, day) -> {"timestamp", "events"}
+_SKIPS = {}  # board id -> {"day": date ordinal, "skips": events skipped today (holding BOOT)}
 
 
 def events_for(month, day):
@@ -56,7 +57,21 @@ def _ago(years):
     return "1 year ago" if years == 1 else f"{years} years ago"
 
 
-def get_history(settings, now=None):
+def skip(board_id, now=None):
+    """Holding BOOT: on to the next event (for the rest of the day)."""
+    now = now or clock.local_now()
+    st = _SKIPS.setdefault(board_id, {"day": 0, "skips": 0})
+    if st["day"] != now.date().toordinal():
+        st.update(day=now.date().toordinal(), skips=0)
+    st["skips"] += 1
+
+
+def _skips(board_id, now):
+    st = _SKIPS.get(board_id)
+    return st["skips"] if st and st["day"] == now.date().toordinal() else 0
+
+
+def get_history(settings, now=None, board_id=None):
     """{"items": [{"year", "text", "ago"}], "title", "position", "note"}."""
     now = now or clock.local_now()
     out = {"items": [], "title": f"{now.day} {now:%B}", "position": ""}
@@ -69,7 +84,7 @@ def get_history(settings, now=None):
         return out
     order = list(range(len(events)))
     random.Random(now.date().toordinal()).shuffle(order)  # same order all day
-    step = (now.hour * 60 + now.minute) // settings["history"]["interval"]
+    step = (now.hour * 60 + now.minute) // settings["history"]["interval"] + _skips(board_id, now)
     i = order[step % len(order)]
     e = events[i]
     out["items"] = [{"year": str(e["year"]), "text": e["text"], "ago": _ago(now.year - e["year"])}]

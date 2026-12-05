@@ -656,18 +656,24 @@ void shortPress(unsigned long now) {
   nextDisplay();
 }
 
-// Hold: wake the screen, or on the photo display skip to the next photo.
+// Hold: wake the screen; on the photo display the next photo, on the clock
+// the next face, on history the next event (the server does it).
 void longPress(unsigned long now) {
   if (!screenOn) {
     wake();
     return;
   }
-  if (currentMode != MODE_PHOTO) return;  // free for other displays later
+  const char *mode, *status;
+  if (currentMode == MODE_PHOTO) { mode = "photo"; status = "Next photo..."; }
+  else if (currentMode == MODE_CLOCK) { mode = "clock"; status = "Next clock face..."; }
+  else if (currentMode == MODE_HISTORY) { mode = "history"; status = "Next event..."; }
+  else return;  // nothing to do on the other displays
   if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
-  Serial.println("Button: next photo");
-  drawBottomStatus("Next photo...");
+  Serial.print("Button: hold on ");
+  Serial.println(mode);
+  drawBottomStatus(status);
   String ignored;
-  if (!httpRequest(serverRoot + "/api/board/photo/next", true, ignored)) {
+  if (!httpRequest(serverRoot + "/api/board/hold?mode=" + mode, true, ignored)) {
     drawBottomStatus("Couldn't reach the server");
     delay(1500);
   }

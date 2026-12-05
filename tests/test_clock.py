@@ -117,3 +117,15 @@ def test_weather_face_without_a_forecast_sends_none():
     s = settings.normalize({"clock": {"face": "weather"}})
     with mock.patch.object(weather, "fetch_forecast", return_value=None):
         assert clockface.get_face(s, at(12, 5, 13)) == {"face": "weather"}
+
+
+def test_holding_boot_on_the_clock_changes_the_face(client):
+    faces = []
+    for _ in range(3):
+        faces.append(client.post("/api/board/hold?mode=clock", headers=AUTH).get_json()["face"])
+    assert faces == ["words", "weather", "digits"]
+    assert settings.load_settings(BOARD)["clock"]["face"] == "digits"  # saved: the page shows it
+
+
+def test_holding_boot_elsewhere_does_nothing(client):
+    assert client.post("/api/board/hold?mode=bus", headers=AUTH).get_json()["done"] is False
