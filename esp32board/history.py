@@ -44,7 +44,7 @@ def events_for(month, day):
         if not isinstance(e, dict) or not isinstance(e.get("year"), int):
             continue
         text = clean(PICTURE_NOTE.sub("", str(e.get("text") or "")), MAX_TEXT + 1)
-        if text and len(text) <= MAX_TEXT:
+        if text and len(text) <= MAX_TEXT and {"year": e["year"], "text": text} not in events:  # the feed repeats some
             events.append({"year": e["year"], "text": text})
     _CACHE[key] = {"timestamp": time.time(), "events": events}
     return events

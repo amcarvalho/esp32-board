@@ -17,6 +17,7 @@ from test_settings import AUTH, BOARD, PAGE, FakeTfl, _form, client, fresh  # no
 DEC5 = datetime(2026, 12, 5, 10, 0, tzinfo=clock.LOCAL_TZ)
 EVENTS = [{"year": 1958, "text": "Britain’s first motorway, the Preston Bypass (pictured in 1960), opened to the public."},
           {"year": 1914, "text": "The Imperial Trans-Antarctic Expedition began."},
+          {"year": 1914, "text": "The Imperial Trans-Antarctic Expedition began."},  # the feed repeats some
           {"year": 2000, "text": "x" * 300},            # too long for the screen
           {"year": "?", "text": "no year"}]
 
