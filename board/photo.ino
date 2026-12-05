@@ -37,8 +37,11 @@ void showPhoto(JsonArray items) {
   // On failure the next fetch tries again.
 }
 
-// Stream raw RGB565 pixels (little-endian, row by row) onto the screen.
-bool drawPhoto(const String &url, int w, int h) {
+bool drawPhoto(const String &url, int w, int h) { return drawPixels(url, 0, 0, w, h, true); }
+
+// Stream raw RGB565 pixels (little-endian, row by row) into gfx at (x, y);
+// `reveal` shows it on the screen as it arrives. Also club logos.
+bool drawPixels(const String &url, int x, int y0, int w, int h, bool reveal) {
   HTTPClient http;
   http.setTimeout(10000);
   beginRequest(http, url);
@@ -64,10 +67,10 @@ bool drawPhoto(const String &url, int w, int h) {
         delay(1);
       }
     }
-    gfx->draw16bitRGBBitmap(0, y, photoRow, w, 1);
-    if (y % 31 == 30) showScreen();  // reveal it as it arrives
+    gfx->draw16bitRGBBitmap(x, y0 + y, photoRow, w, 1);
+    if (reveal && y % 31 == 30) showScreen();  // reveal it as it arrives
   }
   http.end();
-  showScreen();
+  if (reveal) showScreen();
   return true;
 }

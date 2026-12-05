@@ -791,6 +791,20 @@ def api_next_mode():
     return jsonify({"mode": new})
 
 
+@app.route("/api/board/football/logo/<team_id>.rgb565")
+@board_api
+def api_football_logo(team_id):
+    """A club's logo for the football display: raw RGB565, `size` square."""
+    size = request.args.get("size", type=int)
+    theme = request.args.get("theme", "dark")
+    if not team_id.isdigit() or size not in football.LOGO_SIZES.values() or theme not in football.LOGO_BG:
+        abort(404)
+    pixels = football.logo_pixels(team_id, size, theme)
+    if pixels is None:
+        abort(502)
+    return Response(pixels, mimetype="application/octet-stream")
+
+
 @app.route("/api/board/photo/next", methods=["POST"])
 @board_api
 def api_photo_next():

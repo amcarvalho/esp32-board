@@ -190,10 +190,15 @@ changing anything on the settings page never needs a reflash.
   ("next" | "live" | "result"), `comp`, `home` / `away` (`name`, `abbr`,
   `colour` `#RRGGBB`, `score`), `side` (the favourite's), `day`, `time`,
   `clock` ("67'", "HT", "FT"; live and result), `outcome` ("win" | "draw" |
-  "lose") and `last` ("Last: Brentford 1-1 Arsenal"; next only). When a team
+  "lose") and `last` ("Last: Brentford 1-1 Arsenal"; next only). Each
+  side also has `logo`, a path to its club logo as raw RGB565
+  (`/api/board/football/logo/<id>.rgb565?size=&theme=`, a board endpoint),
+  `logo_size` pixels square (64 for one match, 40 for two) on the screen's
+  background; the board falls back to the colour badge without one. When a team
   is playing (from 5 minutes before kick-off to 4 hours after), only the
   matches on are sent. Data is ESPN's unofficial site API (no key), cached:
-  team lists a day, fixtures 30 min, results 15 min, a live match 30 s.
+  team lists a day, fixtures 30 min, results 15 min, a live match 30 s,
+  logos a week.
 - `mode: "note"` (a note from the board's page) comes with `message`
   (`{"text", "from", "time"}`), `items: []` and `led: "note"` (blink). It
   overrides the schedule when the note asked to wake the screen, otherwise
@@ -222,6 +227,7 @@ changing anything on the settings page never needs a reflash.
 | `POST /api/board/register` | Board (start-up, after a 401) | `{"id", "secret"}`: 201 created, 200 known, 403 ID taken, 400 malformed |
 | `POST /api/board/forget` | Board (factory reset) | Delete this board's record before it resets |
 | `POST /api/board/mode/next` | Board (BOOT press) | Clears the note if there is one; otherwise the next display in the rotation, which becomes the display showing |
+| `GET /api/board/football/logo/<id>.rgb565?size=&theme=` | Board | A club logo as raw RGB565 (ESPN's PNG, shrunk, on the theme's background; cached a week) |
 | `POST /api/board/photo/next` | Board (BOOT hold) | Skip to another photo |
 | `GET /api/board/photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
 | `POST /api/board/preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |

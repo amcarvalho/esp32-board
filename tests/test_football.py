@@ -1,4 +1,5 @@
 """Football: next match, live score, result, the LED, team search and saving."""
+import io
 import os
 import sys
 from datetime import datetime
@@ -51,6 +52,13 @@ class FakeEspn:
         self.calls.append(url)
         if self.fail:
             raise requests.ConnectionError("down")
+        if url.startswith("https://a.espncdn.com/"):
+            from PIL import Image
+            buf = io.BytesIO()
+            Image.new("RGBA", (100, 50), (255, 0, 0, 255)).save(buf, "PNG")  # a wide red logo
+            resp = mock.Mock(content=buf.getvalue())
+            resp.raise_for_status.return_value = None
+            return resp
         path = url[len(football.BASE) + 1:]
         resp = mock.Mock()
         resp.raise_for_status.return_value = None
@@ -77,6 +85,7 @@ class FakeEspn:
 @pytest.fixture(autouse=True)
 def clean():
     football._CACHE.clear()
+    football._LOGOS.clear()
     yield
 
 
@@ -167,6 +176,30 @@ def test_unknown_team_is_refused(client):
     with mock.patch.object(requests, "get", FakeEspn()):
         html = client.post(PAGE, data=form).get_data(as_text=True)
     assert "That team couldn&#39;t be found" in html or "That team couldn't be found" in html
+
+
+def test_matches_come_with_logos():
+    found, _ = get([ARS, SLB], SAT_1200)
+    assert found["logo_size"] == 40
+    assert found["items"][0]["away"]["logo"] == "/api/board/football/logo/359.rgb565?size=40&theme=dark"
+
+
+def test_logo_pixels_on_the_background():
+    with mock.patch.object(requests, "get", FakeEspn()) as fake:
+        px = football.logo_pixels("359", 40, "dark")
+    assert len(px) == 40 * 40 * 2
+    assert px[:2] == b"\x00\x00"                      # top-left: black background (logo is wide)
+    mid = (20 * 40 + 20) * 2
+    assert px[mid:mid + 2] == (0xF800).to_bytes(2, "little")  # middle: red
+    assert fake.calls == ["https://a.espncdn.com/i/teamlogos/soccer/500-dark/359.png"]  # dark screen: dark version
+
+
+def test_logo_endpoint(client):
+    with mock.patch.object(requests, "get", FakeEspn()):
+        r = client.get("/api/board/football/logo/359.rgb565?size=64&theme=light", headers=AUTH)
+        assert r.status_code == 200 and len(r.data) == 64 * 64 * 2
+        assert client.get("/api/board/football/logo/359.rgb565?size=999", headers=AUTH).status_code == 404
+        assert client.get("/api/board/football/logo/359.rgb565?size=64").status_code == 401
 
 
 def test_bad_saved_teams_are_dropped():

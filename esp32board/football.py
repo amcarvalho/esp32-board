@@ -5,11 +5,13 @@ whistle, and otherwise its next match.
 Data: ESPN's public site API (no key). Unofficial, so every call is
 cached and a failure falls back to the last good answer."""
 
+import io
 import time
 import unicodedata
 from datetime import datetime, timedelta
 
 import requests
+from PIL import Image
 
 from . import clock
 
@@ -27,8 +29,15 @@ LIVE_FROM = timedelta(minutes=5)     # before kick-off: start checking the score
 RESULT_FOR = timedelta(hours=4)      # after kick-off: show the match (live, then the result)
 TEAMS_TTL, FIXTURES_TTL, RESULTS_TTL, LIVE_TTL = 24 * 3600, 1800, 900, 30
 WIN, DRAW, LOSE = "#00FF00", "#FFB000", "#FF0000"
+# Club logos: ESPN's PNGs (a version for dark backgrounds too), shrunk and
+# sent to the board as RGB565 on the screen's background colour.
+LOGO_URL = "https://a.espncdn.com/i/teamlogos/soccer/{variant}/{id}.png"
+LOGO_SIZES = {"one": 64, "two": 40}
+LOGO_BG = {"dark": (0, 0, 0), "light": (255, 255, 255)}
+LOGO_TTL = 7 * 24 * 3600
 
 _CACHE = {}  # url -> {"timestamp", "data"}
+_LOGOS = {}  # (team id, size, theme) -> {"timestamp", "pixels"}
 
 
 def _get(path, ttl, params=None):
@@ -267,9 +276,51 @@ def get_football(settings, now=None):
     items = playing or items
     out["items"] = items
     out["layout"] = "two" if len(items) > 1 else "one"
+    out["logo_size"] = _add_logos(items, out["layout"], settings["football"]["theme"])
     if not items:
         out["note"] = "No matches coming up"
     return out
+
+
+# ================= LOGOS =================
+def logo_path(team_id, size, theme):
+    return f"/api/board/football/logo/{team_id}.rgb565?size={size}&theme={theme}"
+
+
+def _add_logos(items, layout, theme):
+    size = LOGO_SIZES[layout]
+    for m in items:
+        for side in (m["home"], m["away"]):
+            if side["id"].isdigit():
+                side["logo"] = logo_path(side["id"], size, theme)
+    return size
+
+
+def logo_pixels(team_id, size, theme):
+    """A club's logo, `size` pixels square on the theme's background, as
+    raw RGB565 (little-endian, row by row); None if there isn't one."""
+    key = (team_id, size, theme)
+    hit = _LOGOS.get(key)
+    if hit and time.time() - hit["timestamp"] < LOGO_TTL:
+        return hit["pixels"]
+    variant = "500-dark" if theme == "dark" else "500"
+    try:
+        r = requests.get(LOGO_URL.format(variant=variant, id=team_id), headers=HEADERS, timeout=8)
+        r.raise_for_status()
+        img = Image.open(io.BytesIO(r.content)).convert("RGBA")
+    except (requests.RequestException, OSError, ValueError) as e:
+        print(f"Logo {team_id}: {e}")
+        return hit["pixels"] if hit else None
+    img.thumbnail((size, size), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (size, size), LOGO_BG[theme] + (255,))
+    canvas.alpha_composite(img, ((size - img.width) // 2, (size - img.height) // 2))
+    rgb = canvas.convert("RGB").tobytes()
+    out = bytearray(size * size * 2)
+    for p in range(size * size):
+        v = ((rgb[3 * p] & 0xF8) << 8) | ((rgb[3 * p + 1] & 0xFC) << 3) | (rgb[3 * p + 2] >> 3)
+        out[2 * p], out[2 * p + 1] = v & 0xFF, v >> 8
+    _LOGOS[key] = {"timestamp": time.time(), "pixels": bytes(out)}
+    return _LOGOS[key]["pixels"]
 
 
 def football_led(found, settings):

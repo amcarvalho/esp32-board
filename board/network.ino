@@ -247,7 +247,8 @@ void fetchAndDisplay() {
   else if (mode == MODE_PHOTO) showPhoto(items);
   else if (mode == MODE_PAIR) showPair(doc["pair"]);
   else if (mode == MODE_NOTE) showNote(doc["message"]);
-  else if (mode == MODE_FOOTBALL) showFootball(items, doc["layout"] | "one", doc["note"] | "");
+  else if (mode == MODE_FOOTBALL) showFootball(items, doc["layout"] | "one", doc["note"] | "",
+                                                doc["logo_size"] | 0);
   else if (mode == MODE_BINS) showBins(items, doc["title"] | "", doc["date"] | "", doc["next"] | "", doc["note"] | "");
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
