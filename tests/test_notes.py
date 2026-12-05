@@ -110,7 +110,7 @@ def test_people_it_is_shared_with_can_send_notes(client):
 def test_default_themes(client):
     s = settings.load_settings(BOARD)
     assert {m: s[m]["theme"] for m in settings.THEMED} == {"bus": "dark", "tube": "light", "train": "dark", "weather": "light", "bins": "dark",
-                                                          "football": "dark"}
+                                                          "football": "dark", "history": "light"}
     assert display(client)["theme"] == "dark"
 
 

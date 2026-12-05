@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, bins, boards, firmware, football, limits, mailer, notes, photo, preview, rail, secretbox
+from . import accounts, bins, boards, firmware, football, history, limits, mailer, notes, photo, preview, rail, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -355,6 +355,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         max_bins=bins.MAX_BINS,
         max_bin_windows=bins.MAX_BIN_WINDOWS,
         max_teams=football.MAX_TEAMS,
+        history_intervals=history.INTERVALS,
         bins_preview=bins.get_bins(settings),
         note_status=request.args.get("note"),
         note_max=notes.MAX_TEXT,
@@ -756,6 +757,10 @@ def api_display():
         found = football.get_football(settings)
         body["led"] = football.football_led(found, settings)
         body.update(found)
+    elif settings["mode"] == "history":
+        # Also "title" (the date), "position" ("3 of 17") and "note".
+        body.update(history.get_history(settings))
+        body["led"] = "off"
     elif settings["mode"] == "weather":
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)

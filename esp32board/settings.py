@@ -48,6 +48,11 @@ MODES = {
         "icon": "⚽",
         "desc": "Your teams' next match, or the live score while they play",
     },
+    "history": {
+        "name": "This day in history",
+        "icon": "📜",
+        "desc": "Something that happened on today's date, from Wikipedia",
+    },
     "photo": {
         "name": "Photo",
         "icon": "🖼️",
@@ -97,7 +102,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "bins", "football")
+THEMED = ("bus", "tube", "train", "weather", "bins", "football", "history")
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MAX_WINDOWS = 3
@@ -187,6 +192,11 @@ DEFAULT_SETTINGS = {
         "led": "result",
         "theme": "dark",
     },
+    "history": {
+        # Minutes between events (history.INTERVALS).
+        "interval": 2,
+        "theme": "light",
+    },
     "photo": {
         # "memories": on this day in past years (falls back to favourites),
         # "favorites": any favourite, "album": any photo in album_id.
@@ -227,6 +237,8 @@ def normalize(saved):
         _migrate_tube(settings["tube"], saved.get("tube"))
         _fix_bins(settings["bins"])
         _fix_football(settings["football"])
+        if settings["history"]["interval"] not in (1, 2, 5, 15):
+            settings["history"]["interval"] = 2
         for mode in THEMED:
             if settings[mode]["theme"] not in THEMES:
                 settings[mode]["theme"] = DEFAULT_SETTINGS[mode]["theme"]

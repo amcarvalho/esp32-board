@@ -7,7 +7,7 @@ import requests
 
 from .bus import stop_exists
 from . import bins as bins_mod
-from . import football, rail
+from . import football, history, rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
@@ -164,6 +164,10 @@ def _parse_form(form, current, allow_private=False):
         fb["led"] = led
     if s["mode"] == "football" and not fb["teams"]:
         errors.append("Choose a team for the football display.")
+
+    interval = form.get("history_interval", "")
+    if interval.isdigit() and int(interval) in history.INTERVALS:
+        s["history"]["interval"] = int(interval)
 
     weather = s["weather"]
     place = form.get("location", "").strip()

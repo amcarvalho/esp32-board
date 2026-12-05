@@ -211,6 +211,7 @@ void fetchAndDisplay() {
   else if (modeName == "note") mode = MODE_NOTE;
   else if (modeName == "bins") mode = MODE_BINS;
   else if (modeName == "football") mode = MODE_FOOTBALL;
+  else if (modeName == "history") mode = MODE_HISTORY;
 
   // Dark or light screen (older servers don't say: each display's usual look).
   String themeName = doc["theme"] | "";
@@ -236,6 +237,7 @@ void fetchAndDisplay() {
     noteKey = "";
     binsKey = "";
     footballKey = "";
+    historyKey = "";
   }
 
   JsonArray items = doc["items"].as<JsonArray>();
@@ -249,6 +251,7 @@ void fetchAndDisplay() {
   else if (mode == MODE_NOTE) showNote(doc["message"]);
   else if (mode == MODE_FOOTBALL) showFootball(items, doc["layout"] | "one", doc["note"] | "",
                                                 doc["logo_size"] | 0);
+  else if (mode == MODE_HISTORY) showHistory(items, doc["title"] | "", doc["note"] | "");
   else if (mode == MODE_BINS) showBins(items, doc["title"] | "", doc["date"] | "", doc["next"] | "", doc["note"] | "");
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
