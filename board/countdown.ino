@@ -6,8 +6,8 @@
 //                              COUNTDOWN
 // =====================================================================
 const int CD_NAME_Y = 4, CD_NAME_H = 24;
-const int CD_NUM_Y = 32, CD_NUM_H = 46;
-const int CD_DATE_Y = 80, CD_DATE_H = 16;
+const int CD_NUM_Y = 29, CD_NUM_H = 46;
+const int CD_DATE_Y = 81, CD_DATE_H = 16;
 const int CD_LIST_Y = 104, CD_ROW_H = 24;
 
 void showCountdown(JsonArray items, const String &note) {
@@ -40,10 +40,17 @@ void showCountdown(JsonArray items, const String &note) {
     gfx->setFont(FONT_BIG);
     int lw = textWidth(gfx, " days");
     int x = (SCREEN_WIDTH - nw - lw) / 2;
-    drawTextCentredY(gfx, FONT_COUNT, num, x, CD_NUM_Y + dy, CD_NUM_H, B_DUE);
-    // "days" sits on the number's baseline.
+    // The digits-only font has no "H" for capHeight(): measure a digit.
+    int16_t bx, by;
+    uint16_t bw, bh;
     gfx->setFont(FONT_COUNT);
-    int base = CD_NUM_Y + dy + (CD_NUM_H + capHeight(gfx)) / 2;
+    gfx->setTextSize(1);
+    gfx->getTextBounds("0", 0, 0, &bx, &by, &bw, &bh);
+    int base = CD_NUM_Y + dy + (CD_NUM_H + bh) / 2;
+    gfx->setTextColor(B_DUE);
+    gfx->setCursor(x, base);
+    gfx->print(num);
+    // "days" sits on the number's baseline.
     gfx->setFont(FONT_BIG);
     gfx->setTextColor(B_TEXT);
     gfx->setCursor(x + nw, base);
