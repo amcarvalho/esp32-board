@@ -251,7 +251,8 @@ changing anything on the settings page never needs a reflash.
   air-quality API (keyless), cached 30 min; the DAQI is worked out from
   the pollutants with DEFRA's bands (PM2.5 and PM10 24-hour means, ozone
   8-hour, NO2 and SO2 hourly).
-- Sky tonight (`mode: "sky"`): items are up to 5 targets (`name`, `kind`
+- Sky tonight (`mode: "sky"`): items are up to 5 targets, brightest first
+  (the board doesn't show `dir`) (`name`, `kind`
   moon | planet | galaxy | cluster | globular | nebula | planetary |
   double, `best` time, `alt` and `dir` then, `from`, `to`); `place`,
   `night` (`from`, `to`, `dark` astronomical | nautical), `verdict`,

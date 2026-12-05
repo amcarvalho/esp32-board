@@ -170,8 +170,10 @@ void drawSkyTargets(JsonObject doc, int x) {
     gfx->setFont(FONT_MED);
     String name = fitText(gfx, t["name"] | "", innerW - 14);
     drawTextCentredY(gfx, FONT_MED, name, x0 + 13, ry, 14, K_TEXT);
-    String line = String((const char *)(t["best"] | "")) + " \xC2\xB7 " + String((const char *)(t["dir"] | "")) + " " +
-                  String((int)(t["alt"] | 0)) + DEG + " \xC2\xB7 to " + String((const char *)(t["to"] | ""));
+    // When it's highest, how high, and until when it's in view (no
+    // direction: a tracking mount finds it).
+    String line = String((const char *)(t["best"] | "")) + " \xC2\xB7 " + String((int)(t["alt"] | 0)) + DEG +
+                  " high \xC2\xB7 to " + String((const char *)(t["to"] | ""));
     gfx->setFont(FONT_SMALL);
     line = fitText(gfx, line, innerW - 14);
     drawTextCentredY(gfx, FONT_SMALL, line, x0 + 13, ry + 13, 10, K_DIM);

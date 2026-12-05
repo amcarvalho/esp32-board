@@ -302,18 +302,19 @@ def _track(body, lat, lon, start, end, sky):
 
 def targets(lat, lon, start, end, sky, bright_moon):
     """Up to SHOWN targets: [{"name", "kind", "best", "alt", "dir", "from",
-    "to"}], the Moon and planets first, then the best deep-sky objects."""
+    "to"}]: the Moon and up to two planets, then the best deep-sky objects
+    (longest in view), listed brightest first."""
     solar, deep = [], []
     if "moon" in sky["targets"]:
         found = _track(ephem.Moon(), lat, lon, start, end, sky)
         if found:
-            solar.append(({"name": "The Moon", "kind": "moon", **found}, -12.0))
+            solar.append(({"name": "The Moon", "kind": "moon", "mag": -12.0, **found}, -12.0))
     if "planets" in sky["targets"]:
         for name, cls in PLANETS:
             body = cls()
             found = _track(body, lat, lon, start, end, sky)
             if found and found["hours"] >= 0.5:
-                solar.append(({"name": name, "kind": "planet", **found}, float(body.mag)))
+                solar.append(({"name": name, "kind": "planet", "mag": float(body.mag), **found}, float(body.mag)))
     for name, what, kind, ra, dec, mag in CATALOGUE:
         if kind not in sky["targets"]:
             continue
@@ -327,15 +328,17 @@ def targets(lat, lon, start, end, sky, bright_moon):
         score = found["hours"] - mag / 4
         if bright_moon:
             score += 2 if kind == "nebulae" else -2 if what == "galaxy" else 0
-        deep.append(({"name": name, "kind": what, **found}, score))
+        deep.append(({"name": name, "kind": what, "mag": mag, **found}, score))
     solar.sort(key=lambda x: x[1])
     deep.sort(key=lambda x: -x[1])
     solar, deep = [s for s, _ in solar], [d for d, _ in deep]
     shown = solar[:2] + deep[:SHOWN - 2]
     for rest in (solar[2:], deep[SHOWN - 2:]):
         shown += rest[:SHOWN - len(shown)]
+    shown.sort(key=lambda t: t["mag"])  # brightest first
     for t in shown:
         t.pop("hours")
+        t.pop("mag")
     return shown
 
 

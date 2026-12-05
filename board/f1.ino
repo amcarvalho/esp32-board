@@ -17,6 +17,24 @@ uint16_t hexColour(const char *hex) {
   return gfx->color565((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
 }
 
+// A little open-wheel race car facing right, 40 x 17 px from (x, y).
+void drawF1Car(int x, int y) {
+  uint16_t red = f1Red();
+  uint16_t tyre = darkTheme ? gfx->color565(70, 72, 80) : gfx->color565(40, 42, 48);
+  uint16_t hub = gfx->color565(170, 172, 178);
+  gfx->fillRect(x, y + 2, 8, 3, red);                                       // rear wing
+  gfx->fillRect(x + 2, y + 5, 2, 4, red);
+  gfx->fillTriangle(x + 6, y + 9, x + 22, y + 9, x + 11, y + 4, red);       // engine cover
+  gfx->fillRect(x + 4, y + 9, 26, 4, red);                                  // floor and sidepods
+  gfx->fillCircle(x + 17, y + 7, 2, B_TEXT);                                // driver's helmet
+  gfx->fillTriangle(x + 29, y + 9, x + 29, y + 13, x + 39, y + 12, red);    // nose
+  gfx->fillRect(x + 33, y + 13, 7, 2, red);                                 // front wing
+  for (int cx : {x + 8, x + 28}) {
+    gfx->fillCircle(cx, y + 12, 4, tyre);
+    gfx->fillCircle(cx, y + 12, 1, hub);
+  }
+}
+
 void drawStandings(JsonArray rows, const String &title) {
   const int x = F1_SPLIT + 10, w = SCREEN_WIDTH - 8 - x;
   drawTextCentredY(gfx, FONT_SMALL, title, x, F1_HEAD_H + 4, 12, B_DIM);
@@ -90,10 +108,11 @@ void showF1(JsonObject doc) {
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   String title = doc["title"] | "Formula 1";
   gfx->setFont(FONT_TITLE);
-  title = fitText(gfx, title, SCREEN_WIDTH - 20);
+  title = fitText(gfx, title, SCREEN_WIDTH - 20 - 48);
   gfx->fillRect(10, 7, 4, 12, f1Red());
   drawTextCentredY(gfx, FONT_TITLE, title, 20, 3, F1_HEAD_H - 6, B_TEXT);
   gfx->drawFastHLine(10, F1_HEAD_H, SCREEN_WIDTH - 20, B_LINE);
+  drawF1Car(SCREEN_WIDTH - 10 - 40, 4);
 
   String note = doc["note"] | "";
   JsonArray items = doc["items"].as<JsonArray>();

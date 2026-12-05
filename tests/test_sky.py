@@ -145,3 +145,12 @@ def test_settings_page_and_display(client):
         body = client.get("/api/board/display", headers=AUTH).get_json()
     assert body["mode"] == "sky" and body["theme"] == "dark" and body["red"] is True and body["brightness"] == 25
     assert body["verdict"] and body["led"] == "off" and isinstance(body["items"], list)
+
+
+def test_brightest_first():
+    mags = {name: mag for name, *_, mag in sky.CATALOGUE}
+    found = get(view=list(sky.DIRECTIONS), targets=["deep_sky", "nebulae"])
+    shown = [mags[t["name"]] for t in found["items"]]
+    assert len(shown) == sky.SHOWN and shown == sorted(shown)
+    with_planets = get(view=list(sky.DIRECTIONS))["items"]
+    assert with_planets[0]["kind"] in ("moon", "planet")  # the Moon and planets outshine the rest
