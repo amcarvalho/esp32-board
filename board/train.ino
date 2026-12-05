@@ -142,7 +142,8 @@ void drawCalling(bool advance) {
   c->setFont(FONT_ROW);
   c->setTextSize(1);
   c->setTextWrap(false);
-  c->setTextColor(B_TEXT);
+  // Lighter and yellower than the amber around it, so it reads as its own line.
+  c->setTextColor(darkTheme ? c->color565(255, 210, 90) : B_TEXT);
   const int baseline = 13;  // FONT_ROW cap height plus a pixel; descenders below
   if (scrolls) {
     if (advance) callingOffset = (callingOffset + 1) % (callingWidth + CALL_GAP);
