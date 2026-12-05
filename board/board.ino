@@ -739,7 +739,7 @@ void doubleClick(unsigned long now) {
 }
 
 // Hold: wake the screen; on the photo display the next photo, on the clock
-// the next face, on history the next event, on trains the platform or the
+// the next face, on tube 1 or 3 lines, on history the next event, on trains the platform or the
 // whole station (the server does it; trains without a platform: nothing).
 void longPress(unsigned long now) {
   if (!screenOn) {
@@ -749,6 +749,7 @@ void longPress(unsigned long now) {
   const char *mode, *status;
   if (currentMode == MODE_PHOTO) { mode = "photo"; status = "Next photo..."; }
   else if (currentMode == MODE_CLOCK) { mode = "clock"; status = "Next clock face..."; }
+  else if (currentMode == MODE_TUBE) { mode = "tube"; status = tubeLayout == 1 ? "3 lines..." : "1 line..."; }
   else if (currentMode == MODE_HISTORY) { mode = "history"; status = "Next event..."; }
   else if (currentMode == MODE_RIDDLE) { mode = "riddle"; status = riddleRevealed ? "Another riddle..." : "The answer..."; }
   else if (currentMode == MODE_TRAIN && trainPlatform.length()) { mode = "train"; status = trainPlatformLayout ? "Whole station..." : "Your platform..."; }

@@ -129,3 +129,12 @@ def test_holding_boot_on_the_clock_changes_the_face(client):
 
 def test_holding_boot_elsewhere_does_nothing(client):
     assert client.post("/api/board/hold?mode=bus", headers=AUTH).get_json()["done"] is False
+
+
+def test_holding_boot_on_tube_switches_1_and_3_lines(client):
+    assert settings.load_settings(BOARD)["tube"]["layout"] == 3
+    reply = client.post("/api/board/hold?mode=tube", headers=AUTH).get_json()
+    assert reply == {"mode": "tube", "layout": 1, "done": True}
+    assert settings.load_settings(BOARD)["tube"]["layout"] == 1  # saved: the page shows it
+    assert client.post("/api/board/hold?mode=tube", headers=AUTH).get_json()["layout"] == 3
+    assert settings.load_settings(BOARD)["tube"]["layout"] == 3

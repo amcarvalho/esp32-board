@@ -882,9 +882,10 @@ def api_photo_next():
 @board_api
 def api_hold():
     """Holding BOOT on a display (?mode=, the one the board shows): the next
-    photo, the next clock face (saved: the settings page shows it), the
-    next event in history, or trains between the chosen platform and the
-    whole station (not saved). Other displays: nothing."""
+    photo, the next clock face (saved: the settings page shows it), tube
+    between 1 and 3 lines (saved too), the next event in history, or trains
+    between the chosen platform and the whole station (not saved). Other
+    displays: nothing."""
     mode = request.args.get("mode", "")
     settings = load_settings(g.board_id)
     if mode == "photo":
@@ -893,6 +894,10 @@ def api_hold():
         settings["clock"]["face"] = clockface.next_face(settings["clock"]["face"])
         save_settings(g.board_id, settings)
         return jsonify({"mode": mode, "face": settings["clock"]["face"]})
+    elif mode == "tube":
+        settings["tube"]["layout"] = 1 if settings["tube"]["layout"] == 3 else 3
+        save_settings(g.board_id, settings)
+        return jsonify({"mode": mode, "layout": settings["tube"]["layout"], "done": True})
     elif mode == "history":
         history.skip(g.board_id)
     elif mode == "riddle":
