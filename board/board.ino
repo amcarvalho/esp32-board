@@ -175,6 +175,7 @@ Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
 #define FONT_NOTE_M   u8g2_font_helvB14_tf
 #define FONT_NOTE_S   u8g2_font_helvB12_tf
 #define FONT_NOTE_XS  u8g2_font_helvB10_tf
+#define FONT_COUNT    u8g2_font_logisoso42_tn  // countdown days (digits only)
 const char *DEG = "\xC2\xB0";               // UTF-8 degree sign
 
 // ================= SHARED LAYOUT ========
@@ -204,7 +205,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_BINS, MODE_FOOTBALL, MODE_HISTORY, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_HISTORY, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -332,6 +333,9 @@ Arduino_Canvas *callingCanvas = nullptr;  // off-screen strip: no flicker
 
 // ---- bins ----
 String binsKey;                 // what's on screen, to redraw only on change
+
+// ---- countdown ----
+String countdownKey;            // what's on screen, to redraw only on change
 
 // ---- football ----
 String footballKey;             // what's on screen, to redraw only on change

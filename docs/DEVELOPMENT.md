@@ -49,6 +49,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
 | `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
 | `esp32board/bins.py` | Bin day: next collections, the reminder times and dismissing them |
+| `esp32board/countdown.py` | Countdown: days until the events entered on the settings page |
 | `esp32board/football.py` | Football: team search, next match / live score / result from ESPN's public API |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
@@ -61,7 +62,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `bins.ino` · `football.ino` · `history.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `history.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -151,7 +152,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | bins | football | history | photo | pair | note",
+  "mode": "bus | tube | train | weather | bins | countdown | football | history | photo | pair | note",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -186,6 +187,12 @@ changing anything on the settings page never needs a reflash.
   (`/api/board/mode/next`) dismisses that until the time ends (in memory)
   and goes back to the display showing (on to the next if that was Bin
   day). Choosing Bin day again during the reminder time keeps the screen on.
+- Countdown (`mode: "countdown"`) sends up to 3 `items`, soonest first
+  (`name`, `days`, `when`: "Today" | "Tomorrow" | "23 days", `date`: "Fri
+  25 Dec", with the year when it's next year), and `note` when there are
+  none. Yearly events (29 February: the 28th in other years) come round;
+  one-off events drop off after their day. `led` is `#FFB000` on the day of
+  the first one (`countdown.led: "today"`).
 - Football (`mode: "football"`) sends `layout` ("one" | "two"), `note`
   (no teams or no matches) and `items`, one match per team: `status`
   ("next" | "live" | "result"), `comp`, `home` / `away` (`name`, `abbr`,
@@ -273,6 +280,7 @@ tube.layout (1|3) / lines[3] / led_slot
 train.crs / station / to_crs / to_station / platform ("" = whole station) / led ("next" | "off")
 weather.location {name, region, country, lat, lon} / switch_hour / rain_threshold / led
 bins.collections[] {name, colour, every (weeks), next (a collection date)} / windows[] (reminder times) / led ("colour" | "off")
+countdown.events[] {name, date, yearly} (up to 6) / led ("today" | "off")
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)
 photo.source / album_id / interval (seconds) / immich_url / immich_key (encrypted)

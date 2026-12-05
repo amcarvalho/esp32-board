@@ -7,7 +7,7 @@ import requests
 
 from .bus import stop_exists
 from . import bins as bins_mod
-from . import football, history, rail
+from . import countdown, football, history, rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
@@ -164,6 +164,26 @@ def _parse_form(form, current, allow_private=False):
         fb["led"] = led
     if s["mode"] == "football" and not fb["teams"]:
         errors.append("Choose a team for the football display.")
+
+    cd = s["countdown"]
+    if "countdown_shown" in form:
+        events = []
+        for i in range(countdown.MAX_EVENTS):
+            name = " ".join(form.get(f"cd{i}_name", "").split())[:countdown.MAX_NAME]
+            when = form.get(f"cd{i}_date", "").strip()
+            if not name and not when:
+                continue
+            e = {"name": name, "date": when, "yearly": form.get(f"cd{i}_yearly") == "1"}
+            if countdown.valid_event(e):
+                events.append(e)
+            else:
+                errors.append(f"{name or 'Countdown ' + str(i + 1)}: needs a name and a date.")
+        cd["events"] = events
+    led = form.get("countdown_led", cd["led"])
+    if led in ("today", "off"):
+        cd["led"] = led
+    if s["mode"] == "countdown" and "countdown_shown" in form and not cd["events"]:
+        errors.append("Add an event for the countdown display.")
 
     interval = form.get("history_interval", "")
     if interval.isdigit() and int(interval) in history.INTERVALS:

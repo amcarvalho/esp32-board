@@ -43,6 +43,11 @@ MODES = {
         "icon": "🗑️",
         "desc": "Which bins go out next, with its own reminder times",
     },
+    "countdown": {
+        "name": "Countdown",
+        "icon": "⏳",
+        "desc": "Days until the events you add: birthdays, holidays, anything",
+    },
     "football": {
         "name": "Football",
         "icon": "⚽",
@@ -102,7 +107,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "bins", "football", "history")
+THEMED = ("bus", "tube", "train", "weather", "bins", "countdown", "football", "history")
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MAX_WINDOWS = 3
@@ -183,6 +188,14 @@ DEFAULT_SETTINGS = {
         "led": "colour",
         "theme": "dark",
     },
+    "countdown": {
+        # Up to 6: {"name", "date" ("YYYY-MM-DD"), "yearly" (comes round
+        # every year, like a birthday)}.
+        "events": [],
+        # "today": the LED lights up on the day of an event. "off".
+        "led": "today",
+        "theme": "dark",
+    },
     "football": {
         # Up to 2 favourite teams, from ESPN: {"id", "name", "short",
         # "abbr", "colour", "league"} (football.team_info).
@@ -237,6 +250,7 @@ def normalize(saved):
         _migrate_tube(settings["tube"], saved.get("tube"))
         _fix_bins(settings["bins"])
         _fix_football(settings["football"])
+        _fix_countdown(settings["countdown"])
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
         for mode in THEMED:
@@ -273,6 +287,13 @@ def load_settings(board_id):
 def save_settings(board_id, settings):
     with db.connect() as conn:
         conn.execute("UPDATE boards SET settings = ? WHERE id = ?", (json.dumps(settings), board_id))
+
+
+def _fix_countdown(cfg):
+    from .countdown import MAX_EVENTS, valid_event
+    cfg["events"] = [e for e in cfg["events"] if valid_event(e)][:MAX_EVENTS]
+    if cfg["led"] not in ("today", "off"):
+        cfg["led"] = "today"
 
 
 def _fix_football(cfg):
