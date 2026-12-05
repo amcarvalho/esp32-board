@@ -22,7 +22,7 @@ from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immic
 from .preview import SCREEN_H, SCREEN_W, preview_status_body, rgb565_to_png
 from .preview import state as preview_state
 from .schedule import schedule_on, screen_summary
-from .settings import DAY_NAMES, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, load_settings, normalize, save_settings
+from .settings import DAY_NAMES, KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, load_settings, normalize, save_settings
 from .tube import get_tube_status, tube_led
 from .weather import describe_location, geocode, get_weather, weather_led
 
@@ -354,6 +354,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         bin_colours=bins.COLOURS,
         max_bins=bins.MAX_BINS,
         max_teams=football.MAX_TEAMS,
+        kick_off_before=KICK_OFF_BEFORE,
         countdown_preview=countdown.upcoming(settings),
         history_intervals=history.INTERVALS,
         bins_preview=bins.get_bins(settings),

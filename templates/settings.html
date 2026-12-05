@@ -314,7 +314,7 @@
             {% if folded %}</details>{% endif %}
           {% endfor %}
 
-          <p class="hint" style="margin-top:14px">To have Bin day show by itself at set times (say Mondays 17:00–22:00), add a moment in General → Moments.</p>
+          <p class="hint" style="margin-top:14px">To have Bin day show by itself at set times (say Mondays 17:00–22:00), add a moment in General → Schedule.</p>
           <label class="field" style="margin-top:14px">
             <span>LED</span>
             <select name="bins_led">
@@ -452,8 +452,8 @@
 
       <div class="tab-panel" id="tab-general" role="tabpanel" aria-labelledby="tabbtn-general">
         <section>
-          <h2>⚙️ General</h2>
-          <p class="hint">Applies to every display. {{ screen_summary }}</p>
+          <h2>🕒 Schedule</h2>
+          <p class="hint">When the screen is on, and which display shows when. {{ screen_summary }}</p>
           <fieldset class="seg">
             <legend>Screen</legend>
             <label class="option">
@@ -503,14 +503,13 @@
             <input type="number" name="wake_minutes" value="{{ s.general.wake_minutes }}" min="1" max="60">
           </label>
           <p class="note">When the screen is off, the BOOT button turns it on for this long. RST reboots the board, and the screen also shows for this long after a reboot.</p>
-        </section>
 
-        <section id="moments">
-          <h2>✨ Moments</h2>
-          <p class="hint" style="margin-top:0">Times when a display takes over. While a moment is on, its display shows whenever the screen is on. BOOT dismisses it until the screen next comes on, or a new moment starts. When moments overlap, the newest shows first and BOOT steps back through the others, then to your usual display.</p>
+          <div id="moments">
+          <p class="field-label" style="margin-top:22px">✨ Moments</p>
+          <p class="hint">Times when a display takes over. While a moment is on, its display shows whenever the screen is on. BOOT dismisses it until the screen next comes on, or a new moment starts. When moments overlap, the newest shows first and BOOT steps back through the others, then to your usual display.</p>
           <input type="hidden" name="moments_shown" value="1">
 
-          <p class="field-label">At set times</p>
+          <p class="field-label" style="margin-top:10px">At set times</p>
           {% macro moment_row(i, t) %}
             <div class="window mt-row">
               <div class="row">
@@ -548,9 +547,16 @@
 
           <p class="field-label" style="margin-top:16px">Automatic</p>
           <label class="option"><input type="checkbox" name="moment_match_day" value="1" {% if s.moments.match_day %}checked{% endif %}> ⚽ Football on match day (when one of your teams plays)</label>
-          <label class="option"><input type="checkbox" name="moment_kick_off" value="1" {% if s.moments.kick_off %}checked{% endif %}> ⚽ Football again at kick-off, until full time</label>
-          <label class="option" style="margin-left:26px"><input type="checkbox" name="moment_kick_off_wake" value="1" {% if s.moments.kick_off_wake %}checked{% endif %}> and turn the screen on for it</label>
+          <label class="option"><input type="checkbox" name="moment_kick_off" value="1" {% if s.moments.kick_off %}checked{% endif %}> ⚽ Football at kick-off, until full time</label>
+          <div style="margin-left:26px">
+            <label class="field"><span>Starting</span>
+              <select name="moment_kick_off_before">
+                {% for m in kick_off_before %}<option value="{{ m }}" {% if s.moments.kick_off_before == m %}selected{% endif %}>{{ "at kick-off" if m == 0 else m ~ " minutes before kick-off" }}</option>{% endfor %}
+              </select></label>
+            <label class="option"><input type="checkbox" name="moment_kick_off_wake" value="1" {% if s.moments.kick_off_wake %}checked{% endif %}> and turn the screen on for it</label>
+          </div>
           <label class="option"><input type="checkbox" name="moment_event_day" value="1" {% if s.moments.event_day %}checked{% endif %}> ⏳ Countdown on the day of an event (a birthday, Christmas)</label>
+        </div>
         </section>
 
         <section>

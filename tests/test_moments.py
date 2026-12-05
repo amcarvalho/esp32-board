@@ -133,20 +133,25 @@ def test_match_day_then_kick_off_again(client):
     assert display(client, SUN_1900)["screen"] == "off"       # after full time
 
 
-def test_kick_off_while_the_screen_is_off_uses_cached_fixtures_only(client):
+def test_with_the_screen_off_fixtures_are_looked_up_twice_a_day_at_most(client):
     setup(teams=[ARS])
-    display(client, SUN_0730)                       # on: fixtures fetched
-    football._CACHE.update({k: {**v, "timestamp": 0} for k, v in football._CACHE.items()})  # all stale now
     s = settings.load_settings(BOARD)
-
-    def no_calls(*a, **k):
-        raise AssertionError("an outside call while the screen is off")
-    with mock.patch.object(requests, "get", no_calls):
-        found = moments.active(s, SUN_1640, fetch=False)
+    fake = Fake()
+    with mock.patch.object(requests, "get", fake):
+        found = moments.active(s, SUN_1640, fetch=False)   # nothing cached yet: looked up
+        n = len(fake.espn.calls)
+        moments.active(s, SUN_1900, fetch=False)           # 2.5 hours later: from the cache
     assert [(m["display"], m["wake"]) for m in found] == [("football", True)]
-    football._CACHE.clear()
-    with mock.patch.object(requests, "get", no_calls):
-        assert moments.active(s, SUN_1640, fetch=False) == []  # nothing cached: no moment
+    assert n == 2 and len(fake.espn.calls) == 2            # fixtures and results, once
+
+def test_kick_off_moment_can_start_early(client):
+    setup(teams=[ARS], match_day=False, kick_off_before=10)
+    assert display(client, at(6, 16, 15))["screen"] == "off"     # 15 minutes before: not yet
+    body = display(client, at(6, 16, 21))                         # 9 minutes before
+    assert (body["mode"], body["screen"]) == ("football", "on")
+    assert display(client, at(6, 18, 40))["screen"] == "on"      # until about full time (kick-off + 2h15)
+    assert display(client, at(6, 18, 50))["screen"] == "off"
+
 
 def test_newest_moment_first_and_boot_steps_back(client):
     setup(times=[{**BINS, "days": [6], "start": "16:00", "end": "22:00"}], teams=[ARS], match_day=False)
@@ -172,12 +177,14 @@ def test_a_note_still_comes_first(client):
 def test_moments_from_the_form(client):
     form = _form(moments_shown="1", mt0_display="tube", mt0_start="07:00", mt0_end="09:00", mt0_days=["0", "1"],
                  mt5_display="bins", mt5_start="17:00", mt5_end="22:00", mt5_days=["0"], mt5_wake="1",
-                 mt7_display="bus", mt7_start="", mt7_end="", moment_match_day="1", moment_event_day="1")
+                 mt7_display="bus", mt7_start="", mt7_end="", moment_match_day="1", moment_event_day="1",
+                 moment_kick_off_before="10")
     with mock.patch.object(requests, "get", FakeTfl()):
         assert client.post(PAGE, data=form).status_code == 302
     m = settings.load_settings(BOARD)["moments"]
     assert m["times"] == [{**TUBE, "days": [0, 1]}, BINS]
     assert (m["match_day"], m["kick_off"], m["kick_off_wake"], m["event_day"]) == (True, False, False, True)
+    assert m["kick_off_before"] == 10
 
 
 def test_moment_without_days_is_refused(client):

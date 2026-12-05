@@ -28,6 +28,7 @@ LEAGUES = {
 LIVE_FROM = timedelta(minutes=5)     # before kick-off: start checking the score
 RESULT_FOR = timedelta(hours=4)      # after kick-off: show the match (live, then the result)
 TEAMS_TTL, FIXTURES_TTL, RESULTS_TTL, LIVE_TTL = 24 * 3600, 1800, 900, 30
+OFF_TTL = 12 * 3600  # fixtures while the screen is off (moments: kick-off can turn it on)
 WIN, DRAW, LOSE = "#00FF00", "#FFB000", "#FF0000"
 # Club logos: ESPN's PNGs (a version for dark backgrounds too), shrunk and
 # sent to the board as RGB565 on the screen's background colour.
@@ -184,12 +185,14 @@ def _schedule(team_id, colours, fixtures):
     return [m for m in (_match(e, colours) for e in events or []) if m]
 
 
-def fixtures(team, now=None, fetch=True):
+def fixtures(team, now=None, screen_on=True):
     """A team's matches, coming and played (for moments: match day,
-    kick-off; a match moves to the results once it has started or ended)."""
+    kick-off; a match moves to the results once it has started or ended).
+    With the screen off, refreshed at most every OFF_TTL: the one outside
+    call made then, so a kick-off can still turn the screen on."""
     events = []
     for params, ttl in (({"fixture": "true"}, FIXTURES_TTL), (None, RESULTS_TTL)):
-        data = _get(f"all/teams/{team['id']}/schedule", ttl, params, fetch)
+        data = _get(f"all/teams/{team['id']}/schedule", ttl if screen_on else OFF_TTL, params)
         events += (data.get("events") if isinstance(data, dict) else None) or []
     found = {}
     for m in (_match(e, {}) for e in events):

@@ -32,7 +32,8 @@ in that display's settings (by default bus and trains are amber on black,
 tube and weather are light).
 
 **Moments:** times when one display takes over the screen, set in the
-**General** tab. You add your own (Tube status on weekdays 07:00–09:00, Bin
+**Schedule** section of the **General** tab, next to the screen's on-times.
+You add your own (Tube status on weekdays 07:00–09:00, Bin
 day on Mondays 17:00–22:00), and there are automatic ones: Football on a
 favourite team's match day and again at kick-off, and Countdown on the day
 of an event. The rules:
@@ -45,7 +46,7 @@ of an event. The rules:
   the others still on, then to your usual display. When the screen comes on
   with several already on, all-day ones (match day, a birthday) go first.
 - Moments follow the screen schedule unless you tick **Turn the screen on**
-  (kick-off can turn it on too). Choosing that display again with BOOT
+  (kick-off can turn it on too, and start up to 30 minutes early). Choosing that display again with BOOT
   during the moment keeps the screen on.
 
 **Notes:** anyone the board is shared with can send a short note from the

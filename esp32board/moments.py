@@ -5,7 +5,7 @@ Two kinds:
   07:00-09:00, Bin day on Mondays 17:00-22:00), each of which can also
   turn the screen on;
 - automatic ones: a favourite team's match day, its kick-off (a moment of
-  its own, which can turn the screen on), and the day of a countdown event.
+  its own, from a few minutes before if you like, which can turn the screen on), and the day of a countdown event.
 
 The rules:
 1. During a moment, its display shows whenever the screen is on.
@@ -58,12 +58,12 @@ def _usable(display, settings):
     return True
 
 
-def _todays_matches(settings, now, fetch):
+def _todays_matches(settings, now, screen_on):
     """Kick-off times of the favourite teams' matches today: [(id, kickoff)]."""
     teams = [t for t in settings["football"]["teams"] if football.valid_team(t)]
     found = {}
     for t in teams:
-        for m in football.fixtures(t, now, fetch):
+        for m in football.fixtures(t, now, screen_on):
             if m["kickoff"].date() == now.date():
                 found[m["id"]] = m["kickoff"]
     return sorted(found.items(), key=lambda x: x[1])
@@ -71,7 +71,8 @@ def _todays_matches(settings, now, fetch):
 
 def active(settings, now=None, fetch=True):
     """The moments on now: [{"key", "display", "start", "wake", "all_day"}].
-    `fetch=False`: no outside calls (the screen is off), cached data only."""
+    `fetch=False` (the screen is off): fixtures from a cache up to 12 hours
+    old (football.OFF_TTL), the only outside call then."""
     now = now or clock.local_now()
     cfg = settings["moments"]
     out = []
@@ -84,8 +85,9 @@ def active(settings, now=None, fetch=True):
         for mid, kickoff in _todays_matches(settings, now, fetch):
             if now >= kickoff + MATCH_LENGTH:
                 continue
-            if cfg["kick_off"] and now >= kickoff:
-                out.append({"key": f"kickoff:{mid}", "display": "football", "start": kickoff,
+            starts = kickoff - timedelta(minutes=cfg["kick_off_before"])
+            if cfg["kick_off"] and now >= starts:
+                out.append({"key": f"kickoff:{mid}", "display": "football", "start": starts,
                             "wake": cfg["kick_off_wake"], "all_day": False})
             elif cfg["match_day"]:
                 out.append({"key": f"matchday:{mid}", "display": "football", "start": _midnight(now),

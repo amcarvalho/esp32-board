@@ -11,7 +11,7 @@ from . import bins as bins_mod
 from . import countdown, football, history, rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
-from .settings import LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
+from .settings import KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
 from .weather import describe_location, geocode
 
 def _parse_form(form, current, allow_private=False):
@@ -269,6 +269,9 @@ def _parse_form(form, current, allow_private=False):
         mom["times"] = times
         for key in ("match_day", "kick_off", "kick_off_wake", "event_day"):
             mom[key] = form.get(f"moment_{key}") == "1"
+        before = form.get("moment_kick_off_before", "0")
+        if before.isdigit() and int(before) in KICK_OFF_BEFORE:
+            mom["kick_off_before"] = int(before)
 
     general = s["general"]
     screen = form.get("screen", general["screen"])

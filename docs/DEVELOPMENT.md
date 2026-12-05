@@ -194,8 +194,8 @@ changing anything on the settings page never needs a reflash.
   every moment for that display and returns the next one's display, or the
   display showing (or rotates on, when that is the dismissed display).
   Choosing a display with a screen-on moment during it keeps the screen on.
-  Kick-off is found from the fixtures cache only while the screen is off
-  (no outside calls). Notes still come first. The old Bin day reminder
+  While the screen is off, kick-off times come from fixtures refreshed at
+  most every 12 hours (`football.OFF_TTL`), the one outside call made then. Notes still come first. The old Bin day reminder
   (`bins.windows`) is migrated into `moments.times` on load.
 - Countdown (`mode: "countdown"`) sends up to 3 `items`, soonest first
   (`name`, `days`, `when`: "Today" | "Tomorrow" | "23 days", `date`: "Fri
@@ -290,7 +290,7 @@ tube.layout (1|3) / lines[3] / led_slot
 train.crs / station / to_crs / to_station / platform ("" = whole station) / led ("next" | "off")
 weather.location {name, region, country, lat, lon} / switch_hour / rain_threshold / led
 bins.collections[] {name, colour, every (weeks), next (a collection date)} / led ("colour" | "off")
-moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_off_wake / event_day
+moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_off_wake / kick_off_before (minutes: 0, 5, 10, 15, 30) / event_day
 countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)

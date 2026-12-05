@@ -57,7 +57,9 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   current photo, caches, the latest screenshot, the board's last
   check-in and dismissed moments live in memory. Shared dicts are mutated in place; keep it
   that way.
-- **No outside calls while the screen is off,** and keep every TfL /
+- **No outside calls while the screen is off** (one exception: favourite
+  teams' fixtures, at most every 12 hours, so a kick-off moment can turn
+  the screen on), and keep every TfL /
   National Rail / Open-Meteo / Immich / ESPN / Wikipedia call behind a cache.
 - **Tests for server changes:** use the `fresh` (empty server) or `client`
   (registered, paired board `BOARD` with its owner signed in) fixtures,

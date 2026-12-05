@@ -195,6 +195,7 @@ DEFAULT_SETTINGS = {
         "match_day": True,
         "kick_off": True,
         "kick_off_wake": True,
+        "kick_off_before": 0,    # minutes before kick-off it starts (KICK_OFF_BEFORE)
         "event_day": True,
     },
     "countdown": {
@@ -339,7 +340,12 @@ def _migrate_moments(cfg, saved):
                         for w in old if _valid_window(w)]
 
 
+KICK_OFF_BEFORE = (0, 5, 10, 15, 30)
+
+
 def _fix_moments(cfg):
+    if cfg["kick_off_before"] not in KICK_OFF_BEFORE:
+        cfg["kick_off_before"] = 0
     cfg["times"] = [t for t in cfg["times"] if _valid_window(t) and t.get("display") in MODES
                     and isinstance(t.get("wake"), bool)]
 
