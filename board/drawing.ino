@@ -12,16 +12,16 @@ void applyTheme(bool dark) {
   darkTheme = dark;
   if (dark) {
     B_BG = BLACK; B_TEXT = ORANGE; B_ROUTE = CYAN; B_DUE = YELLOW; B_LINE = 0x39E7;
-    B_DIM = gfx->color565(150, 100, 0); B_LATE = YELLOW; B_CANCEL = RED;
+    B_DIM = gfx->color565(225, 175, 110); B_LATE = YELLOW; B_CANCEL = RED;
     COL_CARD   = gfx->color565(30, 34, 42);
     COL_SHADOW = gfx->color565(14, 16, 20);
     COL_TEXT   = gfx->color565(235, 238, 242);
-    COL_DIM    = gfx->color565(150, 156, 168);
+    COL_DIM    = gfx->color565(190, 195, 205);
     COL_GOOD   = gfx->color565(30, 180, 85);
     COL_MINOR  = gfx->color565(245, 170, 30);
     COL_SEVERE = gfx->color565(230, 55, 55);
     COL_CLOSED = gfx->color565(125, 125, 125);
-    COL_FOOTER = gfx->color565(150, 156, 168);
+    COL_FOOTER = gfx->color565(190, 195, 205);
     W_BG = BLACK;
     W_CARD       = COL_CARD;
     W_SHADOW     = COL_SHADOW;
@@ -38,11 +38,11 @@ void applyTheme(bool dark) {
   } else {
     B_BG = WHITE; B_TEXT = gfx->color565(20, 22, 28); B_ROUTE = gfx->color565(0, 90, 180);
     B_DUE = gfx->color565(200, 90, 0); B_LINE = gfx->color565(214, 219, 227);
-    B_DIM = gfx->color565(110, 115, 125); B_LATE = gfx->color565(200, 115, 0); B_CANCEL = gfx->color565(205, 30, 30);
+    B_DIM = gfx->color565(80, 85, 95); B_LATE = gfx->color565(200, 115, 0); B_CANCEL = gfx->color565(205, 30, 30);
     COL_CARD   = gfx->color565(238, 241, 245);
     COL_SHADOW = gfx->color565(205, 210, 218);
     COL_TEXT   = gfx->color565(20, 22, 28);
-    COL_DIM    = gfx->color565(105, 111, 122);
+    COL_DIM    = gfx->color565(80, 86, 96);
     COL_GOOD   = gfx->color565(0, 150, 60);
     COL_MINOR  = gfx->color565(245, 160, 0);
     COL_SEVERE = gfx->color565(210, 30, 30);
@@ -53,7 +53,7 @@ void applyTheme(bool dark) {
     W_SHADOW     = gfx->color565(205, 210, 218);
     W_TEXT       = gfx->color565(20, 22, 28);
     W_FOCUS      = gfx->color565(0, 120, 230);
-    W_DIM        = gfx->color565(105, 111, 122);
+    W_DIM        = gfx->color565(80, 86, 96);
     W_HIGH       = gfx->color565(225, 105, 15);
     W_LOW        = gfx->color565(25, 110, 215);
     W_RAIN       = gfx->color565(20, 110, 220);
