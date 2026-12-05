@@ -1,6 +1,7 @@
-"""Air quality and pollen: the UK Daily Air Quality Index (DAQI, 1-10) now
-and over the next 24 hours, and today's grass, tree and weed pollen, for
-the weather display's place.
+"""Pollen: today's grass, tree and weed pollen for the weather display's
+place (the display is called Pollen; its mode is still "air"). The UK
+Daily Air Quality Index (DAQI, 1-10) is still worked out and sent, for the
+board's first firmware with this display, which drew it.
 
 Data: Open-Meteo's air-quality API (CAMS forecasts, keyless), cached 30
 minutes. Open-Meteo gives pollutant concentrations, so the DAQI is worked
@@ -114,47 +115,59 @@ def pollen_today(hourly, today):
     return out if seen else None
 
 
+def headline(pollen):
+    """(the day's level 0-4, a line for it): "High grass pollen", "Low tree
+    and weed pollen", "No pollen today"."""
+    top = max((p["level"] for p in pollen), default=0)
+    if not top:
+        return 0, "No pollen today"
+    names = [{"Trees": "tree", "Weeds": "weed"}.get(p["name"], p["name"].lower()) for p in pollen if p["level"] == top]
+    return top, f'{POLLEN_WORDS[top]} {" and ".join(names)} pollen'
+
+
 def get_air(settings, now=None):
-    """{"title", "items": [], "aqi": {"index", "band", "main", "advice"},
-    "hours": [24 indices from now], "start": hour now, "peak": {"index",
-    "at"}, "pollen": [...] or None} or {"title", "items": [], "note"}."""
+    """The pollen display: {"title", "items": [], "pollen": [{"name",
+    "level", "word"}] or None, "level" (the day's highest), "headline"},
+    or "note" without a forecast. Also "aqi", "hours", "start", "peak" (the
+    air quality index), which only the board's first firmware with this
+    display draws."""
     now = now or clock.local_now()
     loc = settings["weather"]["location"]
     out = {"title": loc["name"], "items": []}
     hourly = fetch(loc["lat"], loc["lon"])
     stamp = now.strftime("%Y-%m-%dT%H:00")
     if not hourly or stamp not in hourly["time"]:
-        out["note"] = "No air quality forecast just now"
+        out["note"] = "No pollen forecast just now"
         return out
+    pollen = pollen_today(hourly, now.strftime("%Y-%m-%d"))
+    out["pollen"] = pollen
+    if pollen is None:
+        out["headline"], out["level"] = "Pollen isn't forecast here", 0
+    else:
+        out["level"], out["headline"] = headline(pollen)
+
     i = hourly["time"].index(stamp)
     current = daqi(hourly, i)
-    if not current:
-        out["note"] = "No air quality forecast just now"
-        return out
-    index, main = current
-    hours = []
-    for j in range(i, min(i + HOURS, len(hourly["time"]))):
-        found = daqi(hourly, j)
-        hours.append(found[0] if found else 0)
-    peak = max(range(len(hours)), key=lambda j: (hours[j], -j))
-    pollen = pollen_today(hourly, now.strftime("%Y-%m-%d"))
-    advice = ADVICE[band(index)]
-    high = [p for p in pollen or [] if p["level"] >= 3]
-    if high and index <= 3:
-        advice = "Hay fever likely today"
-    out.update(aqi={"index": index, "band": band(index), "main": main, "advice": advice},
-               hours=hours, start=now.hour, pollen=pollen,
-               peak={"index": hours[peak], "at": f'{(now + timedelta(hours=peak)):%H}:00' if peak else "now"})
+    if current:
+        index, main = current
+        hours = []
+        for j in range(i, min(i + HOURS, len(hourly["time"]))):
+            found = daqi(hourly, j)
+            hours.append(found[0] if found else 0)
+        peak = max(range(len(hours)), key=lambda j: (hours[j], -j))
+        advice = ADVICE[band(index)]
+        if out["level"] >= 3 and index <= 3:
+            advice = "Hay fever likely today"
+        out.update(aqi={"index": index, "band": band(index), "main": main, "advice": advice},
+                   hours=hours, start=now.hour,
+                   peak={"index": hours[peak], "at": f'{(now + timedelta(hours=peak)):%H}:00' if peak else "now"})
     return out
 
 
 def air_led(found, settings):
-    """Green (Low), amber (Moderate, or high pollen), red (High and above)."""
-    if settings["air"]["led"] == "off" or "aqi" not in found:
+    """By today's pollen: green (none or low), amber (moderate), red (high
+    or very high); off without a pollen forecast."""
+    if settings["air"]["led"] == "off" or not found.get("pollen"):
         return "off"
-    index = found["aqi"]["index"]
-    if index >= 7:
-        return "red"
-    if index >= 4 or any(p["level"] >= 3 for p in found.get("pollen") or []):
-        return "amber"
-    return "green"
+    level = found.get("level", 0)
+    return "red" if level >= 3 else "amber" if level == 2 else "green"

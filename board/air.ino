@@ -1,25 +1,15 @@
-// air.ino: Air quality display: the UK air quality index (DAQI, 1-10) on a
-// ten-step gauge, its next 24 hours as bars, and today's pollen.
+// air.ino: the Pollen display (mode "air"): today's grass, tree and weed
+// pollen, each as a drawn icon inside a ring that fills a quarter per level
+// (low, moderate, high, very high), under a one-line headline.
 // Part of the board sketch; shared state is declared in board.ino.
 // Uses the weather palette (W_*), light or dark.
 
-const int A_CARD_Y = 3, A_CARD_H = 148, A_CARD_W = 154, A_PAD = 7;
-
-// DEFRA's colours for indices 1-10.
-uint16_t daqiColour(int index) {
-  static const uint8_t rgb[10][3] = {
-    {156, 255, 156}, {49, 255, 0}, {49, 207, 0}, {255, 255, 0}, {255, 207, 0},
-    {255, 154, 0}, {255, 100, 100}, {255, 0, 0}, {153, 0, 0}, {206, 48, 255}};
-  index = constrain(index, 1, 10);
-  return gfx->color565(rgb[index - 1][0], rgb[index - 1][1], rgb[index - 1][2]);
-}
-
 // Pollen: Low, Moderate, High, Very high.
 uint16_t pollenColour(int level) {
-  if (level <= 1) return gfx->color565(60, 175, 80);
-  if (level == 2) return gfx->color565(240, 170, 0);
-  if (level == 3) return gfx->color565(240, 100, 30);
-  return gfx->color565(215, 30, 30);
+  if (level <= 1) return darkTheme ? gfx->color565(70, 200, 110) : gfx->color565(20, 160, 80);
+  if (level == 2) return darkTheme ? gfx->color565(245, 180, 30) : gfx->color565(215, 140, 0);
+  if (level == 3) return gfx->color565(240, 105, 30);
+  return gfx->color565(220, 35, 35);
 }
 
 // A ring segment between two angles (degrees, 0 = right, 270 = up).
@@ -36,20 +26,44 @@ void fillRingSegment(int cx, int cy, int r0, int r1, float a0, float a1, uint16_
   }
 }
 
-void airCard(int x) {
-  gfx->fillRoundRect(x, A_CARD_Y + 1, A_CARD_W, A_CARD_H, 9, W_SHADOW);
-  gfx->fillRoundRect(x, A_CARD_Y, A_CARD_W, A_CARD_H, 9, W_CARD);
+// ---------- icons, about 30 px, centred on (cx, cy) ----------
+
+void drawGrassIcon(int cx, int cy, uint16_t c) {
+  const int base = cy + 12;
+  const int dx[] = {-11, -6, -2, 2, 6, 11}, h[] = {13, 20, 26, 23, 18, 12}, lean[] = {-7, -5, -2, 2, 5, 8};
+  for (int i = 0; i < 6; i++) {
+    int bx = cx + dx[i];
+    gfx->fillTriangle(bx - 1, base, bx + 2, base, bx + lean[i], base - h[i], c);
+  }
+  gfx->fillRect(cx - 13, base, 27, 2, c);
+}
+
+void drawTreeIcon(int cx, int cy, uint16_t c) {
+  gfx->fillRect(cx - 2, cy + 2, 5, 12, c);              // trunk
+  gfx->fillRect(cx - 8, cy + 13, 17, 2, c);              // ground
+  gfx->fillCircle(cx, cy - 7, 9, c);                     // canopy
+  gfx->fillCircle(cx - 7, cy - 1, 7, c);
+  gfx->fillCircle(cx + 7, cy - 1, 7, c);
+}
+
+void drawWeedIcon(int cx, int cy, uint16_t c) {
+  gfx->fillRect(cx - 1, cy - 5, 2, 19, c);               // stem
+  gfx->fillTriangle(cx, cy + 6, cx - 9, cy + 1, cx - 3, cy + 9, c);   // leaves
+  gfx->fillTriangle(cx, cy + 3, cx + 9, cy - 2, cx + 3, cy + 6, c);
+  gfx->fillRect(cx - 7, cy + 13, 15, 2, c);              // ground
+  for (int a = 0; a < 360; a += 45) {                    // a seed head
+    gfx->fillCircle(cx + cos(a * DEG_TO_RAD) * 6, cy - 10 + sin(a * DEG_TO_RAD) * 6, 2, c);
+  }
+  gfx->fillCircle(cx, cy - 10, 2, c);
 }
 
 void showAir(JsonObject doc) {
   String key;
-  serializeJson(doc["aqi"], key);
-  serializeJson(doc["hours"], key);
   serializeJson(doc["pollen"], key);
-  serializeJson(doc["peak"], key);
   String title = doc["title"] | "";
+  String headline = doc["headline"] | "";
   String note = doc["note"] | "";
-  key += title + note + String((int)(doc["start"] | 0));
+  key += title + headline + note;
   if (title != weatherTitle) {
     weatherTitle = title;
     lastSecondShown = -1;  // bottom row shows the place name
@@ -58,105 +72,40 @@ void showAir(JsonObject doc) {
   airKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, W_BG);
-  JsonObject aqi = doc["aqi"];
-  if (aqi.isNull()) {
-    showMessage(note.length() ? note : "No air quality forecast", W_DIM);
+  if (note.length()) {
+    showMessage(note, W_DIM);
     return;
   }
-  drawAirGauge(aqi, 4);
-  drawAirForecast(doc, 4 + A_CARD_W + 4);
-}
 
-void drawAirGauge(JsonObject aqi, int x) {
-  const int y = A_CARD_Y, innerW = A_CARD_W - 2 * A_PAD;
-  int index = aqi["index"] | 1;
-  airCard(x);
-  drawTextCentredY(gfx, FONT_PILL, "AIR QUALITY", x + A_PAD + 2, y + 4, 16, W_TEXT);
+  // "POLLEN TODAY", then the headline in the day's colour.
+  int level = doc["level"] | 0;
   gfx->setFont(FONT_SMALL);
-  drawTextCentredY(gfx, FONT_SMALL, "Now", x + A_CARD_W - A_PAD - 2 - textWidth(gfx, "Now"), y + 4, 16, W_DIM);
+  drawTextCentredY(gfx, FONT_SMALL, "POLLEN TODAY", (SCREEN_WIDTH - textWidth(gfx, "POLLEN TODAY")) / 2, 5, 10, W_DIM);
+  gfx->setFont(FONT_ROW);
+  headline = fitText(gfx, headline, SCREEN_WIDTH - 20);
+  drawTextCentredY(gfx, FONT_ROW, headline, (SCREEN_WIDTH - textWidth(gfx, headline)) / 2, 17, 18,
+                   level ? pollenColour(level) : W_TEXT);
 
-  // Ten steps over the top half of a ring, lit up to the index.
-  const int cx = x + A_CARD_W / 2, cy = y + 88, r0 = 37, r1 = 50;
-  for (int i = 0; i < 10; i++) {
-    float a0 = 180 + i * 18 + 1, a1 = a0 + 16;
-    fillRingSegment(cx, cy, r0, r1, a0, a1, i < index ? daqiColour(i + 1) : W_LINE);
-  }
-  String num = String(index);
-  gfx->setFont(FONT_TEMP);
-  drawTextCentredY(gfx, FONT_TEMP, num, cx - textWidth(gfx, num) / 2, cy - 34, 30, W_TEXT);
-  gfx->setFont(FONT_SMALL);
-  drawTextCentredY(gfx, FONT_SMALL, "1", cx - (r0 + r1) / 2 - 2, cy + 3, 10, W_DIM);
-  drawTextCentredY(gfx, FONT_SMALL, "10", cx + (r0 + r1) / 2 - 5, cy + 3, 10, W_DIM);
-
-  // The band in a pill of its colour.
-  String band = aqi["band"] | "";
-  gfx->setFont(FONT_PILL);
-  int pillW = textWidth(gfx, band) + 22, pillH = 18, pillY = cy + 4;
-  gfx->fillRoundRect(cx - pillW / 2, pillY, pillW, pillH, pillH / 2, daqiColour(index));
-  drawTextCentredY(gfx, FONT_PILL, band, cx - textWidth(gfx, band) / 2, pillY, pillH, index >= 9 ? WHITE : INK);
-
-  // What's behind it, and the advice.
-  String main = "Mostly " + String((const char *)(aqi["main"] | ""));
-  gfx->setFont(FONT_SMALL);
-  drawTextCentredY(gfx, FONT_SMALL, main, cx - textWidth(gfx, main) / 2, y + 116, 11, W_DIM);
-  String advice = fitText(gfx, aqi["advice"] | "", innerW);
-  drawTextCentredY(gfx, FONT_SMALL, advice, cx - textWidth(gfx, advice) / 2, y + 130, 11, W_TEXT);
-}
-
-void drawAirForecast(JsonObject doc, int x) {
-  const int y = A_CARD_Y, innerW = A_CARD_W - 2 * A_PAD, x0 = x + A_PAD;
-  airCard(x);
-  drawTextCentredY(gfx, FONT_PILL, "NEXT 24H", x0 + 2, y + 4, 16, W_TEXT);
-  JsonObject peak = doc["peak"];
-  if (!peak.isNull()) {
-    String p = "Peak " + String((int)(peak["index"] | 0)) + " \xC2\xB7 " + String((const char *)(peak["at"] | ""));
-    gfx->setFont(FONT_SMALL);
-    drawTextCentredY(gfx, FONT_SMALL, p, x + A_CARD_W - A_PAD - 2 - textWidth(gfx, p), y + 4, 16, W_DIM);
-  }
-
-  // A bar an hour, as tall as its index, in its colour; faint lines at
-  // the tops of Low (3) and Moderate (6).
-  JsonArray hours = doc["hours"].as<JsonArray>();
-  const int base = y + 68, unit = 4;
-  for (int level : {3, 6}) {
-    for (int dx = 0; dx < innerW; dx += 4) gfx->drawPixel(x0 + dx, base - level * unit, W_LINE);
-  }
-  int n = hours.size();
-  for (int i = 0; i < n && i < 24; i++) {
-    int index = hours[i] | 0;
-    int bx = x0 + i * innerW / 24;
-    int h = max(2, index * unit);
-    gfx->fillRect(bx, base - h, 4, h, index ? daqiColour(index) : W_LINE);
-  }
-  gfx->drawFastHLine(x0, base + 1, innerW, W_LINE);
-  int start = doc["start"] | 0;
-  gfx->setFont(FONT_SMALL);
-  for (int i = 0; i < 24; i += 6) {
-    char label[6];
-    if (i == 0) strcpy(label, "Now");
-    else snprintf(label, sizeof(label), "%02d", (start + i) % 24);
-    drawTextCentredY(gfx, FONT_SMALL, label, x0 + i * innerW / 24, base + 4, 10, W_DIM);
-  }
-
-  gfx->drawFastHLine(x0, y + 86, innerW, W_LINE);
-
-  // Pollen: a row each for grass, trees and weeds, with a four-step meter.
-  drawTextCentredY(gfx, FONT_SMALL, "POLLEN TODAY", x0 + 2, y + 89, 12, W_DIM);
   JsonArray pollen = doc["pollen"].as<JsonArray>();
-  if (pollen.isNull() || pollen.size() == 0) {
-    drawTextCentredY(gfx, FONT_MED, "Not forecast here", x0 + 2, y + 112, 14, W_DIM);
-    return;
-  }
+  if (pollen.isNull() || pollen.size() == 0) return;  // not forecast here: the headline says so
+
+  // A ring per kind: a quarter lit per level, the icon inside.
   for (int i = 0; i < 3 && i < (int)pollen.size(); i++) {
     JsonObject p = pollen[i];
-    int ry = y + 103 + i * 14, level = p["level"] | 0;
-    drawTextCentredY(gfx, FONT_MED, p["name"] | "", x0 + 2, ry, 13, W_TEXT);
-    for (int s = 0; s < 4; s++) {
-      gfx->fillRoundRect(x0 + 44 + s * 11, ry + 4, 9, 6, 2, s < level ? pollenColour(level) : W_LINE);
-    }
+    int lvl = constrain((int)(p["level"] | 0), 0, 4);
+    int cx = 55 + i * 105, cy = 80;
+    uint16_t c = lvl ? pollenColour(lvl) : W_DIM;
+    fillRingSegment(cx, cy, 27, 32, 0, 360, W_LINE);
+    if (lvl) fillRingSegment(cx, cy, 27, 32, 270, 270 + lvl * 90, c);
+    String name = p["name"] | "";
+    if (name == "Grass") drawGrassIcon(cx, cy, c);
+    else if (name == "Trees") drawTreeIcon(cx, cy, c);
+    else drawWeedIcon(cx, cy, c);
+
+    gfx->setFont(FONT_MED);
+    drawTextCentredY(gfx, FONT_MED, name, cx - textWidth(gfx, name) / 2, 116, 13, W_TEXT);
     String word = p["word"] | "";
-    gfx->setFont(FONT_SMALL);
-    drawTextCentredY(gfx, FONT_SMALL, word, x0 + innerW - 2 - textWidth(gfx, word), ry, 13,
-                     level >= 3 ? pollenColour(level) : W_DIM);
+    gfx->setFont(FONT_PILL);
+    drawTextCentredY(gfx, FONT_PILL, word, cx - textWidth(gfx, word) / 2, 131, 15, c);
   }
 }

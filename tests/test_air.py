@@ -1,5 +1,5 @@
-"""Air quality: the DAQI worked out from Open-Meteo's pollutants, the next
-24 hours, today's pollen, the LED, and the display reply."""
+"""Pollen (mode "air"): today's pollen, its headline and the LED; and the
+DAQI still sent for the first firmware with this display."""
 import os
 import sys
 from datetime import datetime, timedelta
@@ -38,21 +38,22 @@ def get(data, now=NOW, led="air"):
     return found, air.air_led(found, s)
 
 
-def test_clean_air_is_low_and_green():
+def test_no_pollen_is_green():
     found, led = get(hourly())
+    assert found["headline"] == "No pollen today" and found["level"] == 0 and led == "green"
     assert found["aqi"] == {"index": 1, "band": "Low", "main": "PM2.5", "advice": "Good day to be outside"}
     assert len(found["hours"]) == 24 and found["start"] == 9 and found["title"] == "London"
-    assert found["peak"] == {"index": 1, "at": "now"} and led == "green"
+    assert found["peak"] == {"index": 1, "at": "now"}
 
 
 def test_bands_and_main_pollutant():
     # NO2 is hourly: 210 µg/m³ is index 4 (Moderate), amber.
     found, led = get(hourly(nitrogen_dioxide=210))
     assert (found["aqi"]["index"], found["aqi"]["band"], found["aqi"]["main"]) == (4, "Moderate", "NO2")
-    assert led == "amber"
-    # PM2.5 is a 24-hour mean: 60 µg/m³ all day is index 8 (High), red.
+    assert led == "green"  # the LED follows pollen now
+    # PM2.5 is a 24-hour mean: 60 µg/m³ all day is index 8 (High).
     found, led = get(hourly(pm2_5=60))
-    assert (found["aqi"]["index"], found["aqi"]["band"], led) == (8, "High", "red")
+    assert (found["aqi"]["index"], found["aqi"]["band"]) == (8, "High")
     assert get(hourly(ozone=300))[0]["aqi"]["band"] == "Very high"
 
 
@@ -75,13 +76,19 @@ def test_pollen_levels_and_hay_fever():
     assert found["pollen"] == [{"name": "Grass", "level": 3, "word": "High"},
                                {"name": "Trees", "level": 1, "word": "Low"},
                                {"name": "Weeds", "level": 0, "word": "None"}]
-    assert found["aqi"]["advice"] == "Hay fever likely today" and led == "amber"
+    assert found["level"] == 3 and found["headline"] == "High grass pollen" and led == "red"
+    assert found["aqi"]["advice"] == "Hay fever likely today"
+    found, led = get(hourly(grass_pollen=35, birch_pollen=50))
+    assert found["headline"] == "Moderate grass and tree pollen" and led == "amber"
+    assert get(hourly(mugwort_pollen=3))[0]["headline"] == "Low weed pollen"
 
 
 def test_no_pollen_forecast_outside_europe():
     found, _ = get(hourly(grass_pollen=None, birch_pollen=None, alder_pollen=None, olive_pollen=None,
                           mugwort_pollen=None, ragweed_pollen=None))
-    assert found["pollen"] is None and found["aqi"]["index"] == 1
+    assert found["pollen"] is None and found["headline"] == "Pollen isn't forecast here"
+    assert get(hourly(grass_pollen=None, birch_pollen=None, alder_pollen=None, olive_pollen=None,
+                      mugwort_pollen=None, ragweed_pollen=None))[1] == "off"
 
 
 def test_no_data_is_a_note_and_led_off():
@@ -89,7 +96,7 @@ def test_no_data_is_a_note_and_led_off():
     assert found["note"] and "aqi" not in found and led == "off"
     found, led = get(hourly(), now=NOW + timedelta(days=5))  # the hour isn't in the data
     assert found["note"] and led == "off"
-    assert get(hourly(nitrogen_dioxide=600), led="off")[1] == "off"
+    assert get(hourly(grass_pollen=200), led="off")[1] == "off"
 
 
 def test_fetch_is_cached_and_falls_back(monkeypatch):
@@ -126,17 +133,17 @@ def test_display_reply(client):
     s["mode"], s["general"]["screen"] = "air", "always"
     settings.save_settings(BOARD, s)
     air._CACHE.clear()
-    with mock.patch.object(air, "fetch", return_value=hourly(nitrogen_dioxide=210)), \
+    with mock.patch.object(air, "fetch", return_value=hourly(grass_pollen=35)), \
             mock.patch.object(clock, "local_now", return_value=NOW):
         body = client.get("/api/board/display", headers=AUTH).get_json()
     assert body["mode"] == "air" and body["theme"] == "light" and body["items"] == []
-    assert body["aqi"]["index"] == 4 and body["led"] == "amber" and body["title"] == "London"
+    assert body["headline"] == "Moderate grass pollen" and body["led"] == "amber" and body["title"] == "London"
 
 
 def test_settings_page_saves_the_led(client):
     import requests
     from test_settings import PAGE, FakeTfl, _form
-    assert "Air quality" in client.get(PAGE).get_data(as_text=True)
+    assert "🌼 Pollen" in client.get(PAGE).get_data(as_text=True)
     with mock.patch.object(requests, "get", FakeTfl()):
         assert client.post(PAGE, data=_form(air_led="off", air_theme="dark")).status_code == 302
     s = settings.load_settings(BOARD)

@@ -151,8 +151,6 @@ void drawSkyTargets(JsonObject doc, int x) {
   const int y = K_CARD_Y, innerW = K_CARD_W - 2 * K_PAD, x0 = x + K_PAD;
   skyCard(x);
   drawTextCentredY(gfx, FONT_PILL, "TO SHOOT", x0 + 2, y + 4, 16, K_TEXT);
-  gfx->setFont(FONT_SMALL);
-  drawTextCentredY(gfx, FONT_SMALL, "Best at", x + K_CARD_W - K_PAD - 2 - textWidth(gfx, "Best at"), y + 4, 16, K_DIM);
 
   JsonArray items = doc["items"].as<JsonArray>();
   if (items.size() == 0) {
@@ -162,20 +160,14 @@ void drawSkyTargets(JsonObject doc, int x) {
     drawTextCentredY(gfx, FONT_MED, empty, x + (K_CARD_W - textWidth(gfx, empty)) / 2, y + 66, 16, K_DIM);
     return;
   }
+  // Just the names, brightest first, each with a dot in its kind's colour.
   for (int i = 0; i < 5 && i < (int)items.size(); i++) {
     JsonObject t = items[i];
-    int ry = y + 23 + i * 24;
-    String kind = t["kind"] | "";
-    gfx->fillCircle(x0 + 4, ry + 7, 3, skyKindColour(kind));
+    int ry = y + 24 + i * 24;
+    if (i > 0) gfx->drawFastHLine(x0 + 13, ry - 1, innerW - 13, K_LINE);
+    gfx->fillCircle(x0 + 4, ry + 11, 3, skyKindColour(t["kind"] | ""));
     gfx->setFont(FONT_MED);
     String name = fitText(gfx, t["name"] | "", innerW - 14);
-    drawTextCentredY(gfx, FONT_MED, name, x0 + 13, ry, 14, K_TEXT);
-    // When it's highest, how high, and until when it's in view (no
-    // direction: a tracking mount finds it).
-    String line = String((const char *)(t["best"] | "")) + " \xC2\xB7 " + String((int)(t["alt"] | 0)) + DEG +
-                  " high \xC2\xB7 to " + String((const char *)(t["to"] | ""));
-    gfx->setFont(FONT_SMALL);
-    line = fitText(gfx, line, innerW - 14);
-    drawTextCentredY(gfx, FONT_SMALL, line, x0 + 13, ry + 13, 10, K_DIM);
+    drawTextCentredY(gfx, FONT_MED, name, x0 + 13, ry, 22, K_TEXT);
   }
 }

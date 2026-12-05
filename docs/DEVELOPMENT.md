@@ -54,7 +54,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/football.py` | Football: team search, next match / live score / result from ESPN's public API |
 | `esp32board/clockface.py` | The clock's faces: the words face's line for the time of day and sunrise/sunset; the weather face's today |
 | `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar |
-| `esp32board/air.py` | Air quality: the UK DAQI worked out from Open-Meteo's pollutants, the next 24 hours, today's pollen |
+| `esp32board/air.py` | Pollen (mode `air`): today's pollen from Open-Meteo, and the UK DAQI for the first firmware with this display |
 | `esp32board/sky.py` | Sky tonight: darkness, the cloud verdict, the Moon and targets in view (PyEphem, built-in catalogue) |
 | `esp32board/riddle.py` | Riddle of the day: the built-in riddles, one a day, BOOT-hold reveals and skips |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
@@ -241,18 +241,17 @@ changing anything on the settings page never needs a reflash.
   `note`; LED green while a session is on. Jolpica (keyless), calendar
   cached 12 h, results and standings 30 min; a result shows for 2 days
   after a race, once Jolpica has that round.
-- Air quality (`mode: "air"`): `items` empty; `title` (the weather
-  place), `aqi` (`index` 1-10, `band` Low | Moderate | High | Very high,
-  `main` pollutant, `advice`), `hours` (the index for each of the next 24
-  hours, from now), `start` (the hour now), `peak` (`index`, `at` "20:00"
-  or "now"), `pollen` (Grass, Trees, Weeds: `name`, `level` 0-4, `word`;
-  null where it isn't forecast); or just `note` without data. LED green
-  (Low), amber (Moderate or high pollen), red (High and above). Open-Meteo's
-  air-quality API (keyless), cached 30 min; the DAQI is worked out from
-  the pollutants with DEFRA's bands (PM2.5 and PM10 24-hour means, ozone
-  8-hour, NO2 and SO2 hourly).
+- Pollen (`mode: "air"`, named Air quality at first): `items` empty;
+  `title` (the weather place), `pollen` (Grass, Trees, Weeds: `name`,
+  `level` 0-4, `word`; null where it isn't forecast), `level` (the day's
+  highest), `headline` ("High grass pollen", "No pollen today"); or just
+  `note` without data. LED green (none or low), amber (moderate), red
+  (high). Also `aqi`, `hours`, `start` and `peak` (the UK DAQI, worked out
+  from the pollutants with DEFRA's bands), which only the first firmware
+  with this display draws. Open-Meteo's air-quality API (keyless), cached
+  30 min.
 - Sky tonight (`mode: "sky"`): items are up to 5 targets, brightest first
-  (the board doesn't show `dir`) (`name`, `kind`
+  (the board shows only `name`, with a dot in its `kind`'s colour) (`name`, `kind`
   moon | planet | galaxy | cluster | globular | nebula | planetary |
   double, `best` time, `alt` and `dir` then, `from`, `to`); `place`,
   `night` (`from`, `to`, `dark` astronomical | nautical), `verdict`,

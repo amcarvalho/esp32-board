@@ -39,9 +39,9 @@ MODES = {
         "desc": "Today and tomorrow, to decide what to wear",
     },
     "air": {
-        "name": "Air quality",
-        "icon": "🌬️",
-        "desc": "The air quality index now and for the next 24 hours, and today's pollen",
+        "name": "Pollen",
+        "icon": "🌼",
+        "desc": "Today's grass, tree and weed pollen",
     },
     "sky": {
         "name": "Sky tonight",
@@ -281,8 +281,8 @@ DEFAULT_SETTINGS = {
         "theme": "dark",
     },
     "air": {
-        # The weather display's place. "air": LED green (Low), amber
-        # (Moderate or high pollen), red (High or Very high). "off".
+        # The pollen display, for the weather display's place. "air": LED
+        # green (no or low pollen), amber (moderate), red (high). "off".
         "led": "air",
         "theme": "light",
     },
