@@ -43,6 +43,11 @@ MODES = {
         "icon": "🌬️",
         "desc": "The air quality index now and for the next 24 hours, and today's pollen",
     },
+    "sky": {
+        "name": "Sky tonight",
+        "icon": "🔭",
+        "desc": "Clear skies tonight, the Moon, and what to photograph in the directions you can see",
+    },
     "bins": {
         "name": "Bin day",
         "icon": "🗑️",
@@ -127,7 +132,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "air", "bins", "countdown", "football", "f1", "history", "riddle", "clock")
+THEMED = ("bus", "tube", "train", "weather", "air", "sky", "bins", "countdown", "football", "f1", "history", "riddle", "clock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -253,6 +258,28 @@ DEFAULT_SETTINGS = {
     "riddle": {
         "theme": "light",
     },
+    "sky": {
+        # For the weather display's place. Directions you can see (each
+        # covers 45°), and whether high overhead counts too (60°+).
+        "view": ["SW", "W"],
+        "overhead": True,
+        # A target must be at least this high (sky.MIN_ALTS).
+        "min_alt": 20,
+        # What to suggest (sky.KINDS).
+        "targets": ["moon", "planets", "deep_sky", "nebulae"],
+        # The night ends at dawn, or earlier at this hour (sky.UNTIL).
+        "until": "dawn",
+        # An hour is clear with at most this much cloud, % (sky.CLEAR_BELOW).
+        "clear_below": 30,
+        # "clear": LED green for a clear stretch tonight, amber for a gap,
+        # red for cloud. "off".
+        "led": "clear",
+        # Red on black, to keep your eyes dark-adapted, and the backlight
+        # (CLOCK_BRIGHTNESS choices) while it shows.
+        "night_vision": False,
+        "brightness": 100,
+        "theme": "dark",
+    },
     "air": {
         # The weather display's place. "air": LED green (Low), amber
         # (Moderate or high pollen), red (High or Very high). "off".
@@ -321,6 +348,7 @@ def normalize(saved):
         _fix_moments(settings["moments"])
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
+        _fix_sky(settings["sky"])
         if settings["air"]["led"] not in ("air", "off"):
             settings["air"]["led"] = "air"
         if settings["f1"]["standings"] not in ("drivers", "teams"):
@@ -367,6 +395,22 @@ def load_settings(board_id):
 def save_settings(board_id, settings):
     with db.connect() as conn:
         conn.execute("UPDATE boards SET settings = ? WHERE id = ?", (json.dumps(settings), board_id))
+
+
+def _fix_sky(cfg):
+    from .sky import CLEAR_BELOW, DIRECTIONS, KINDS, MIN_ALTS, UNTIL
+    cfg["view"] = [d for d in DIRECTIONS if d in cfg["view"]]
+    cfg["targets"] = [k for k in KINDS if k in cfg["targets"]]
+    if cfg["min_alt"] not in MIN_ALTS:
+        cfg["min_alt"] = 20
+    if cfg["until"] not in UNTIL:
+        cfg["until"] = "dawn"
+    if cfg["clear_below"] not in CLEAR_BELOW:
+        cfg["clear_below"] = 30
+    if cfg["led"] not in ("clear", "off"):
+        cfg["led"] = "clear"
+    if cfg["brightness"] not in CLOCK_BRIGHTNESS:
+        cfg["brightness"] = 100
 
 
 def _fix_countdown(cfg):

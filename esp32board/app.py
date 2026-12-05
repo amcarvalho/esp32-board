@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, air, bins, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
+from . import accounts, air, bins, sky, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -358,6 +358,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         countdown_preview=countdown.upcoming(settings),
         history_intervals=history.INTERVALS,
         clock_brightness=CLOCK_BRIGHTNESS,
+        sky_options=sky,
         rotate_every=ROTATE_EVERY,
         bins_preview=bins.get_bins(settings),
         note_status=request.args.get("note"),
@@ -799,6 +800,12 @@ def api_display():
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)
         body["title"] = settings["weather"]["location"]["name"]
+    elif settings["mode"] == "sky":
+        # "title", "place", "night", "verdict", "status", "hours",
+        # "details", "moon", "note", "empty"; items are the targets.
+        found = sky.get_sky(settings)
+        body["led"] = sky.sky_led(found, settings)
+        body.update(found, red=settings["sky"]["night_vision"], brightness=settings["sky"]["brightness"])
     elif settings["mode"] == "air":
         # "title" (the place), "aqi", "hours", "start", "peak", "pollen";
         # or "note" when there's no forecast.

@@ -104,7 +104,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   verification + the `X-Board-Via` header).
 - **Backlight is GPIO15 and active-low** (`BL_ON` = LOW), on LEDC PWM:
   set it with `setBacklight(percent)`, never `digitalWrite`. Only the
-  clock dims it. GPIO10 is not connected.
+  clock and Sky tonight dim it. GPIO10 is not connected.
 - **Draw into `gfx`, then call `showScreen()`.** `gfx` is a full-screen
   RAM canvas (what screenshots upload). Small scrolling canvases flush to
   `tft` directly and must go through `flushSub()` to be copied into `gfx`.

@@ -207,6 +207,7 @@ void fetchAndDisplay() {
   else if (modeName == "train") mode = MODE_TRAIN;
   else if (modeName == "weather") mode = MODE_WEATHER;
   else if (modeName == "air") mode = MODE_AIR;
+  else if (modeName == "sky") mode = MODE_SKY;
   else if (modeName == "photo") mode = MODE_PHOTO;
   else if (modeName == "pair") mode = MODE_PAIR;
   else if (modeName == "note") mode = MODE_NOTE;
@@ -238,6 +239,7 @@ void fetchAndDisplay() {
     singleKey = "";
     weatherKey = "";
     airKey = "";
+    skyKey = "";
     photoId = "";
     pairKey = "";
     noteKey = "";
@@ -257,6 +259,7 @@ void fetchAndDisplay() {
                                           doc["platform"] | "", doc["note"] | "");
   else if (mode == MODE_WEATHER) showWeather(items, doc["title"] | "");
   else if (mode == MODE_AIR) showAir(doc.as<JsonObject>());
+  else if (mode == MODE_SKY) showSky(doc.as<JsonObject>());
   else if (mode == MODE_PHOTO) showPhoto(items);
   else if (mode == MODE_PAIR) showPair(doc["pair"]);
   else if (mode == MODE_NOTE) showNote(doc["message"]);
@@ -289,8 +292,8 @@ void fetchAndDisplay() {
     rotateAt = millis() + (unsigned long)rotateIn * 1000UL + 300;  // just after the switch
     if ((long)(nextFetchAt - rotateAt) > 0) nextFetchAt = rotateAt;
   }
-  // Only the clock dims the screen.
-  setBacklight(mode == MODE_CLOCK ? constrain((int)(doc["brightness"] | 100), 1, 100) : 100);
+  // Only the clock and the night sky dim the screen.
+  setBacklight(mode == MODE_CLOCK || mode == MODE_SKY ? constrain((int)(doc["brightness"] | 100), 1, 100) : 100);
   showScreen();
 
   haveData = true;

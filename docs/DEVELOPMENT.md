@@ -55,6 +55,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/clockface.py` | The clock's faces: the words face's line for the time of day and sunrise/sunset; the weather face's today |
 | `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar |
 | `esp32board/air.py` | Air quality: the UK DAQI worked out from Open-Meteo's pollutants, the next 24 hours, today's pollen |
+| `esp32board/sky.py` | Sky tonight: darkness, the cloud verdict, the Moon and targets in view (PyEphem, built-in catalogue) |
 | `esp32board/riddle.py` | Riddle of the day: the built-in riddles, one a day, BOOT-hold reveals and skips |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
@@ -67,7 +68,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -157,7 +158,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | air | bins | countdown | football | f1 | history | riddle | clock | photo | pair | note",
+  "mode": "bus | tube | train | weather | air | sky | bins | countdown | football | f1 | history | riddle | clock | photo | pair | note",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -250,6 +251,19 @@ changing anything on the settings page never needs a reflash.
   air-quality API (keyless), cached 30 min; the DAQI is worked out from
   the pollutants with DEFRA's bands (PM2.5 and PM10 24-hour means, ozone
   8-hour, NO2 and SO2 hourly).
+- Sky tonight (`mode: "sky"`): items are up to 5 targets (`name`, `kind`
+  moon | planet | galaxy | cluster | globular | nebula | planetary |
+  double, `best` time, `alt` and `dir` then, `from`, `to`); `place`,
+  `night` (`from`, `to`, `dark` astronomical | nautical), `verdict`,
+  `status` clear | partly | cloudy | unknown, `hours` (`h`, `cloud` %,
+  `clear`), `details`, `moon` (`illumination`, `waxing`, `text`), `note`
+  (bright Moon, no full darkness), `empty` (nothing in view), `red` (night
+  vision) and `brightness` (the backlight, as for the clock). Darkness and
+  positions come from PyEphem (`ephem`, pinned) on the server; targets are
+  the Moon, planets and `sky.CATALOGUE`, sampled every 15 minutes and kept
+  while above `min_alt` in a ticked direction (45° each) or above 60° with
+  overhead ticked; cached 10 min. Clouds: Open-Meteo's hourly forecast,
+  cached 30 min. LED green for 2+ clear hours, amber for 1, red otherwise.
 - Riddle (`mode: "riddle"`): one item (`text`, and `answer` once BOOT was
   held), `title`, `hint`. Built in (`riddle.RIDDLES`), the same each day for
   everyone; `riddle.hold` reveals, then skips (per board, for the day).

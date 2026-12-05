@@ -279,6 +279,63 @@
           <p class="note">Based on the highlighted day.</p>
         </section>
 
+        <section data-for="sky">
+          <h2>🔭 Sky tonight</h2>
+{{ theme_picker("sky") }}
+          <p class="hint">For astrophotography at the weather location ({{ place }}): when it's dark tonight, whether the sky will be clear, the Moon, and the best targets in the part of the sky you can see.</p>
+          <input type="hidden" name="sky_shown" value="1">
+          <span class="field-label">Directions you can see</span>
+          <div class="days" role="group" aria-label="Directions you can see" style="margin:6px 0 10px">
+            {% for d in sky_options.DIRECTIONS %}
+              <label class="day"><input type="checkbox" name="sky_view" value="{{ d }}" {% if d in s.sky.view %}checked{% endif %}><span>{{ d }}</span></label>
+            {% endfor %}
+          </div>
+          <label class="option" style="margin-bottom:14px"><input type="checkbox" name="sky_overhead" value="1" {% if s.sky.overhead %}checked{% endif %}> And overhead (anything higher than {{ sky_options.OVERHEAD_ALT }}°)</label>
+          <div class="row">
+            <label class="field">
+              <span>At least this high</span>
+              <select name="sky_min_alt">
+                {% for a in sky_options.MIN_ALTS %}<option value="{{ a }}" {% if s.sky.min_alt == a %}selected{% endif %}>{{ a }}° above the horizon</option>{% endfor %}
+              </select>
+            </label>
+            <label class="field">
+              <span>Night until</span>
+              <select name="sky_until">
+                {% for u in sky_options.UNTIL %}<option value="{{ u }}" {% if s.sky.until == u %}selected{% endif %}>{{ "Dawn" if u == "dawn" else u ~ ":00" }}</option>{% endfor %}
+              </select>
+            </label>
+          </div>
+          <span class="field-label">Suggest</span>
+          <div class="days" role="group" aria-label="Targets to suggest" style="margin:6px 0 14px">
+            {% for key, label in sky_options.KINDS.items() %}
+              <label class="day"><input type="checkbox" name="sky_targets" value="{{ key }}" {% if key in s.sky.targets %}checked{% endif %}><span style="padding:6px 10px">{{ label }}</span></label>
+            {% endfor %}
+          </div>
+          <div class="row">
+            <label class="field">
+              <span>Clear means cloud at most</span>
+              <select name="sky_clear_below">
+                {% for c in sky_options.CLEAR_BELOW %}<option value="{{ c }}" {% if s.sky.clear_below == c %}selected{% endif %}>{{ c }}%</option>{% endfor %}
+              </select>
+            </label>
+            <label class="field">
+              <span>Brightness</span>
+              <select name="sky_brightness">
+                {% for b in clock_brightness %}<option value="{{ b }}" {% if s.sky.brightness == b %}selected{% endif %}>{{ "Full" if b == 100 else b ~ "%" }}</option>{% endfor %}
+              </select>
+            </label>
+          </div>
+          <label class="option" style="margin-bottom:14px"><input type="checkbox" name="sky_night_vision" value="1" {% if s.sky.night_vision %}checked{% endif %}> Night vision: red on black, to keep your eyes dark-adapted</label>
+          <label class="field">
+            <span>LED</span>
+            <select name="sky_led">
+              <option value="clear" {% if s.sky.led == "clear" %}selected{% endif %}>Green for a clear stretch tonight, amber for a short gap, red when cloudy</option>
+              <option value="off" {% if s.sky.led == "off" %}selected{% endif %}>Off</option>
+            </select>
+          </label>
+          <p class="note">Each direction covers 45° of the horizon. Darkness is astronomical (the Sun 18° down); in midsummer, when it never gets that dark, nautical (12°).</p>
+        </section>
+
         <section data-for="air">
           <h2>🌬️ Air quality</h2>
 {{ theme_picker("air") }}

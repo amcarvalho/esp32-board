@@ -231,6 +231,21 @@ def _parse_form(form, current, allow_private=False):
     led = form.get("weather_led", weather["led"])
     if led in ("rain", "off"):
         weather["led"] = led
+    if "sky_shown" in form:
+        from .sky import CLEAR_BELOW, DIRECTIONS, KINDS, MIN_ALTS, UNTIL
+        k = s["sky"]
+        k["view"] = [d for d in DIRECTIONS if d in form.getlist("sky_view")]
+        k["targets"] = [t for t in KINDS if t in form.getlist("sky_targets")]
+        k["overhead"] = form.get("sky_overhead") == "1"
+        k["night_vision"] = form.get("sky_night_vision") == "1"
+        for key, choices in (("min_alt", MIN_ALTS), ("clear_below", CLEAR_BELOW), ("brightness", CLOCK_BRIGHTNESS)):
+            raw = form.get(f"sky_{key}", "")
+            if raw.isdigit() and int(raw) in choices:
+                k[key] = int(raw)
+        if form.get("sky_until") in UNTIL:
+            k["until"] = form["sky_until"]
+        if form.get("sky_led") in ("clear", "off"):
+            k["led"] = form["sky_led"]
     if form.get("air_led") in ("air", "off"):
         s["air"]["led"] = form["air_led"]
 
