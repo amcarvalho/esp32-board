@@ -207,3 +207,51 @@ def test_logo_endpoint(client):
 def test_bad_saved_teams_are_dropped():
     s = settings.normalize({"football": {"teams": [ARS, {"id": "x"}, "junk", SLB, TOT], "led": "?"}})
     assert s["football"]["teams"] == [ARS, SLB] and s["football"]["led"] == "result"
+
+
+# ---------- goal flashes ----------
+
+def test_any_goal_flashes_the_scorers_colour():
+    football._SCORES.clear()
+    t = 1_800_000_000
+
+    def goal(hs, as_, at):
+        found, _ = get([ARS], SUN_1700, live(hs=hs, as_=as_))
+        football._CACHE.clear()  # a fresh live score each time
+        return football.goal(BOARD, found, at)
+
+    assert goal(0, 1, t) is None                # first sight: just remembered
+    assert goal(0, 1, t + 15) is None           # no change
+    assert goal(0, 2, t + 30) == "#E20520"      # Arsenal (away) scored: their red
+    assert goal(1, 2, t + 45) == "#FFFFFF"      # Spurs scored too: their white
+    assert goal(2, 2, t + 400) is None          # not seen for a while (another display): no late flash
+    assert goal(3, 2, t + 415) == "#FFFFFF"
+
+
+def test_dark_club_colours_flash_white():
+    assert football._led_colour("#000000") == "#FFFFFF" and football._led_colour("#0A0A14") == "#FFFFFF"
+    assert football._led_colour("#ca281d") == "#CA281D" and football._led_colour("") == "#FFFFFF"
+
+
+def test_no_flash_before_kick_off():
+    football._SCORES.clear()
+    found, _ = get([ARS], SAT_1200)
+    assert football.goal(BOARD, found) is None and football._SCORES[BOARD] == {}
+
+
+def test_display_sends_the_goal(client):
+    football._SCORES.clear()
+    s = settings.load_settings(BOARD)
+    s["mode"], s["football"]["teams"] = "football", [ARS]
+    s["general"]["screen"] = "always"
+    settings.save_settings(BOARD, s)
+
+    def body(hs, as_):
+        football._CACHE.clear()
+        with mock.patch.object(clock, "local_now", return_value=SUN_1700), \
+                mock.patch.object(requests, "get", FakeEspn(live(hs=hs, as_=as_))):
+            return client.get("/api/board/display", headers=AUTH).get_json()
+
+    assert "goal" not in body(0, 0)
+    assert body(1, 0)["goal"] == "#FFFFFF"   # Spurs (home) scored
+    assert "goal" not in body(1, 0)

@@ -264,6 +264,15 @@ void fetchAndDisplay() {
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
   setLED(doc["led"] | "");
+  // A goal in a match on the football display (either side): flash the
+  // LEDs in the scoring club's colour for a few seconds.
+  String scored = doc["goal"] | "";
+  if (scored.length() == 7 && scored[0] == '#') {
+    long v = strtol(scored.c_str() + 1, nullptr, 16);
+    goalColour = strip.Color((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
+    goalUntil = millis() + GOAL_FLASH_MS;
+    Serial.println("Goal!");
+  }
   // Auto-rotate: check in again right when the next display is due.
   int rotateIn = doc["rotate_in"] | 0;
   rotating = rotateIn > 0;
@@ -301,6 +310,8 @@ void noteFailure() {
 
 // The server decides the colour; see the LED settings on the web form.
 void setLED(const String &name) {
+  ledName = name;
+  if (goalUntil) return;  // flashing for a goal: back to this after
   if (name == "note") {  // blinks (in loop())
     if (!ledFlash) ledFlashAt = 0;
     ledFlash = true;

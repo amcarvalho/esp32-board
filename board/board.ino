@@ -373,6 +373,13 @@ bool backlightPwm = false;      // the backlight pin is on PWM (else plain on/of
 
 // ---- note ----
 String noteKey;                 // note on screen ("" = none yet)
+// ---- football goal ----
+unsigned long goalUntil = 0;    // LEDs flash the scorer's colour until then
+uint32_t goalColour = 0;
+String ledName;                 // the LED colour the server last asked for
+const unsigned long GOAL_FLASH_MS = 10000;
+const unsigned long GOAL_BLINK_MS = 150;
+
 bool ledFlash = false;          // a note: the LED blinks
 bool ledFlashOn = false;
 unsigned long ledFlashAt = 0;
@@ -607,6 +614,17 @@ void loop() {
     singleOffset = (singleOffset + 1) % cycle;
     if (singleOffset == 0) singlePauseUntil = now + S_PAUSE_MS;
     drawSingleText();
+  }
+  if (goalUntil) {  // a goal: fast flashes in the scorer's colour, then the usual LED
+    if ((long)(now - goalUntil) >= 0) {
+      goalUntil = 0;
+      String back = ledName;
+      ledName = "";
+      setLED(back);
+    } else {
+      strip.fill(((now / GOAL_BLINK_MS) % 2) ? goalColour : strip.Color(0, 0, 0));
+      strip.show();
+    }
   }
   if (ledFlash && now - ledFlashAt >= LED_FLASH_MS) {
     ledFlashAt = now;

@@ -163,11 +163,17 @@ changing anything on the settings page never needs a reflash.
   "title": "London",
   "pair": {"code": "W5Q9-7EVF", "url": "https://…/pair?code=W5Q97EVF", "site": "https://…/pair"},
   "rotate_in": 5,
+  "goal": "#E20520",
   "screenshot": true,
   "update": {"version": "1.2.3", "url": "/api/board/firmware/1.2.3.bin", "size": 1486176}
 }
 ```
 
+- `goal` (football display, a match live or just finished): a goal since
+  the board's last check-in, by either side; the LEDs flash that colour
+  (the scoring club's, white for near-black ones) for 10 s, then go back
+  to `led`. `football.goal` keeps each board's last score per match in
+  memory; a match not seen for 2 minutes only records the score.
 - `rotate_in` (auto-rotate on, nothing else showing): seconds until the
   next display is due; the board checks in just after, instead of waiting
   15 s. `rotation.py` works the display out from the time since rotation

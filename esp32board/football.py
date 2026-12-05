@@ -39,6 +39,8 @@ LOGO_TTL = 7 * 24 * 3600
 
 _CACHE = {}  # url -> {"timestamp", "data"}
 _LOGOS = {}  # (team id, size, theme) -> {"timestamp", "pixels"}
+_SCORES = {}  # board id -> {match id: {"home", "away", "seen"}}: the score last sent, for goal flashes
+GOAL_FRESH = 120  # seconds: a score seen longer ago than this (another display was on) doesn't flash
 
 
 def _get(path, ttl, params=None, fetch=True):
@@ -261,7 +263,7 @@ def _for_team(team, colours, now):
 
 def _for_board(m, team, now):
     day, time_ = _when(m["kickoff"], now)
-    out = {"status": m["status"], "comp": m["comp"], "home": m["home"], "away": m["away"],
+    out = {"id": m["id"], "status": m["status"], "comp": m["comp"], "home": m["home"], "away": m["away"],
            "side": "home" if m["home"]["id"] == team["id"] else "away", "day": day, "time": time_}
     if m["status"] == "live":
         clock_ = m["detail"] or m["clock"]
@@ -273,6 +275,46 @@ def _for_board(m, team, now):
     if m.get("last"):
         out["last"] = m["last"]
     return out
+
+
+def _goals(x):
+    try:
+        return int(x["score"])
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def _led_colour(colour):
+    """A club colour that shows on the LEDs (black or near-black: white)."""
+    try:
+        v = int(colour.lstrip("#"), 16)
+    except (AttributeError, ValueError):
+        return "#FFFFFF"
+    return colour.upper() if (v >> 16) + ((v >> 8) & 0xFF) + (v & 0xFF) >= 90 else "#FFFFFF"
+
+
+def goal(board_id, found, clock_now=None):
+    """A goal since this board's last check-in, in any match it shows (either
+    side): the scoring club's colour for the LEDs to flash, else None. A
+    match seen for the first time, or not for GOAL_FRESH seconds, only
+    records the score."""
+    t = clock_now if clock_now is not None else time.time()
+    seen = _SCORES.setdefault(board_id, {})
+    flash = None
+    for m in found.get("items", []):
+        if m.get("status") not in ("live", "result") or "id" not in m:
+            continue
+        h, a = _goals(m["home"]), _goals(m["away"])
+        if h is None or a is None:
+            continue
+        before = seen.get(m["id"])
+        if before and t - before["seen"] <= GOAL_FRESH and flash is None:
+            if h > before["home"]:
+                flash = _led_colour(m["home"]["colour"])
+            elif a > before["away"]:
+                flash = _led_colour(m["away"]["colour"])
+        seen[m["id"]] = {"home": h, "away": a, "seen": t}
+    return flash
 
 
 def get_football(settings, now=None):

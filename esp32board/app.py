@@ -768,6 +768,9 @@ def api_display():
         found = football.get_football(settings)
         body["led"] = football.football_led(found, settings)
         body.update(found)
+        scored = football.goal(board_id, found)
+        if scored:
+            body["goal"] = scored  # the LEDs flash the scorer's colour
     elif settings["mode"] == "countdown":
         # Also "title" and "note" (no events).
         found = countdown.get_countdown(settings)
