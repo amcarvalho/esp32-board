@@ -165,6 +165,20 @@ void drawBottomRow(int countdown) {
     // Offline: say so in red instead of the countdown.
     cdText = offlineText();
     cdColour = COL_SEVERE;
+  } else if (rotating && currentMode != MODE_NOTE) {
+    // Auto-rotating: when the next display comes (and, woken by the
+    // button, when the screen goes off).
+    long next = max(0L, (long)(rotateAt - millis()) / 1000);
+    char rbuf[40];
+    if (next >= 60) snprintf(rbuf, sizeof(rbuf), "Next in %ld:%02ld", next / 60, next % 60);
+    else snprintf(rbuf, sizeof(rbuf), "Next in %lds", next);
+    cdText = rbuf;
+    if (!scheduledOn && awake()) {
+      unsigned long left = (wakeUntil - millis()) / 1000;
+      char wbuf[24];
+      snprintf(wbuf, sizeof(wbuf), "  \xC2\xB7  off in %lu:%02lu", left / 60, left % 60);
+      cdText += wbuf;
+    }
   } else if (!scheduledOn && awake()) {
     // Woken by the button: show when the screen goes off instead.
     unsigned long left = (wakeUntil - millis()) / 1000;

@@ -402,6 +402,15 @@ unsigned long buttonChangedAt = 0;
 bool longPressDone = false;            // the current hold already acted
 bool wifiCountdownShown = false;       // "keep holding to set up new Wi-Fi"
 const unsigned long LONG_PRESS_MS = 800;
+// A press waits this long for a second one (a double-click) before acting.
+const unsigned long DOUBLE_CLICK_MS = 400;
+bool clickPending = false;             // a short press, waiting to see if a second follows
+unsigned long clickAt = 0;             // when it was let go
+bool secondClick = false;              // the press now down is a double-click's second
+
+// ---- auto-rotate ----
+bool rotating = false;                 // the server is rotating the displays
+unsigned long rotateAt = 0;            // millis() of the next switch
 
 // Push the full-screen buffer to the display.
 void showScreen() { gfx->flush(); }
@@ -624,15 +633,31 @@ void checkButton(unsigned long now) {
     buttonChangedAt = now;
     if (down) {
       longPressDone = false;
+      // Down again soon after a short press: the second of a double-click.
+      secondClick = clickPending && now - clickAt < DOUBLE_CLICK_MS;
+      clickPending = false;
     } else if (!longPressDone && held < LONG_PRESS_MS) {
-      shortPress(now);
+      if (secondClick) {
+        secondClick = false;
+        doubleClick(now);
+      } else if (!screenOn) {
+        shortPress(now);  // waking: no need to wait for a second press
+      } else {
+        clickPending = true;  // acts in DOUBLE_CLICK_MS unless another press comes
+        clickAt = now;
+      }
     } else if (wifiCountdownShown) {
       wifiHoldReleased(held);  // 10-20 s: set up new Wi-Fi
     }
     return;
   }
+  if (clickPending && !buttonDown && now - clickAt >= DOUBLE_CLICK_MS) {
+    clickPending = false;
+    shortPress(now);  // no second press came: a single press
+  }
   if (buttonDown && !longPressDone && now - buttonChangedAt >= LONG_PRESS_MS) {
     longPressDone = true;
+    secondClick = false;  // a hold, not a double-click
     longPress(now);
   }
   // Still holding: from 3 s a countdown; let go after 10 s to set up new
@@ -654,6 +679,29 @@ void shortPress(unsigned long now) {
   // Outside the schedule, any press also restarts the wake time.
   if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
   nextDisplay();
+}
+
+// Double-click (screen on): auto-rotate on or off. The server saves it.
+void doubleClick(unsigned long now) {
+  if (!screenOn) return;
+  if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
+  Serial.println("Button: double-click, auto-rotate");
+  String payload;
+  if (!httpRequest(serverRoot + "/api/board/rotate", true, payload)) {
+    drawBottomStatus("Couldn't reach the server");
+    delay(1500);
+  } else {
+    JsonDocument doc;
+    deserializeJson(doc, payload);
+    int every = doc["every"] | 0;
+    String msg = "Auto-rotate off";
+    if (doc["rotate"] | false)
+      msg = "Auto-rotate on: every " + (every < 60 ? String(every) + " s" : String(every / 60) + " min");
+    drawBottomStatus(msg);
+    delay(1500);
+  }
+  fetchAndDisplay();
+  lastSecondShown = -1;
 }
 
 // Hold: wake the screen; on the photo display the next photo, on the clock

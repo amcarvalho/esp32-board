@@ -264,6 +264,13 @@ void fetchAndDisplay() {
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
   setLED(doc["led"] | "");
+  // Auto-rotate: check in again right when the next display is due.
+  int rotateIn = doc["rotate_in"] | 0;
+  rotating = rotateIn > 0;
+  if (rotating) {
+    rotateAt = millis() + (unsigned long)rotateIn * 1000UL + 300;  // just after the switch
+    if ((long)(nextFetchAt - rotateAt) > 0) nextFetchAt = rotateAt;
+  }
   // Only the clock dims the screen.
   setBacklight(mode == MODE_CLOCK ? constrain((int)(doc["brightness"] | 100), 1, 100) : 100);
   showScreen();

@@ -474,7 +474,8 @@ def test_form_saves_and_loads_windows(client):
         assert resp.status_code == 302
         html = client.get(PAGE).get_data(as_text=True)
     g = settings.load_settings(BOARD)["general"]
-    assert g == {"screen": "schedule", "wake_minutes": 10, "displays": list(settings.MODES), "offline_email": True, "windows": [
+    assert g == {"screen": "schedule", "wake_minutes": 10, "displays": list(settings.MODES), "offline_email": True,
+                 "rotate": False, "rotate_every": 5, "windows": [
         {"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]},
         {"start": "21:30", "end": "23:00", "days": [5, 6]},
     ]}

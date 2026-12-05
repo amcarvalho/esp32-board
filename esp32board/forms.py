@@ -11,7 +11,7 @@ from . import bins as bins_mod
 from . import countdown, football, history, rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
-from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
+from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, ROTATE_EVERY, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
 from .weather import describe_location, geocode
 
 def _parse_form(form, current, allow_private=False):
@@ -302,6 +302,11 @@ def _parse_form(form, current, allow_private=False):
         general["wake_minutes"] = value
     except ValueError:
         errors.append("Button wake time must be a whole number of minutes from 1 to 60.")
+    rotate = form.get("rotate", "")
+    if rotate == "0":
+        general["rotate"] = False
+    elif rotate.isdigit() and int(rotate) in ROTATE_EVERY:
+        general.update(rotate=True, rotate_every=int(rotate))
     if "offline_email_shown" in form:  # the owner's checkbox was on the page
         general["offline_email"] = form.get("offline_email") == "on"
 

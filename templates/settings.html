@@ -534,6 +534,15 @@
           </label>
           <p class="note">When the screen is off, the BOOT button turns it on for this long. RST reboots the board, and the screen also shows for this long after a reboot.</p>
 
+          <label class="field" style="margin-top:14px">
+            <span>Auto-rotate</span>
+            <select name="rotate">
+              <option value="0" {% if not s.general.rotate %}selected{% endif %}>Off</option>
+              {% for n in rotate_every %}<option value="{{ n }}" {% if s.general.rotate and s.general.rotate_every == n %}selected{% endif %}>Every {{ n ~ " seconds" if n < 60 else (n // 60) ~ " minute" ~ ("s" if n > 60 else "") }}</option>{% endfor %}
+            </select>
+          </label>
+          <p class="note">While the screen is on, step through the displays in the rotation by itself. Notes and moments still come first. Double-click BOOT to switch it on or off.</p>
+
           <div id="moments">
           <p class="field-label" style="margin-top:22px">✨ Moments</p>
           <p class="hint">Times when a display takes over. While a moment is on, its display shows whenever the screen is on. BOOT dismisses it until the screen next comes on, or a new moment starts. When moments overlap, the newest shows first and BOOT steps back through the others, then to your usual display.</p>

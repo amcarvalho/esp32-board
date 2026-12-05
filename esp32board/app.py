@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, bins, boards, clockface, countdown, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, secretbox
+from . import accounts, bins, boards, clockface, countdown, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, rotation, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -22,7 +22,7 @@ from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immic
 from .preview import SCREEN_H, SCREEN_W, preview_status_body, rgb565_to_png
 from .preview import state as preview_state
 from .schedule import schedule_on, screen_summary
-from .settings import CLOCK_BRIGHTNESS, DAY_NAMES, KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, load_settings, normalize, save_settings
+from .settings import CLOCK_BRIGHTNESS, DAY_NAMES, ROTATE_EVERY, KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, load_settings, normalize, save_settings
 from .tube import get_tube_status, tube_led
 from .weather import describe_location, geocode, get_weather, weather_led
 
@@ -358,6 +358,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         countdown_preview=countdown.upcoming(settings),
         history_intervals=history.INTERVALS,
         clock_brightness=CLOCK_BRIGHTNESS,
+        rotate_every=ROTATE_EVERY,
         bins_preview=bins.get_bins(settings),
         note_status=request.args.get("note"),
         note_max=notes.MAX_TEXT,
@@ -739,6 +740,13 @@ def api_display():
         return jsonify(body)
     if moment:
         settings = {**settings, "mode": moment}  # shown, not saved
+    elif visible and settings["general"]["rotate"]:
+        # Auto-rotate (rotation.py): the display due now, and when the next
+        # is, so the board checks in right then.
+        due, body["rotate_in"] = rotation.due(board_id, settings)
+        settings = {**settings, "mode": due}  # shown, not saved
+    if not visible or not settings["general"]["rotate"]:
+        rotation.stop(board_id)  # starts afresh from the usual display
     body.update(mode=settings["mode"], screen="on" if on else "off", theme=_theme(settings))
     if not visible:  # a button wake still gets data
         rail.whole_station.discard(board_id)  # back to the platform next time
@@ -801,11 +809,26 @@ def api_next_mode():
         # to the display that was showing.
         return jsonify({"mode": after})
     order = settings["general"]["displays"]
-    current = settings["mode"]
+    # Auto-rotating: on from the display on screen, which restarts the
+    # rotation there with a full interval.
+    current = rotation.shown(g.board_id) or settings["mode"]
+    rotation.stop(g.board_id)
     new = order[(order.index(current) + 1) % len(order)] if current in order else order[0]
     settings["mode"] = new
     save_settings(g.board_id, settings)
     return jsonify({"mode": new})
+
+
+@app.route("/api/board/rotate", methods=["POST"])
+@board_api
+def api_rotate():
+    """Double-click on BOOT: auto-rotate on or off (saved: the settings page
+    shows it)."""
+    settings = load_settings(g.board_id)
+    settings["general"]["rotate"] = not settings["general"]["rotate"]
+    save_settings(g.board_id, settings)
+    rotation.stop(g.board_id)  # on: starts from the display showing
+    return jsonify({"rotate": settings["general"]["rotate"], "every": settings["general"]["rotate_every"]})
 
 
 @app.route("/api/board/football/logo/<team_id>.rgb565")

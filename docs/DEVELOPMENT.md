@@ -162,11 +162,17 @@ changing anything on the settings page never needs a reflash.
   "theme": "dark | light",
   "title": "London",
   "pair": {"code": "W5Q9-7EVF", "url": "https://…/pair?code=W5Q97EVF", "site": "https://…/pair"},
+  "rotate_in": 5,
   "screenshot": true,
   "update": {"version": "1.2.3", "url": "/api/board/firmware/1.2.3.bin", "size": 1486176}
 }
 ```
 
+- `rotate_in` (auto-rotate on, nothing else showing): seconds until the
+  next display is due; the board checks in just after, instead of waiting
+  15 s. `rotation.py` works the display out from the time since rotation
+  started (from `mode`, when the screen came on or BOOT moved it); the
+  steps aren't saved. Notes and moments come first (no `rotate_in` then).
 - `screen` is the schedule. When it's `off`, the reply has no `items` or
   `led`, and the server makes no outside calls, unless the board asks
   `?wake=1` because its button woke it. Pairing ignores the schedule.
@@ -263,7 +269,8 @@ changing anything on the settings page never needs a reflash.
 |---|---|---|
 | `POST /api/board/register` | Board (start-up, after a 401) | `{"id", "secret"}`: 201 created, 200 known, 403 ID taken, 400 malformed |
 | `POST /api/board/forget` | Board (factory reset) | Delete this board's record before it resets |
-| `POST /api/board/mode/next` | Board (BOOT press) | Clears the note if there is one; otherwise the next display in the rotation, which becomes the display showing |
+| `POST /api/board/mode/next` | Board (BOOT press) | Clears the note if there is one; otherwise the next display in the rotation (after the one auto-rotate shows), which becomes the display showing |
+| `POST /api/board/rotate` | Board (BOOT double-click) | Auto-rotate on or off (saved); returns `{"rotate", "every"}` |
 | `GET /api/board/football/logo/<id>.rgb565?size=&theme=` | Board | A club logo as raw RGB565 (ESPN's PNG, shrunk, on the theme's background; cached a week) |
 | `POST /api/board/hold?mode=` | Board (BOOT hold) | On the display shown: photo, the next photo; clock, the next face (saved); history, the next event (skips kept in memory for the day); train, the chosen platform or the whole station (`rail.whole_station`, in memory until the screen goes off). Others: nothing |
 | `POST /api/board/photo/next` | Board (BOOT hold, firmware before 1.0.87) | Skip to another photo |
@@ -299,6 +306,7 @@ general.screen               "always" | "schedule"
 general.windows[]            {start, end, days[0-6]}  (UK time, may cross midnight)
 general.wake_minutes         BOOT wake time
 general.displays[]           displays in the BOOT rotation
+general.rotate / rotate_every   auto-rotate on, and every how many seconds (5, 10, 15, 30, 60, 120, 300, 600)
 bus.stop_id / results / led_route / red_within / amber_within / theme ("dark" | "light", also for tube, train, weather)
 tube.layout (1|3) / lines[3] / led_slot
 train.crs / station / to_crs / to_station / platform ("" = whole station) / led ("next" | "off")

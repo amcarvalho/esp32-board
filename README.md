@@ -50,6 +50,17 @@ of an event. The rules:
   (kick-off can turn it on too, and start up to 30 minutes early). Choosing that display again with BOOT
   during the moment keeps the screen on.
 
+**Auto-rotate:** the board can step through the displays in the rotation
+by itself while the screen is on, every 5 seconds by default (or 10, 15
+or 30 seconds, 1, 2, 5 or 10 minutes), set in **General → Schedule**, or
+switched on and off by double-clicking BOOT. Notes and moments still come
+first: rotation pauses while one shows. Each time the screen comes on it
+starts from your usual display; a BOOT press moves on and restarts the
+interval there. Displays with nothing set up (no bins, no teams) are
+skipped, and the bottom row shows "Next in 4s". Because a single press
+waits 0.4 seconds to see whether a second one follows, switching display
+with BOOT is a touch slower than before.
+
 **Notes:** anyone the board is shared with can send a short note from the
 **Note** tab of its page ("Dinner's in the oven"). It takes over the screen in the
 biggest text that fits, with who sent it and when, and the LED blinks pink
@@ -67,6 +78,7 @@ row turns red: "No Wi-Fi since 20:31" or "Server offline since 20:31".
 | Button | Screen off | Screen on |
 |---|---|---|
 | **BOOT** (press) | Turns the screen on for 5 minutes | Clears a note if one is showing; otherwise switches to the next display |
+| **BOOT** (double-click) | (Turns the screen on) | Auto-rotate on or off |
 | **BOOT** (hold for a second) | Turns the screen on | Photo: next photo. Clock: next face (the settings page follows). History: next event. Trains with a platform chosen: that platform or the whole station (not saved; back to the platform next time the screen comes on) |
 | **BOOT** (hold 10 seconds, let go) | Forgets the Wi-Fi and starts setup again (countdown from 3 seconds) | Same |
 | **BOOT** (hold 20 seconds) | Resets the board completely: new Wi-Fi, and it's a new board that needs pairing | Same |

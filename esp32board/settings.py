@@ -113,7 +113,8 @@ if len(_env_lines) != MAX_TUBE_LINES:
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
 THEMED = ("bus", "tube", "train", "weather", "bins", "countdown", "football", "history", "clock")
-CLOCK_BRIGHTNESS = (100, 50, 25, 10)  # backlight %, while the clock shows
+CLOCK_BRIGHTNESS = (100, 50, 25, 10)
+ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MAX_WINDOWS = 3
@@ -134,6 +135,11 @@ DEFAULT_SETTINGS = {
         "displays": list(MODES),
         # Email the owner if the board stops checking in for 15 minutes.
         "offline_email": True,
+        # Auto-rotate through the displays above every rotate_every seconds
+        # (ROTATE_EVERY) while the screen is on. Double-clicking BOOT
+        # switches it on and off.
+        "rotate": False,
+        "rotate_every": 5,
     },
     "bus": {
         "stop_id": os.getenv("TFL_STOP_ID", ""),
@@ -283,6 +289,8 @@ def normalize(saved):
         _fix_moments(settings["moments"])
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
+        if settings["general"]["rotate_every"] not in ROTATE_EVERY:
+            settings["general"]["rotate_every"] = 5
         if settings["clock"]["face"] not in ("digits", "words", "weather"):
             settings["clock"]["face"] = "digits"
         if settings["clock"]["hours"] not in (12, 24):
