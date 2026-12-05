@@ -73,7 +73,7 @@ changing anything on the settings page never needs a reflash.
 | `board/config.example.h` | Template for `board/config.h`: server addresses, the same for every board (git-ignored) |
 | `board.sh` | Build, flash and monitor the board with arduino-cli; `release` builds and signs |
 | `Dockerfile`, `requirements.txt` | The server image; dependencies pinned to exact versions |
-| `docker-compose.yml`, `update.sh`, `.env.example` | Running it on the server: no values in git, settings in `.env` there |
+| `docker-compose.yml`, `update.sh`, `backup.sh`, `.env.example` | Running it on the server: no values in git, settings in `.env` there |
 | `requirements-dev.txt` | Adds pytest for tests and local development |
 | `.github/workflows/docker-build-and-push.yml` | Tests, then builds and pushes the image to GHCR |
 | `.github/workflows/firmware.yml` | On firmware changes in `main`: builds, signs and uploads firmware to the server |
@@ -508,6 +508,30 @@ The pins come from Waveshare's schematic for the ESP32-C6-LCD-1.9.
   On `m` the folder holds `docker-compose.yml` and `update.sh` (both from
   this repository; `update.sh` refreshes the compose file from GitHub)
   and `.env` with every setting and secret (see `.env.example`).
+
+- **Backups:** `backup.sh` (copied to the folder on `m` by hand;
+  `update.sh` doesn't refresh it) runs from `m`'s crontab every 15
+  minutes in an evening window when the backup machine is usually on,
+  e.g.:
+
+  ```
+  */15 20-21 * * * ~/Containers/esp32-board/backup.sh >> ~/Containers/esp32-board/backup.log 2>&1
+  ```
+
+  It does nothing if today's backup is done (`.last-backup`) or the
+  backup machine doesn't answer, so one backup a day lands whenever it's
+  on. It copies `board.db` with SQLite's backup API inside the container
+  (the files there belong to root), plus `secret.key` (needed to decrypt
+  the Immich keys), the current firmware release and `.env`, and sends
+  one `display-YYYY-MM-DD.tar.gz` over SSH to `BACKUP_FOLDER` on
+  `BACKUP_TARGET` (both in `.env`; key login from `m`), owner-only,
+  keeping the last `BACKUP_KEEP` (30). The archives hold secrets. Keep
+  the target's address and folder out of git. `./backup.sh --force`
+  backs up again today. To restore: stop the server, unpack the archive,
+  put `board.db`, `secret.key` and `firmware/` in `data/` and `.env`
+  beside `docker-compose.yml`, then `./update.sh`. Older firmware
+  releases aren't kept, so `firmware use` can only go back to the
+  current one.
 
 - **Firmware:** see Firmware updates below. During development, flash
   over USB with `./board.sh flash`.

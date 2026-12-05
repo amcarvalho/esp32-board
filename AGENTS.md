@@ -23,6 +23,7 @@ the firmware.
 ./board.sh flash                    # flash over USB (board on /dev/cu.usbmodem*)
 ./board.sh monitor                  # serial log
 ssh m 'cd ~/Containers/esp32-board && ./update.sh'   # deploy the latest image
+ssh m '~/Containers/esp32-board/backup.sh --force'   # back up now (cron does it nightly; target in .env)
 ```
 
 Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`.

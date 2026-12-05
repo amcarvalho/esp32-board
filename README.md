@@ -155,6 +155,11 @@ The image runs on ARM (aarch64) machines. Boards, owners and settings are
 kept in a SQLite database in `./data`; owners connect their own Immich
 server on each board's Photo settings.
 
+To back it up, [`backup.sh`](backup.sh) copies `./data` and `.env` to
+another machine over SSH once a day (see
+[DEVELOPMENT.md](docs/DEVELOPMENT.md#shipping) for setting it up and
+restoring).
+
 ### 2. The board
 
 On a Mac with [Homebrew](https://brew.sh), with the board plugged in over
