@@ -227,7 +227,10 @@ DEFAULT_SETTINGS = {
         "theme": "light",
     },
     "clock": {
-        # 24 or 12 (with am/pm).
+        # "digits" (big gradient digits) or "words" (the time in words,
+        # with a line for the time of day and the sun or moon).
+        "face": "digits",
+        # 24 or 12 (with am/pm; digits only).
         "hours": 24,
         "date": True,
         # Backlight % while the clock shows (CLOCK_BRIGHTNESS).
@@ -279,6 +282,8 @@ def normalize(saved):
         _fix_moments(settings["moments"])
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
+        if settings["clock"]["face"] not in ("digits", "words"):
+            settings["clock"]["face"] = "digits"
         if settings["clock"]["hours"] not in (12, 24):
             settings["clock"]["hours"] = 24
         if settings["clock"]["brightness"] not in CLOCK_BRIGHTNESS:

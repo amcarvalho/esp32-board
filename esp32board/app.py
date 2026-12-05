@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, bins, boards, countdown, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, secretbox
+from . import accounts, bins, boards, clockface, countdown, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -772,6 +772,7 @@ def api_display():
         # The board keeps the time; this says how to show it.
         c = settings["clock"]
         body.update(items=[], led="off", hours=c["hours"], date=c["date"], brightness=c["brightness"])
+        body.update(clockface.get_face(settings))  # "face", and for words "quip", "sunrise", "sunset"
     elif settings["mode"] == "weather":
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)

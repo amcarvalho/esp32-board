@@ -179,6 +179,12 @@ Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
 #define FONT_COUNT    u8g2_font_logisoso42_tn  // countdown days (digits only)
 #define FONT_CLOCK    u8g2_font_logisoso92_tn  // the clock (digits and colon only)
 #define FONT_CLOCK_SM u8g2_font_logisoso78_tn  // the clock when 12-hour time is too wide
+#define FONT_W_QUIP   u8g2_font_lubB12_tr      // words clock: the line for the time of day
+#define FONT_W_PHRASE u8g2_font_lubI19_tr      // "almost half past"
+#define FONT_W_PHR_SM u8g2_font_lubI14_tr
+#define FONT_W_HOUR   u8g2_font_osb41_tr       // "one", then smaller if it doesn't fit
+#define FONT_W_HOUR2  u8g2_font_osb35_tr
+#define FONT_W_HOUR3  u8g2_font_osb29_tr
 const char *DEG = "\xC2\xB0";               // UTF-8 degree sign
 
 // ================= SHARED LAYOUT ========
@@ -350,6 +356,9 @@ String historyKey;              // what's on screen, to redraw only on change
 String clockKey;                // the minute on screen, to redraw only on change
 int clockHours = 24;            // 24 or 12
 bool clockDate = true;          // the date under the time
+bool clockWords = false;        // the words face (else digits)
+String clockQuip;               // words face: a line for the time of day
+int sunriseMin = -1, sunsetMin = -1;  // words face: minutes after midnight (-1: unknown)
 int backlightPct = 100;         // backlight brightness, 0-100
 bool backlightPwm = false;      // the backlight pin is on PWM (else plain on/off)
 

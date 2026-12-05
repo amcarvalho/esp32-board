@@ -52,6 +52,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/moments.py` | Moments: displays taking over the screen (set times, match day, kick-off, event days), BOOT dismissing them, the order when they overlap |
 | `esp32board/countdown.py` | Countdown: days until the events entered on the settings page |
 | `esp32board/football.py` | Football: team search, next match / live score / result from ESPN's public API |
+| `esp32board/clockface.py` | The clock's words face: the line for the time of day, sunrise and sunset |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
 | `esp32board/rail.py` | Train display: National Rail departures (LDBWS via the Rail Data Marketplace), platform filter, LED, station search |
@@ -224,8 +225,11 @@ changing anything on the settings page never needs a reflash.
   220 characters dropped), in an order shuffled once per day; a new one
   every `history.interval` minutes.
 - The clock (`mode: "clock"`) sends `items: []`, `led: "off"`, `hours`
-  (24 or 12), `date` (show it) and `brightness` (backlight %, 100, 50, 25
-  or 10). The board draws the time from its own NTP clock, redrawn when
+  (24 or 12), `date` (show it), `brightness` (backlight %, 100, 50, 25
+  or 10) and `face` ("digits" or "words"). The words face also gets `quip`
+  (a line for the time of day, `clockface.quip`) and `sunrise`/`sunset`
+  ("HH:MM", computed in `clockface.sun_times` for the weather location; no
+  outside call). Older firmware ignores `face` and shows digits. The board draws the time from its own NTP clock, redrawn when
   the minute changes, and dims the backlight (PWM on GPIO15,
   `setBacklight()`) only while the clock shows; the bottom row is empty
   unless the board is offline or awake on a button press.
@@ -300,7 +304,7 @@ moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_
 countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)
-clock.hours (24 | 12) / date / brightness (%: 100, 50, 25, 10)
+clock.face ("digits" | "words") / hours (24 | 12) / date / brightness (%: 100, 50, 25, 10)
 photo.source / album_id / interval (seconds) / immich_url / immich_key (encrypted)
 ```
 

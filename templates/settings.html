@@ -406,7 +406,14 @@
           <input type="hidden" name="clock_shown" value="1">
           <p class="note" style="margin-top:0">The time in big digits, for a bedroom or the night. To have it show by itself at night, add a moment in General → Schedule.</p>
           <label class="field">
-            <span>Hours</span>
+            <span>Face</span>
+            <select name="clock_face">
+              <option value="digits" {% if s.clock.face == "digits" %}selected{% endif %}>Digits: big, with a bar for the minute</option>
+              <option value="words" {% if s.clock.face == "words" %}selected{% endif %}>Words: "almost half past one", with the sun or moon</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Hours (digits)</span>
             <select name="clock_hours">
               <option value="24" {% if s.clock.hours == 24 %}selected{% endif %}>24-hour (21:30)</option>
               <option value="12" {% if s.clock.hours == 12 %}selected{% endif %}>12-hour (9:30 pm)</option>

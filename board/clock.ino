@@ -1,7 +1,10 @@
-// clock.ino: the clock display: the time in big digits and the date, from
-// the board's own clock (NTP), redrawn every second (the colon blinks, a bar fills
-// up over the minute). The server
-// only says 24/12-hour, whether to show the date, and the brightness.
+// clock.ino: the clock display, from the board's own clock (NTP). Two faces:
+// - digits: big gradient digits, the date, a bar filling up over the minute
+//   (redrawn every second: the colon blinks);
+// - words: "almost half past / one" in serif type, a line for the time of
+//   day from the server, and the sun (or moon) along an arc from sunrise to
+//   sunset (or back), with the date under it.
+// The server says which face, 24/12-hour, the date, and the brightness.
 // Part of the board sketch; shared state is declared in board.ino.
 
 // =====================================================================
@@ -16,12 +19,27 @@ const int CLOCK_BAR_GAP = 10; // between the date and the seconds bar
 const int CLOCK_BAR_H = 3;
 const int CLOCK_BAR_W = 200;
 
-void showClock(int hours, bool date) {
+void showClock(int hours, bool date, const String &face, const String &quip,
+               const String &sunrise, const String &sunset) {
   int h = hours == 12 ? 12 : 24;
-  if (h != clockHours || date != clockDate) clockKey = "";  // settings changed: redraw
+  bool words = face == "words";
+  int rise = clockMinutes(sunrise), set = clockMinutes(sunset);
+  if (h != clockHours || date != clockDate || words != clockWords || quip != clockQuip ||
+      rise != sunriseMin || set != sunsetMin)
+    clockKey = "";  // settings changed: redraw
   clockHours = h;
   clockDate = date;
+  clockWords = words;
+  clockQuip = quip;
+  sunriseMin = rise;
+  sunsetMin = set;
   drawClock();
+}
+
+// "07:48" -> 468, or -1.
+int clockMinutes(const String &hhmm) {
+  if (hhmm.length() != 5 || hhmm[2] != ':') return -1;
+  return hhmm.substring(0, 2).toInt() * 60 + hhmm.substring(3).toInt();
 }
 
 // Colours along the digits' height: (r, g, b) at the top and bottom.
@@ -43,6 +61,10 @@ void drawClock() {
       clockKey = "-";
       showMessage("Setting the clock...", B_TEXT);
     }
+    return;
+  }
+  if (clockWords) {
+    drawWordsClock(t);
     return;
   }
   char hh[3], mm[3];
@@ -134,6 +156,138 @@ void drawClock() {
     gfx->drawFastVLine(barX + i, barY, CLOCK_BAR_H,
                        gfx->color565(ct[0] + (cb[0] - ct[0]) * f / 256, ct[1] + (cb[1] - ct[1]) * f / 256,
                                      ct[2] + (cb[2] - ct[2]) * f / 256));
+  }
+}
+
+// =====================================================================
+//                          THE WORDS FACE
+// =====================================================================
+const char *const HOUR_WORDS[] = {"twelve", "one", "two", "three", "four", "five", "six",
+                                  "seven", "eight", "nine", "ten", "eleven"};
+const char *const PAST_WORDS[] = {"", "five past", "ten past", "quarter past", "twenty past",
+                                  "twenty-five past", "half past", "twenty-five to", "twenty to",
+                                  "quarter to", "ten to", "five to"};
+const int ARC_CX = SCREEN_WIDTH / 2, ARC_A = 132, ARC_B = 26, ARC_BASE = 150;
+
+// The time in words, to the nearest five minutes: "almost" / "just gone"
+// say which way. Line 1 is the lead-in ("almost half past"), line 2 the
+// hour ("one", "two o'clock", "midnight").
+void timeInWords(const struct tm &t, String &lead, String &hour) {
+  int r = (t.tm_min + 2) / 5 * 5;  // nearest five
+  int off = t.tm_min % 5;
+  int h = t.tm_hour + (r > 30 ? 1 : 0);
+  String how = off == 0 ? "" : off <= 2 ? "just gone" : "almost";
+  int slot = (r / 5) % 12;
+  if (r == 60) h = t.tm_hour + 1;
+  h %= 24;
+  if (slot == 0) {
+    hour = h == 0 ? "midnight" : h == 12 ? "noon" : String(HOUR_WORDS[h % 12]) + " o'clock";
+    lead = how.length() ? how : "it's";
+  } else {
+    hour = h == 0 ? "midnight" : h == 12 ? "noon" : HOUR_WORDS[h % 12];
+    lead = (how.length() ? how + " " : String("")) + PAST_WORDS[slot];
+  }
+}
+
+// A point along the arc, t from 0 (left) to 1 (right).
+void arcPoint(float t, int &x, int &y) {
+  x = ARC_CX - (int)(ARC_A * cosf(PI * t));
+  y = ARC_BASE - (int)(ARC_B * sinf(PI * t));
+}
+
+void drawClockSun(int x, int y, uint16_t c) {
+  gfx->fillCircle(x, y, 5, c);
+  for (int i = 0; i < 8; i++) {
+    float a = i * PI / 4;
+    gfx->drawLine(x + (int)(8 * cosf(a)), y + (int)(8 * sinf(a)),
+                  x + (int)(10 * cosf(a)), y + (int)(10 * sinf(a)), c);
+  }
+}
+
+void drawClockMoon(int x, int y, uint16_t c) {
+  gfx->fillCircle(x, y, 6, c);
+  gfx->fillCircle(x + 3, y - 2, 5, B_BG);  // a crescent
+}
+
+void drawWordsClock(const struct tm &t) {
+  String lead, hour;
+  timeInWords(t, lead, hour);
+  String key = "w|" + lead + "|" + hour + "|" + clockQuip + "|" + String(t.tm_hour * 60 + t.tm_min) +
+               (clockDate ? "|" + String(t.tm_yday) : "");
+  if (key == clockKey) return;
+  clockKey = key;
+
+  bool dark = darkTheme;
+  uint16_t ink = dark ? gfx->color565(255, 240, 215) : gfx->color565(25, 30, 60);
+  uint16_t soft = dark ? gfx->color565(225, 175, 110) : gfx->color565(80, 85, 95);
+  uint16_t accent = dark ? gfx->color565(255, 140, 90) : gfx->color565(225, 85, 60);
+  uint16_t sun = dark ? gfx->color565(255, 200, 60) : gfx->color565(245, 160, 0);
+  uint16_t moon = dark ? gfx->color565(215, 225, 255) : gfx->color565(110, 120, 170);
+  const int maxW = SCREEN_WIDTH - 20;
+
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
+  gfx->setTextSize(1);
+  gfx->setTextWrap(false);
+
+  // The line for the time of day.
+  if (clockQuip.length()) {
+    gfx->setFont(FONT_W_QUIP);
+    String q = fitText(gfx, clockQuip, maxW);
+    drawTextCentredY(gfx, FONT_W_QUIP, q, (SCREEN_WIDTH - textWidth(gfx, q)) / 2, 4, 18, accent);
+  }
+  // "almost half past", in italics.
+  const uint8_t *pf = FONT_W_PHRASE;
+  gfx->setFont(pf);
+  if (textWidth(gfx, lead) > maxW) gfx->setFont(pf = FONT_W_PHR_SM);
+  drawTextCentredY(gfx, pf, lead, (SCREEN_WIDTH - textWidth(gfx, lead)) / 2, 30, 22, soft);
+  // The hour, big: the largest serif that fits.
+  const uint8_t *hourFonts[] = {FONT_W_HOUR, FONT_W_HOUR2, FONT_W_HOUR3};
+  const uint8_t *hf = hourFonts[2];
+  for (const uint8_t *f : hourFonts) {
+    gfx->setFont(f);
+    if (textWidth(gfx, hour) <= maxW) { hf = f; break; }
+  }
+  gfx->setFont(hf);
+  int16_t x1, y1;
+  uint16_t bw, bh;
+  gfx->getTextBounds(hour, 0, 0, &x1, &y1, &bw, &bh);
+  int capH = capHeight(gfx);
+  int base = 62 + (44 - capH) / 2 + capH;  // capitals centred in 62..106
+  gfx->setTextColor(ink);
+  gfx->setCursor((SCREEN_WIDTH - bw) / 2 - x1, base);
+  gfx->print(hour);
+
+  // The sun from sunrise to sunset, the moon from sunset to sunrise.
+  int now = t.tm_hour * 60 + t.tm_min;
+  float f = -1;
+  bool day = false;
+  if (sunriseMin >= 0 && sunsetMin > sunriseMin) {
+    day = now >= sunriseMin && now < sunsetMin;
+    if (day) f = (float)(now - sunriseMin) / (sunsetMin - sunriseMin);
+    else {
+      int night = 1440 - (sunsetMin - sunriseMin);
+      int since = now >= sunsetMin ? now - sunsetMin : now + 1440 - sunsetMin;
+      f = (float)since / night;
+    }
+  }
+  for (int i = 0; i <= 48; i++) {
+    float p = i / 48.0f;
+    int x, y;
+    arcPoint(p, x, y);
+    gfx->fillCircle(x, y, 1, (f >= 0 && p <= f) ? (day ? sun : moon) : B_LINE);
+  }
+  if (f >= 0) {
+    int x, y;
+    arcPoint(f, x, y);
+    gfx->fillCircle(x, y, 11, B_BG);  // a gap in the dots around it
+    if (day) drawClockSun(x, y, sun);
+    else drawClockMoon(x, y, moon);
+  }
+  if (clockDate) {
+    char when[20];
+    snprintf(when, sizeof(when), "%.3s %d %.3s", CLOCK_DAYS[t.tm_wday], t.tm_mday, CLOCK_MONTHS[t.tm_mon]);
+    gfx->setFont(FONT_SMALL);
+    drawTextCentredY(gfx, FONT_SMALL, when, (SCREEN_WIDTH - textWidth(gfx, when)) / 2, ARC_BASE - 10, 12, soft);
   }
 }
 

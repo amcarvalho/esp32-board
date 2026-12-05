@@ -27,14 +27,67 @@ def test_clock_settings_from_the_form(client):
     with mock.patch.object(requests, "get", FakeTfl()):
         assert client.post(PAGE, data=form).status_code == 302
     c = settings.load_settings(BOARD)["clock"]
-    assert c == {"hours": 12, "date": False, "brightness": 10, "theme": "light"}
+    assert c == {"face": "digits", "hours": 12, "date": False, "brightness": 10, "theme": "light"}
 
 
 def test_odd_clock_settings_are_repaired():
     c = settings.normalize({"clock": {"hours": 13, "brightness": 7, "date": False}})["clock"]
-    assert c == {"hours": 24, "date": False, "brightness": 100, "theme": "dark"}
+    assert c == {"face": "digits", "hours": 24, "date": False, "brightness": 100, "theme": "dark"}
 
 
 def test_page_shows_the_clock_section(client):
     html = client.get(PAGE).get_data(as_text=True)
     assert "⏰ Clock" in html and 'name="clock_brightness"' in html
+
+
+# ---------- the words face ----------
+from datetime import datetime  # noqa: E402
+
+from esp32board import clock, clockface  # noqa: E402
+
+
+def at(month, day, hour, minute=0):
+    return datetime(2026, month, day, hour, minute, tzinfo=clock.LOCAL_TZ)
+
+
+def test_words_face_sends_a_line_and_the_sun(client):
+    s = settings.load_settings(BOARD)
+    s.update(mode="clock")
+    s["general"]["screen"] = "always"
+    s["clock"]["face"] = "words"
+    settings.save_settings(BOARD, s)
+    with mock.patch.object(clock, "local_now", return_value=at(12, 2, 15, 30)):  # a Wednesday
+        body = client.get("/api/board/display", headers=AUTH).get_json()
+    assert body["face"] == "words"
+    assert body["quip"] in ("Kettle on?", "Time for a cuppa")
+    assert (body["sunrise"], body["sunset"]) == ("07:44", "15:55")  # London (almanac: 07:45, 15:53)
+
+
+def test_digits_face_sends_no_extras():
+    s = settings.normalize({})
+    assert clockface.get_face(s, at(12, 5, 13)) == {"face": "digits"}
+
+
+def test_sun_times_are_close_to_the_almanac():
+    rise, sett = clockface.sun_times(51.5, -0.13, at(6, 21, 12).date())
+    assert (rise.strftime("%H:%M"), sett.strftime("%H:%M")) in {("04:42", "21:21"), ("04:43", "21:21")}
+    assert clockface.sun_times(78.2, 15.6, at(6, 21, 12).date()) is None  # Svalbard: midnight sun
+
+
+def test_quips_for_special_days():
+    s = settings.normalize({"countdown": {"events": [{"name": "Sam", "date": "1990-12-05", "yearly": True}]}})
+    assert clockface.quip(s, at(12, 5, 9)) == "Big day: Sam"
+    assert clockface.quip(s, at(12, 25, 9)) == "Merry Christmas!"
+    plain = settings.normalize({})
+    assert clockface.quip(plain, at(12, 4, 18)) == "Friday. Finally."
+    assert clockface.quip(plain, at(12, 7, 8)) == "Monday. Be brave."
+    assert clockface.quip(plain, at(12, 6, 8)) in clockface.WEEKEND_MORNING
+    assert all(clockface.quip(plain, at(12, 2, h)) for h in range(24))  # always something
+
+
+def test_face_from_the_form(client):
+    form = _form(clock_shown="1", clock_face="words")
+    with mock.patch.object(requests, "get", FakeTfl()):
+        client.post(PAGE, data=form)
+    assert settings.load_settings(BOARD)["clock"]["face"] == "words"
+    assert settings.normalize({"clock": {"face": "sundial"}})["clock"]["face"] == "digits"
