@@ -74,7 +74,7 @@ uint16_t screenBg() {
   if (currentMode == MODE_PAIR) return WHITE;
   if (currentMode == MODE_PHOTO) return BLACK;
   if (currentMode == MODE_TUBE) return darkTheme ? BLACK : WHITE;
-  if (currentMode == MODE_WEATHER) return W_BG;
+  if (currentMode == MODE_WEATHER || currentMode == MODE_AIR) return W_BG;
   return B_BG;
 }
 
@@ -83,7 +83,7 @@ uint16_t footerColour() {
   if (currentMode == MODE_PAIR) return COL_DIM;
   if (currentMode == MODE_PHOTO) return gfx->color565(190, 190, 190);
   if (currentMode == MODE_TUBE) return COL_FOOTER;
-  if (currentMode == MODE_WEATHER) return COL_FOOTER;
+  if (currentMode == MODE_WEATHER || currentMode == MODE_AIR) return COL_FOOTER;
   return darkTheme ? B_TEXT : B_DIM;
 }
 
@@ -187,7 +187,7 @@ void drawBottomRow(int countdown) {
     cdText = wbuf;
   } else if (currentMode == MODE_NOTE) {
     cdText = "Press BOOT to clear";
-  } else if (currentMode == MODE_WEATHER && weatherTitle.length()) {
+  } else if ((currentMode == MODE_WEATHER || currentMode == MODE_AIR) && weatherTitle.length()) {
     cdText = weatherTitle + "  \xC2\xB7  " + cdText;  // "London · Update in 9s"
   }
   drawTextCentredY(gfx, FONT_SMALL, cdText, (SCREEN_WIDTH - textWidth(gfx, cdText)) / 2,

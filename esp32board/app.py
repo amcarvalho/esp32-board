@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, bins, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
+from . import accounts, air, bins, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -799,6 +799,12 @@ def api_display():
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)
         body["title"] = settings["weather"]["location"]["name"]
+    elif settings["mode"] == "air":
+        # "title" (the place), "aqi", "hours", "start", "peak", "pollen";
+        # or "note" when there's no forecast.
+        found = air.get_air(settings)
+        body["led"] = air.air_led(found, settings)
+        body.update(found)
     elif settings["mode"] == "photo":
         body["items"], body["led"] = get_photo(board_id, settings), "off"
     else:

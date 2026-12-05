@@ -54,6 +54,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/football.py` | Football: team search, next match / live score / result from ESPN's public API |
 | `esp32board/clockface.py` | The clock's faces: the words face's line for the time of day and sunrise/sunset; the weather face's today |
 | `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar |
+| `esp32board/air.py` | Air quality: the UK DAQI worked out from Open-Meteo's pollutants, the next 24 hours, today's pollen |
 | `esp32board/riddle.py` | Riddle of the day: the built-in riddles, one a day, BOOT-hold reveals and skips |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
@@ -66,7 +67,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -156,7 +157,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | bins | countdown | football | f1 | history | riddle | clock | photo | pair | note",
+  "mode": "bus | tube | train | weather | air | bins | countdown | football | f1 | history | riddle | clock | photo | pair | note",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -239,6 +240,16 @@ changing anything on the settings page never needs a reflash.
   `note`; LED green while a session is on. Jolpica (keyless), calendar
   cached 12 h, results and standings 30 min; a result shows for 2 days
   after a race, once Jolpica has that round.
+- Air quality (`mode: "air"`): `items` empty; `title` (the weather
+  place), `aqi` (`index` 1-10, `band` Low | Moderate | High | Very high,
+  `main` pollutant, `advice`), `hours` (the index for each of the next 24
+  hours, from now), `start` (the hour now), `peak` (`index`, `at` "20:00"
+  or "now"), `pollen` (Grass, Trees, Weeds: `name`, `level` 0-4, `word`;
+  null where it isn't forecast); or just `note` without data. LED green
+  (Low), amber (Moderate or high pollen), red (High and above). Open-Meteo's
+  air-quality API (keyless), cached 30 min; the DAQI is worked out from
+  the pollutants with DEFRA's bands (PM2.5 and PM10 24-hour means, ozone
+  8-hour, NO2 and SO2 hourly).
 - Riddle (`mode: "riddle"`): one item (`text`, and `answer` once BOOT was
   held), `title`, `hint`. Built in (`riddle.RIDDLES`), the same each day for
   everyone; `riddle.hold` reveals, then skips (per board, for the day).

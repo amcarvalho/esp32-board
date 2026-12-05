@@ -38,6 +38,11 @@ MODES = {
         "icon": "🌤️",
         "desc": "Today and tomorrow, to decide what to wear",
     },
+    "air": {
+        "name": "Air quality",
+        "icon": "🌬️",
+        "desc": "The air quality index now and for the next 24 hours, and today's pollen",
+    },
     "bins": {
         "name": "Bin day",
         "icon": "🗑️",
@@ -122,7 +127,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "bins", "countdown", "football", "f1", "history", "riddle", "clock")
+THEMED = ("bus", "tube", "train", "weather", "air", "bins", "countdown", "football", "f1", "history", "riddle", "clock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -248,6 +253,12 @@ DEFAULT_SETTINGS = {
     "riddle": {
         "theme": "light",
     },
+    "air": {
+        # The weather display's place. "air": LED green (Low), amber
+        # (Moderate or high pollen), red (High or Very high). "off".
+        "led": "air",
+        "theme": "light",
+    },
     "history": {
         # Minutes between events (history.INTERVALS).
         "interval": 2,
@@ -310,6 +321,8 @@ def normalize(saved):
         _fix_moments(settings["moments"])
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
+        if settings["air"]["led"] not in ("air", "off"):
+            settings["air"]["led"] = "air"
         if settings["f1"]["standings"] not in ("drivers", "teams"):
             settings["f1"]["standings"] = "drivers"
         if settings["general"]["rotate_every"] not in ROTATE_EVERY:

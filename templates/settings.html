@@ -279,6 +279,19 @@
           <p class="note">Based on the highlighted day.</p>
         </section>
 
+        <section data-for="air">
+          <h2>🌬️ Air quality</h2>
+{{ theme_picker("air") }}
+          <p class="hint">The UK air quality index (1 to 10) now, its next 24 hours, and today's grass, tree and weed pollen, for the weather location ({{ place }}).</p>
+          <label class="field">
+            <span>LED</span>
+            <select name="air_led">
+              <option value="air" {% if s.air.led == "air" %}selected{% endif %}>Green when low, amber when moderate or pollen is high, red when high</option>
+              <option value="off" {% if s.air.led == "off" %}selected{% endif %}>Off</option>
+            </select>
+          </label>
+        </section>
+
         <section data-for="bins">
           <h2>🗑️ Bin day</h2>
 {{ theme_picker("bins") }}

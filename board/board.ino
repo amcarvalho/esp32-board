@@ -217,7 +217,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_F1, MODE_HISTORY, MODE_RIDDLE, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_F1, MODE_HISTORY, MODE_RIDDLE, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -401,7 +401,10 @@ uint16_t photoRow[320];
 
 // ---- weather ----
 String weatherKey;    // last items drawn, to redraw only on change
-String weatherTitle;  // place name, shown in the bottom row
+String weatherTitle;  // place name, shown in the bottom row (weather and air)
+
+// ---- air quality ----
+String airKey;        // what's on screen, to redraw only on change
 
 // ---- screen schedule ----
 bool screenOn = true;         // backlight state

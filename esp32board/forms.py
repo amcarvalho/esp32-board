@@ -231,6 +231,8 @@ def _parse_form(form, current, allow_private=False):
     led = form.get("weather_led", weather["led"])
     if led in ("rain", "off"):
         weather["led"] = led
+    if form.get("air_led") in ("air", "off"):
+        s["air"]["led"] = form["air_led"]
 
     photo = s["photo"]
     source = form.get("photo_source", photo["source"])
