@@ -1,6 +1,7 @@
 """Parsing and validating the settings form."""
 
 import copy
+import re
 from datetime import datetime
 
 import requests
@@ -168,7 +169,8 @@ def _parse_form(form, current, allow_private=False):
     cd = s["countdown"]
     if "countdown_shown" in form:
         events = []
-        for i in range(countdown.MAX_EVENTS):
+        rows = sorted({int(m.group(1)) for k in form for m in [re.fullmatch(r"cd(\d{1,4})_(?:name|date)", k)] if m})
+        for i in rows:  # as many as were added on the page
             name = " ".join(form.get(f"cd{i}_name", "").split())[:countdown.MAX_NAME]
             when = form.get(f"cd{i}_date", "").strip()
             if not name and not when:

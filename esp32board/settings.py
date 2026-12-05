@@ -290,8 +290,8 @@ def save_settings(board_id, settings):
 
 
 def _fix_countdown(cfg):
-    from .countdown import MAX_EVENTS, valid_event
-    cfg["events"] = [e for e in cfg["events"] if valid_event(e)][:MAX_EVENTS]
+    from .countdown import valid_event
+    cfg["events"] = [e for e in cfg["events"] if valid_event(e)]
     if cfg["led"] not in ("today", "off"):
         cfg["led"] = "today"
 

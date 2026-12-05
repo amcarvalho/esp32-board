@@ -7,7 +7,6 @@ from datetime import date, timedelta
 
 from . import clock
 
-MAX_EVENTS = 6
 MAX_NAME = 28
 SHOWN = 3            # the next one, and two more below it
 TODAY_LED = "#FFB000"

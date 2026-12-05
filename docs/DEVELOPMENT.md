@@ -280,7 +280,7 @@ tube.layout (1|3) / lines[3] / led_slot
 train.crs / station / to_crs / to_station / platform ("" = whole station) / led ("next" | "off")
 weather.location {name, region, country, lat, lon} / switch_hour / rain_threshold / led
 bins.collections[] {name, colour, every (weeks), next (a collection date)} / windows[] (reminder times) / led ("colour" | "off")
-countdown.events[] {name, date, yearly} (up to 6) / led ("today" | "off")
+countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)
 photo.source / album_id / interval (seconds) / immich_url / immich_key (encrypted)

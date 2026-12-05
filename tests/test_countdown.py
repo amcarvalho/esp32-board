@@ -84,6 +84,18 @@ def test_display_endpoint(client):
     assert [i["name"] for i in body["items"]] == ["Sam's birthday", "Christmas"]
 
 
+def test_no_limit_on_events(client):
+    fields = {}
+    for i in range(12):
+        fields[f"cd{i * 3}_name"], fields[f"cd{i * 3}_date"] = f"Event {i}", f"2027-01-{i + 1:02d}"
+    with mock.patch.object(requests, "get", FakeTfl()):
+        assert client.post(PAGE, data=_form(countdown_shown="1", **fields)).status_code == 302
+    events = settings.load_settings(BOARD)["countdown"]["events"]
+    assert [e["name"] for e in events] == [f"Event {i}" for i in range(12)]  # in page order, gaps skipped
+    html = client.get(PAGE).get_data(as_text=True)
+    assert 'name="cd11_name" value="Event 11"' in html
+
+
 def test_bad_saved_events_dropped():
     s = settings.normalize({"countdown": {"events": [XMAS, {"name": "x"}, "junk", {**TRIP, "yearly": "yes"}], "led": "?"}})
     assert s["countdown"]["events"] == [XMAS] and s["countdown"]["led"] == "today"

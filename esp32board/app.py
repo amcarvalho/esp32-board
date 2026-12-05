@@ -355,7 +355,6 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         max_bins=bins.MAX_BINS,
         max_bin_windows=bins.MAX_BIN_WINDOWS,
         max_teams=football.MAX_TEAMS,
-        max_events=countdown.MAX_EVENTS,
         countdown_preview=countdown.upcoming(settings),
         history_intervals=history.INTERVALS,
         bins_preview=bins.get_bins(settings),
