@@ -142,6 +142,7 @@
 // The backlight is active-low on this board: LOW = on, HIGH = off.
 #define BL_ON     LOW
 #define BL_OFF    HIGH
+#define BL_PWM_HZ 20000  // dimming (the clock): PWM, above hearing
 
 #define LED_PIN   3
 #define LED_COUNT 2
@@ -176,6 +177,8 @@ Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
 #define FONT_NOTE_S   u8g2_font_helvB12_tf
 #define FONT_NOTE_XS  u8g2_font_helvB10_tf
 #define FONT_COUNT    u8g2_font_logisoso42_tn  // countdown days (digits only)
+#define FONT_CLOCK    u8g2_font_logisoso92_tn  // the clock (digits and colon only)
+#define FONT_CLOCK_SM u8g2_font_logisoso78_tn  // the clock when 12-hour time is too wide
 const char *DEG = "\xC2\xB0";               // UTF-8 degree sign
 
 // ================= SHARED LAYOUT ========
@@ -205,7 +208,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_HISTORY, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_HISTORY, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -343,6 +346,13 @@ String footballKey;             // what's on screen, to redraw only on change
 // ---- history ----
 String historyKey;              // what's on screen, to redraw only on change
 
+// ---- clock ----
+String clockKey;                // the minute on screen, to redraw only on change
+int clockHours = 24;            // 24 or 12
+bool clockDate = true;          // the date under the time
+int backlightPct = 100;         // backlight brightness, 0-100
+bool backlightPwm = false;      // the backlight pin is on PWM (else plain on/off)
+
 // ---- note ----
 String noteKey;                 // note on screen ("" = none yet)
 bool ledFlash = false;          // a note: the LED blinks
@@ -459,8 +469,9 @@ void setup() {
 
   pinMode(BUTTON_PIN, INPUT_PULLUP);
 
-  pinMode(TFT_BL, OUTPUT);
-  digitalWrite(TFT_BL, BL_ON);
+  backlightPwm = ledcAttach(TFT_BL, BL_PWM_HZ, 8);
+  if (!backlightPwm) pinMode(TFT_BL, OUTPUT);  // no dimming, just on/off
+  setBacklight(100);
 
   if (!gfx->begin()) {
     Serial.println("Not enough memory for the screen buffer");
@@ -654,7 +665,7 @@ void wake() {
 
 void screenOff() {
   Serial.println("Screen off");
-  digitalWrite(TFT_BL, BL_OFF);
+  setBacklight(0);
   tft->displayOff();  // panel to sleep too
   strip.fill(strip.Color(0, 0, 0));
   strip.show();
@@ -667,7 +678,7 @@ void screenOnNow() {
   tft->displayOn();
   gfx->fillScreen(BLACK);
   showScreen();
-  digitalWrite(TFT_BL, BL_ON);
+  setBacklight(100);  // the clock dims it once drawn
   screenOn = true;
   lastSecondShown = -1;
 }

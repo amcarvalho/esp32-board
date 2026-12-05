@@ -22,7 +22,7 @@ from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immic
 from .preview import SCREEN_H, SCREEN_W, preview_status_body, rgb565_to_png
 from .preview import state as preview_state
 from .schedule import schedule_on, screen_summary
-from .settings import DAY_NAMES, KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, load_settings, normalize, save_settings
+from .settings import CLOCK_BRIGHTNESS, DAY_NAMES, KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, load_settings, normalize, save_settings
 from .tube import get_tube_status, tube_led
 from .weather import describe_location, geocode, get_weather, weather_led
 
@@ -357,6 +357,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         kick_off_before=KICK_OFF_BEFORE,
         countdown_preview=countdown.upcoming(settings),
         history_intervals=history.INTERVALS,
+        clock_brightness=CLOCK_BRIGHTNESS,
         bins_preview=bins.get_bins(settings),
         note_status=request.args.get("note"),
         note_max=notes.MAX_TEXT,
@@ -767,6 +768,10 @@ def api_display():
         # Also "title" (the date), "position" ("3 of 17") and "note".
         body.update(history.get_history(settings))
         body["led"] = "off"
+    elif settings["mode"] == "clock":
+        # The board keeps the time; this says how to show it.
+        c = settings["clock"]
+        body.update(items=[], led="off", hours=c["hours"], date=c["date"], brightness=c["brightness"])
     elif settings["mode"] == "weather":
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)

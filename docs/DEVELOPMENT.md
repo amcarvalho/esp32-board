@@ -63,7 +63,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `history.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `history.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -153,7 +153,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | bins | countdown | football | history | photo | pair | note",
+  "mode": "bus | tube | train | weather | bins | countdown | football | history | clock | photo | pair | note",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -223,6 +223,12 @@ changing anything on the settings page never needs a reflash.
   "selected" ones for the date (REST feed, no key, cached 6 h; longer than
   220 characters dropped), in an order shuffled once per day; a new one
   every `history.interval` minutes.
+- The clock (`mode: "clock"`) sends `items: []`, `led: "off"`, `hours`
+  (24 or 12), `date` (show it) and `brightness` (backlight %, 100, 50, 25
+  or 10). The board draws the time from its own NTP clock, redrawn when
+  the minute changes, and dims the backlight (PWM on GPIO15,
+  `setBacklight()`) only while the clock shows; the bottom row is empty
+  unless the board is offline or awake on a button press.
 - `mode: "note"` (a note from the board's page) comes with `message`
   (`{"text", "from", "time"}`), `items: []` and `led: "note"` (blink). It
   overrides the schedule when the note asked to wake the screen, otherwise
@@ -294,6 +300,7 @@ moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_
 countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)
+clock.hours (24 | 12) / date / brightness (%: 100, 50, 25, 10)
 photo.source / album_id / interval (seconds) / immich_url / immich_key (encrypted)
 ```
 
@@ -407,7 +414,7 @@ Every board runs the same firmware; nothing personal is compiled in.
 | Part | Pin | Notes |
 |---|---|---|
 | ST7789 LCD (320×170) | MOSI 4, SCLK 5, CS 7, DC 6, RST 14 | Rotation 1, colours inverted |
-| LCD backlight | 15 | **Active-low** (LOW = on), through a P-channel MOSFET |
+| LCD backlight | 15 | **Active-low** (LOW = on), through a P-channel MOSFET; driven by LEDC PWM (20 kHz) so the clock can dim it |
 | 2× WS2812 RGB LED | 3 | `NEO_RGB` order |
 | BOOT button | 9 | Active-low with pull-up |
 | RST button | EN | Hardware reset; not readable from code |

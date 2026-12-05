@@ -25,9 +25,10 @@ It's made of two parts:
 | ⏳ **Countdown** | Days until the next event in big numbers, with its name and date, and the two after it below. You add as many events as you like on the settings page (a name and a date); tick "Every year" for birthdays and holidays, other events drop off once they've passed | Lights up on the day of an event (or off) |
 | ⚽ **Football** | One or two favourite teams (searched by name on the settings page). Each team's next match: the two clubs' logos, the competition, the day and kick-off time, and the last result. While a team is playing, its live score and the minute instead (and the final score for a while after the whistle). With two teams, one row each | While playing: green winning, amber drawing, red losing (or off) |
 | 📜 **This day in history** | Something that happened on today's date: the year in big type, how long ago it was, and what happened. One of the events Wikipedia's editors pick for the day, a different one every few minutes (1, 2, 5 or 15) | Off |
+| ⏰ **Clock** | The time in big digits and the date, nothing else: for a bedroom or the night. 24- or 12-hour, and the screen can be dimmed (full, 50%, 25% or 10%) while it shows. Add a moment (say Clock every day 22:00–07:00) to have it show by itself | Off |
 | 🖼️ **Photo** | A photo from Immich: "on this day" in past years (or a favourite), a random favourite, or a random photo from an album. Changes every 30 seconds by default | Off |
 
-Bus, tube, train, weather, bin day, countdown, football and history each have a **dark or light** screen, chosen
+Bus, tube, train, weather, bin day, countdown, football, history and the clock each have a **dark or light** screen, chosen
 in that display's settings (by default bus and trains are amber on black,
 tube and weather are light).
 
@@ -56,7 +57,7 @@ until someone presses BOOT (or it's removed on the page, or a day passes).
 By default it turns the screen on if it's off; untick that to have it wait
 for the screen's next on-time.
 
-Every display has the same bottom row: the time, a countdown to the next
+Every display but the clock has the same bottom row: the time, a countdown to the next
 update, and when data last arrived (the photo display shows when the photo
 was taken instead). If the board loses its connection, the middle of that
 row turns red: "No Wi-Fi since 20:31" or "Server offline since 20:31".

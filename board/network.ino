@@ -213,6 +213,7 @@ void fetchAndDisplay() {
   else if (modeName == "football") mode = MODE_FOOTBALL;
   else if (modeName == "countdown") mode = MODE_COUNTDOWN;
   else if (modeName == "history") mode = MODE_HISTORY;
+  else if (modeName == "clock") mode = MODE_CLOCK;
 
   // Dark or light screen (older servers don't say: each display's usual look).
   String themeName = doc["theme"] | "";
@@ -240,6 +241,7 @@ void fetchAndDisplay() {
     footballKey = "";
     countdownKey = "";
     historyKey = "";
+    clockKey = "";
   }
 
   JsonArray items = doc["items"].as<JsonArray>();
@@ -255,10 +257,13 @@ void fetchAndDisplay() {
                                                 doc["logo_size"] | 0);
   else if (mode == MODE_COUNTDOWN) showCountdown(items, doc["note"] | "");
   else if (mode == MODE_HISTORY) showHistory(items, doc["title"] | "", doc["note"] | "");
+  else if (mode == MODE_CLOCK) showClock(doc["hours"] | 24, doc["date"] | true);
   else if (mode == MODE_BINS) showBins(items, doc["title"] | "", doc["date"] | "", doc["next"] | "", doc["note"] | "");
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 
   setLED(doc["led"] | "");
+  // Only the clock dims the screen.
+  setBacklight(mode == MODE_CLOCK ? constrain((int)(doc["brightness"] | 100), 1, 100) : 100);
   showScreen();
 
   haveData = true;

@@ -58,6 +58,11 @@ MODES = {
         "icon": "📜",
         "desc": "Something that happened on today's date, from Wikipedia",
     },
+    "clock": {
+        "name": "Clock",
+        "icon": "⏰",
+        "desc": "A big clock with the date, dimmed for the bedroom",
+    },
     "photo": {
         "name": "Photo",
         "icon": "🖼️",
@@ -107,7 +112,8 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "bins", "countdown", "football", "history")
+THEMED = ("bus", "tube", "train", "weather", "bins", "countdown", "football", "history", "clock")
+CLOCK_BRIGHTNESS = (100, 50, 25, 10)  # backlight %, while the clock shows
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MAX_WINDOWS = 3
@@ -220,6 +226,14 @@ DEFAULT_SETTINGS = {
         "interval": 2,
         "theme": "light",
     },
+    "clock": {
+        # 24 or 12 (with am/pm).
+        "hours": 24,
+        "date": True,
+        # Backlight % while the clock shows (CLOCK_BRIGHTNESS).
+        "brightness": 100,
+        "theme": "dark",
+    },
     "photo": {
         # "memories": on this day in past years (falls back to favourites),
         # "favorites": any favourite, "album": any photo in album_id.
@@ -265,6 +279,10 @@ def normalize(saved):
         _fix_moments(settings["moments"])
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
+        if settings["clock"]["hours"] not in (12, 24):
+            settings["clock"]["hours"] = 24
+        if settings["clock"]["brightness"] not in CLOCK_BRIGHTNESS:
+            settings["clock"]["brightness"] = 100
         for mode in THEMED:
             if settings[mode]["theme"] not in THEMES:
                 settings[mode]["theme"] = DEFAULT_SETTINGS[mode]["theme"]

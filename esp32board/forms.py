@@ -11,7 +11,7 @@ from . import bins as bins_mod
 from . import countdown, football, history, rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
-from .settings import KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
+from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
 from .weather import describe_location, geocode
 
 def _parse_form(form, current, allow_private=False):
@@ -189,6 +189,15 @@ def _parse_form(form, current, allow_private=False):
     interval = form.get("history_interval", "")
     if interval.isdigit() and int(interval) in history.INTERVALS:
         s["history"]["interval"] = int(interval)
+
+    clk = s["clock"]
+    hours, level = form.get("clock_hours", ""), form.get("clock_brightness", "")
+    if hours in ("12", "24"):
+        clk["hours"] = int(hours)
+    if level.isdigit() and int(level) in CLOCK_BRIGHTNESS:
+        clk["brightness"] = int(level)
+    if "clock_shown" in form:
+        clk["date"] = form.get("clock_date") == "1"
 
     weather = s["weather"]
     place = form.get("location", "").strip()

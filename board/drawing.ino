@@ -67,7 +67,7 @@ void applyTheme(bool dark) {
 // What each display looked like before themes, for a server that
 // doesn't send "theme". Pairing is always light.
 bool defaultDark(Mode m) { return m == MODE_BUS || m == MODE_TRAIN || m == MODE_NOTE || m == MODE_BINS ||
-                            m == MODE_FOOTBALL || m == MODE_COUNTDOWN; }
+                            m == MODE_FOOTBALL || m == MODE_COUNTDOWN || m == MODE_CLOCK; }
 
 uint16_t screenBg() {
   if (currentMode == MODE_NONE || currentMode == MODE_UNKNOWN) return BLACK;  // start-up messages
@@ -125,6 +125,27 @@ void drawBottomRow(int countdown) {
     snprintf(buf, sizeof(buf), "%02d:%02d", timeinfo.tm_hour, timeinfo.tm_min);
     drawTextCentredY(gfx, FONT_SMALL, buf, SCREEN_WIDTH - 5 - textWidth(gfx, buf),
                      BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, colour);
+    showScreen();
+    return;
+  }
+
+  if (currentMode == MODE_CLOCK) {
+    // The clock: redrawn when the minute changes. Below it, only trouble
+    // or how long a button wake lasts; otherwise nothing.
+    drawClock();
+    String foot;
+    uint16_t footColour = colour;
+    if (isOffline()) {
+      foot = offlineText();
+      footColour = COL_SEVERE;
+    } else if (!scheduledOn && awake()) {
+      unsigned long left = (wakeUntil - millis()) / 1000;
+      char wbuf[24];
+      snprintf(wbuf, sizeof(wbuf), "Screen off in %lu:%02lu", left / 60, left % 60);
+      foot = wbuf;
+    }
+    drawTextCentredY(gfx, FONT_SMALL, foot, (SCREEN_WIDTH - textWidth(gfx, foot)) / 2,
+                     BOTTOM_ROW_Y, BOTTOM_ROW_HEIGHT, footColour);
     showScreen();
     return;
   }
