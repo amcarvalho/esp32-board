@@ -430,6 +430,26 @@
           <p class="note">Only the clock dims the screen; the other displays stay at full brightness.</p>
         </section>
 
+        <section data-for="f1">
+          <h2>🏎️ Formula 1</h2>
+{{ theme_picker("f1") }}
+          <p class="note" style="margin-top:0">The next race weekend: every session in UK time and a countdown to the next one ("Live now" while it's on, with the LED green). For two days after a race, its result instead.</p>
+          <label class="field">
+            <span>Standings</span>
+            <select name="f1_standings">
+              <option value="drivers" {% if s.f1.standings == "drivers" %}selected{% endif %}>Drivers</option>
+              <option value="teams" {% if s.f1.standings == "teams" %}selected{% endif %}>Teams</option>
+            </select>
+          </label>
+          <p class="note">From Jolpica (the Ergast F1 data). To have it come on for the race, tick it in General → Schedule.</p>
+        </section>
+
+        <section data-for="riddle">
+          <h2>🧩 Riddle of the day</h2>
+{{ theme_picker("riddle") }}
+          <p class="note" style="margin-top:0">A classic riddle, a new one each day. On the board, hold BOOT for the answer, and hold it again for another riddle.</p>
+        </section>
+
         <section data-for="photo">
           <h2>🖼️ Photo</h2>
           {% if not immich_ready %}
@@ -595,6 +615,7 @@
             <label class="option"><input type="checkbox" name="moment_kick_off_wake" value="1" {% if s.moments.kick_off_wake %}checked{% endif %}> and turn the screen on for it</label>
           </div>
           <label class="option"><input type="checkbox" name="moment_event_day" value="1" {% if s.moments.event_day %}checked{% endif %}> ⏳ Countdown on the day of an event (a birthday, Christmas)</label>
+          <label class="option"><input type="checkbox" name="moment_f1_race" value="1" {% if s.moments.f1_race %}checked{% endif %}> 🏎️ Formula 1 at race start, from 5 minutes before, turning the screen on</label>
         </div>
         </section>
 

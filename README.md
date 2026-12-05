@@ -24,11 +24,13 @@ It's made of two parts:
 | 🗑️ **Bin day** | When the next collection is ("Tomorrow"), a wheelie bin in each colour going out with its name, and the collection after that. You enter each bin, its colour, how often it's collected and one collection date. To have it show by itself on collection eve, add a **moment** (below) | The colour of the bin going out (or off) |
 | ⏳ **Countdown** | Days until the next event in big numbers, with its name and date, and the two after it below. You add as many events as you like on the settings page (a name and a date); tick "Every year" for birthdays and holidays, other events drop off once they've passed | Lights up on the day of an event (or off) |
 | ⚽ **Football** | One or two favourite teams (searched by name on the settings page). Each team's next match: the two clubs' logos, the competition, the day and kick-off time, and the last result. While a team is playing, its live score and the minute instead (and the final score for a while after the whistle). With two teams, one row each, the sooner match on top | While playing: green winning, amber drawing, red losing (or off). When anyone scores, both LEDs flash in the scoring club's colour for 10 seconds |
+| 🏎️ **Formula 1** | The next race weekend: every session in UK time (finished ones greyed, the next one marked) and a big countdown to the next ("in 21h 47m", "Live now"). For two days after a race, its top five with gaps and team colours. The championship standings (drivers or teams) on the right | Green while a session is on (or off) |
 | 📜 **This day in history** | Something that happened on today's date: the year in big type, how long ago it was, and what happened. One of the events Wikipedia's editors pick for the day, a different one every few minutes (1, 2, 5 or 15) | Off |
+| 🧩 **Riddle of the day** | A classic riddle in the biggest type that fits, a new one each day. Hold BOOT for the answer, and hold it again for another riddle | Off |
 | ⏰ **Clock** | Two faces. **Digits:** big gradient digits with a blinking colon, the date, and a thin bar filling up over each minute. **Words:** the time in words ("almost half past / one") in serif type, a cheeky line for the time of day ("Kettle on?", "Friday. Finally.", "Big day: Sam" on a countdown event day), and the sun or moon travelling an arc from sunrise to sunset at your weather location. **Weather:** the time and date on the left; on the right today's weather icon (a moon after dark), and the temperature now with the high and low (for the Weather settings' place). For a bedroom or the night. 24- or 12-hour, and the screen can be dimmed (full, 50%, 25% or 10%) while it shows. Add a moment (say Clock every day 22:00–07:00) to have it show by itself | Off |
 | 🖼️ **Photo** | A photo from Immich: "on this day" in past years (or a favourite), a random favourite, or a random photo from an album. Changes every 30 seconds by default | Off |
 
-Bus, tube, train, weather, bin day, countdown, football, history and the clock each have a **dark or light** screen, chosen
+Bus, tube, train, weather, bin day, countdown, football, Formula 1, history, riddles and the clock each have a **dark or light** screen, chosen
 in that display's settings (by default bus and trains are amber on black,
 tube and weather are light).
 
@@ -36,8 +38,9 @@ tube and weather are light).
 **Schedule** section of the **General** tab, next to the screen's on-times.
 You add your own (Tube status on weekdays 07:00–09:00, Bin
 day on Mondays 17:00–22:00), and there are automatic ones: Football on a
-favourite team's match day and again at kick-off, and Countdown on the day
-of an event. The rules:
+favourite team's match day and again at kick-off, Countdown on the day
+of an event, and (if you tick it) Formula 1 from 5 minutes before a race
+starts, turning the screen on. The rules:
 
 - During a moment, its display shows whenever the screen is on.
 - BOOT dismisses it until the screen next comes on, or a new moment starts
@@ -79,7 +82,7 @@ row turns red: "No Wi-Fi since 20:31" or "Server offline since 20:31".
 |---|---|---|
 | **BOOT** (press) | Turns the screen on for 5 minutes | Clears a note if one is showing; otherwise switches to the next display |
 | **BOOT** (double-click) | (Turns the screen on) | Auto-rotate on or off |
-| **BOOT** (hold for a second) | Turns the screen on | Photo: next photo. Clock: next face (the settings page follows). History: next event. Trains with a platform chosen: that platform or the whole station (not saved; back to the platform next time the screen comes on) |
+| **BOOT** (hold for a second) | Turns the screen on | Photo: next photo. Clock: next face (the settings page follows). History: next event. Riddle: the answer, then another riddle. Trains with a platform chosen: that platform or the whole station (not saved; back to the platform next time the screen comes on) |
 | **BOOT** (hold 10 seconds, let go) | Forgets the Wi-Fi and starts setup again (countdown from 3 seconds) | Same |
 | **BOOT** (hold 20 seconds) | Resets the board completely: new Wi-Fi, and it's a new board that needs pairing | Same |
 | **RST** | Restarts the board; the screen then stays on for 5 minutes | Same |

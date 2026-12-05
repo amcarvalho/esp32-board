@@ -53,10 +53,20 @@ MODES = {
         "icon": "⚽",
         "desc": "Your teams' next match, or the live score while they play",
     },
+    "f1": {
+        "name": "Formula 1",
+        "icon": "🏎️",
+        "desc": "The next race weekend with a countdown, or the last result, and the standings",
+    },
     "history": {
         "name": "This day in history",
         "icon": "📜",
         "desc": "Something that happened on today's date, from Wikipedia",
+    },
+    "riddle": {
+        "name": "Riddle of the day",
+        "icon": "🧩",
+        "desc": "A riddle a day; hold BOOT for the answer",
     },
     "clock": {
         "name": "Clock",
@@ -112,7 +122,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "bins", "countdown", "football", "history", "clock")
+THEMED = ("bus", "tube", "train", "weather", "bins", "countdown", "football", "f1", "history", "riddle", "clock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -209,6 +219,9 @@ DEFAULT_SETTINGS = {
         "kick_off_wake": True,
         "kick_off_before": 0,    # minutes before kick-off it starts (KICK_OFF_BEFORE)
         "event_day": True,
+        # The Formula 1 race: from 5 minutes before the start, turning the
+        # screen on, for about two hours.
+        "f1_race": False,
     },
     "countdown": {
         # No limit: {"name", "date" ("YYYY-MM-DD"), "yearly" (comes round
@@ -226,6 +239,14 @@ DEFAULT_SETTINGS = {
         # losing. "off": LED off.
         "led": "result",
         "theme": "dark",
+    },
+    "f1": {
+        # Standings beside the weekend or result: "drivers" or "teams".
+        "standings": "drivers",
+        "theme": "dark",
+    },
+    "riddle": {
+        "theme": "light",
     },
     "history": {
         # Minutes between events (history.INTERVALS).
@@ -289,6 +310,8 @@ def normalize(saved):
         _fix_moments(settings["moments"])
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
+        if settings["f1"]["standings"] not in ("drivers", "teams"):
+            settings["f1"]["standings"] = "drivers"
         if settings["general"]["rotate_every"] not in ROTATE_EVERY:
             settings["general"]["rotate_every"] = 5
         if settings["clock"]["face"] not in ("digits", "words", "weather"):

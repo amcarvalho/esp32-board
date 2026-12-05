@@ -190,6 +190,9 @@ def _parse_form(form, current, allow_private=False):
     if interval.isdigit() and int(interval) in history.INTERVALS:
         s["history"]["interval"] = int(interval)
 
+    if form.get("f1_standings") in ("drivers", "teams"):
+        s["f1"]["standings"] = form["f1_standings"]
+
     clk = s["clock"]
     hours, level = form.get("clock_hours", ""), form.get("clock_brightness", "")
     if form.get("clock_face") in ("digits", "words", "weather"):
@@ -278,7 +281,7 @@ def _parse_form(form, current, allow_private=False):
             if found and display in MODES:
                 times.append({"display": display, **found[0], "wake": form.get(f"mt{i}_wake") == "1"})
         mom["times"] = times
-        for key in ("match_day", "kick_off", "kick_off_wake", "event_day"):
+        for key in ("match_day", "kick_off", "kick_off_wake", "event_day", "f1_race"):
             mom[key] = form.get(f"moment_{key}") == "1"
         before = form.get("moment_kick_off_before", "0")
         if before.isdigit() and int(before) in KICK_OFF_BEFORE:

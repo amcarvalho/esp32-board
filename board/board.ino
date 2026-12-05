@@ -163,6 +163,7 @@ Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
 #define FONT_SMALL    u8g2_font_helvR08_tf   // bottom row, disruption text (_tf: has the middle dot)
 #define FONT_PILL     u8g2_font_helvB10_tr   // tube status pill
 #define FONT_PILL_SM  u8g2_font_helvB08_tr
+#define FONT_TITLE    u8g2_font_helvB10_tf   // titles with a middle dot (F1)
 #define FONT_ROW      u8g2_font_helvB12_tr   // bus destination, messages
 #define FONT_BIG      u8g2_font_helvB14_tr   // bus route & due, tube line name
 #define FONT_HUGE     u8g2_font_helvB18_tr   // single tube line name
@@ -216,7 +217,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_HISTORY, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_F1, MODE_HISTORY, MODE_RIDDLE, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -353,6 +354,13 @@ String footballKey;             // what's on screen, to redraw only on change
 
 // ---- history ----
 String historyKey;              // what's on screen, to redraw only on change
+
+// ---- F1 ----
+String f1Key;                   // what's on screen, to redraw only on change
+
+// ---- riddle ----
+String riddleKey;               // what's on screen, to redraw only on change
+bool riddleRevealed = false;    // the answer is showing (holding BOOT then: another riddle)
 
 // ---- clock ----
 String clockKey;                // the minute on screen, to redraw only on change
@@ -734,6 +742,7 @@ void longPress(unsigned long now) {
   if (currentMode == MODE_PHOTO) { mode = "photo"; status = "Next photo..."; }
   else if (currentMode == MODE_CLOCK) { mode = "clock"; status = "Next clock face..."; }
   else if (currentMode == MODE_HISTORY) { mode = "history"; status = "Next event..."; }
+  else if (currentMode == MODE_RIDDLE) { mode = "riddle"; status = riddleRevealed ? "Another riddle..." : "The answer..."; }
   else if (currentMode == MODE_TRAIN && trainPlatform.length()) { mode = "train"; status = trainPlatformLayout ? "Whole station..." : "Your platform..."; }
   else return;  // nothing to do on the other displays
   if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;

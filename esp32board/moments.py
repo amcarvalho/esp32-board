@@ -5,7 +5,8 @@ Two kinds:
   07:00-09:00, Bin day on Mondays 17:00-22:00), each of which can also
   turn the screen on;
 - automatic ones: a favourite team's match day, its kick-off (a moment of
-  its own, from a few minutes before if you like, which can turn the screen on), and the day of a countdown event.
+  its own, from a few minutes before if you like, which can turn the screen on), the day of a countdown event,
+  and the start of a Formula 1 race (turning the screen on).
 
 The rules:
 1. During a moment, its display shows whenever the screen is on.
@@ -22,11 +23,12 @@ last check-in, since when, and the moments dismissed since."""
 
 from datetime import datetime, timedelta
 
-from . import bins, clock, countdown, football
+from . import bins, clock, countdown, f1, football
 from .clock import LOCAL_TZ
 from .schedule import _minutes, in_window
 
 MATCH_LENGTH = timedelta(hours=2, minutes=15)   # kick-off moment: until about full time
+F1_BEFORE, F1_LENGTH = timedelta(minutes=5), timedelta(hours=2)  # F1 race moment
 _state = {}  # board id -> {"on": bool, "woke": timestamp, "dismissed": set of keys}
 
 
@@ -92,6 +94,11 @@ def active(settings, now=None, fetch=True):
             elif cfg["match_day"]:
                 out.append({"key": f"matchday:{mid}", "display": "football", "start": _midnight(now),
                             "wake": False, "all_day": True})
+    if cfg["f1_race"]:
+        start = f1.race_today(now, fetch=True)  # the calendar, at most every 12 hours
+        if start and start - F1_BEFORE <= now < start + F1_LENGTH:
+            out.append({"key": f"f1:{start:%Y%m%d}", "display": "f1", "start": start - F1_BEFORE,
+                        "wake": True, "all_day": False})
     if cfg["event_day"]:
         for e in countdown.upcoming(settings, now):
             if e["days"] == 0:

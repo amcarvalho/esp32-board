@@ -53,6 +53,8 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/countdown.py` | Countdown: days until the events entered on the settings page |
 | `esp32board/football.py` | Football: team search, next match / live score / result from ESPN's public API |
 | `esp32board/clockface.py` | The clock's faces: the words face's line for the time of day and sunrise/sunset; the weather face's today |
+| `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar |
+| `esp32board/riddle.py` | Riddle of the day: the built-in riddles, one a day, BOOT-hold reveals and skips |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
 | `esp32board/rail.py` | Train display: National Rail departures (LDBWS via the Rail Data Marketplace), platform filter, LED, station search |
@@ -64,7 +66,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `history.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -154,7 +156,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | bins | countdown | football | history | clock | photo | pair | note",
+  "mode": "bus | tube | train | weather | bins | countdown | football | f1 | history | riddle | clock | photo | pair | note",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -230,6 +232,16 @@ changing anything on the settings page never needs a reflash.
   matches on are sent. Data is ESPN's unofficial site API (no key), cached:
   team lists a day, fixtures 30 min, results 15 min, a live match 30 s,
   logos a week.
+- Formula 1 (`mode: "f1"`): `layout` "weekend" (items: `day`, `label`,
+  `time`, `state` done | next | live | later; `next`: `{label, when}`) or
+  "result" (items: `pos`, `code`, `team`, `colour`, `gap`), `title`,
+  `standings` (`pos`, `code`, `points`, `colour`), `standings_title`,
+  `note`; LED green while a session is on. Jolpica (keyless), calendar
+  cached 12 h, results and standings 30 min; a result shows for 2 days
+  after a race, once Jolpica has that round.
+- Riddle (`mode: "riddle"`): one item (`text`, and `answer` once BOOT was
+  held), `title`, `hint`. Built in (`riddle.RIDDLES`), the same each day for
+  everyone; `riddle.hold` reveals, then skips (per board, for the day).
 - This day in history (`mode: "history"`) sends one item (`year`, `text`,
   `ago`: "68 years ago"), `title` (the date, "5 December"), `position`
   ("3 of 17") and `note` when there's nothing. The events are Wikipedia's
@@ -278,7 +290,7 @@ changing anything on the settings page never needs a reflash.
 | `POST /api/board/mode/next` | Board (BOOT press) | Clears the note if there is one; otherwise the next display in the rotation (after the one auto-rotate shows), which becomes the display showing |
 | `POST /api/board/rotate` | Board (BOOT double-click) | Auto-rotate on or off (saved); returns `{"rotate", "every"}` |
 | `GET /api/board/football/logo/<id>.rgb565?size=&theme=` | Board | A club logo as raw RGB565 (ESPN's PNG, shrunk, on the theme's background; cached a week) |
-| `POST /api/board/hold?mode=` | Board (BOOT hold) | On the display shown: photo, the next photo; clock, the next face (saved); history, the next event (skips kept in memory for the day); train, the chosen platform or the whole station (`rail.whole_station`, in memory until the screen goes off). Others: nothing |
+| `POST /api/board/hold?mode=` | Board (BOOT hold) | On the display shown: photo, the next photo; clock, the next face (saved); history, the next event (skips kept in memory for the day); riddle, the answer then another riddle; train, the chosen platform or the whole station (`rail.whole_station`, in memory until the screen goes off). Others: nothing |
 | `POST /api/board/photo/next` | Board (BOOT hold, firmware before 1.0.87) | Skip to another photo |
 | `GET /api/board/photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
 | `POST /api/board/preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |
@@ -322,6 +334,8 @@ moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_
 countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)
+f1.standings ("drivers" | "teams")
+moments.f1_race (the race-start moment, off by default)
 clock.face ("digits" | "words" | "weather") / hours (24 | 12) / date / brightness (%: 100, 50, 25, 10)
 photo.source / album_id / interval (seconds) / immich_url / immich_key (encrypted)
 ```
