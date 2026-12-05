@@ -6,6 +6,7 @@ that stays the same all day.
 Data: the Wikimedia REST feed (no key), cached per date."""
 
 import random
+import re
 import time
 
 import requests
@@ -18,6 +19,9 @@ HEADERS = {"User-Agent": "esp32-board/1.0", "Accept": "application/json"}
 INTERVALS = (1, 2, 5, 15)   # minutes between events
 MAX_TEXT = 220              # longer ones don't fit the screen
 TTL = 6 * 3600
+
+# "(pictured)", "(depicted)": about Wikipedia's picture, not shown here.
+PICTURE_NOTE = re.compile(r"\s*\((?:[^()]*\b)?(?:pictured|depicted|shown|illustrated|photographed)\b[^()]*\)", re.I)
 
 _CACHE = {}  # (month, day) -> {"timestamp", "events"}
 
@@ -39,7 +43,7 @@ def events_for(month, day):
     for e in raw:
         if not isinstance(e, dict) or not isinstance(e.get("year"), int):
             continue
-        text = clean(str(e.get("text") or ""), MAX_TEXT + 1)
+        text = clean(PICTURE_NOTE.sub("", str(e.get("text") or "")), MAX_TEXT + 1)
         if text and len(text) <= MAX_TEXT:
             events.append({"year": e["year"], "text": text})
     _CACHE[key] = {"timestamp": time.time(), "events": events}

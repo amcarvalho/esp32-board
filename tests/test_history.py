@@ -15,7 +15,7 @@ from esp32board import clock, history, settings
 from test_settings import AUTH, BOARD, PAGE, FakeTfl, _form, client, fresh  # noqa: F401
 
 DEC5 = datetime(2026, 12, 5, 10, 0, tzinfo=clock.LOCAL_TZ)
-EVENTS = [{"year": 1958, "text": "Britain’s first motorway, the Preston Bypass, opened to the public."},
+EVENTS = [{"year": 1958, "text": "Britain’s first motorway, the Preston Bypass (pictured in 1960), opened to the public."},
           {"year": 1914, "text": "The Imperial Trans-Antarctic Expedition began."},
           {"year": 2000, "text": "x" * 300},            # too long for the screen
           {"year": "?", "text": "no year"}]
@@ -59,7 +59,8 @@ def test_events_cleaned_and_filtered():
         events = history.events_for(12, 5)
         history.events_for(12, 5)
     assert [e["year"] for e in events] == [1958, 1914]
-    assert events[0]["text"].startswith("Britain's first motorway")  # typography to ASCII
+    # Curly quote to ASCII; the note about Wikipedia's picture dropped.
+    assert events[0]["text"] == "Britain's first motorway, the Preston Bypass, opened to the public."
     assert fake.calls == ["https://en.wikipedia.org/api/rest_v1/feed/onthisday/selected/12/05"]  # cached
 
 
