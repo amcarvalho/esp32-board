@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, bins, boards, countdown, firmware, football, history, limits, mailer, notes, photo, preview, rail, secretbox
+from . import accounts, bins, boards, countdown, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -353,7 +353,6 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         note=notes.current(board_id),
         bin_colours=bins.COLOURS,
         max_bins=bins.MAX_BINS,
-        max_bin_windows=bins.MAX_BIN_WINDOWS,
         max_teams=football.MAX_TEAMS,
         countdown_preview=countdown.upcoming(settings),
         history_intervals=history.INTERVALS,
@@ -725,22 +724,21 @@ def api_display():
         })
         return jsonify(body)
 
-    on = schedule_on(settings)
+    # Moments (moments.py): a display taking over the screen for a while,
+    # some turning the screen on.
+    moment, on, visible = moments.check_in(board_id, settings, schedule_on(settings),
+                                           request.args.get("wake") == "1")
     note = notes.current(board_id)
-    if note and (note["wake"] or on or request.args.get("wake") == "1"):
+    if note and (note["wake"] or visible):
         # A note takes over the screen (turning it on if it asked to) until
         # BOOT is pressed (/api/board/mode/next) or it's removed or expires.
         body.update(mode="note", screen="on", led="note", items=[], message=notes.for_board(note),
                     theme=_theme(settings))
         return jsonify(body)
-    if bins.reminder_on(board_id, settings):
-        # Bin day's own reminder times: on, and showing Bin day.
-        settings = {**settings, "mode": "bins"}
-        on = True
-    elif settings["mode"] == "bins" and bins.reminder_time(settings):
-        on = True  # switched back to Bin day during its reminder: stays on
+    if moment:
+        settings = {**settings, "mode": moment}  # shown, not saved
     body.update(mode=settings["mode"], screen="on" if on else "off", theme=_theme(settings))
-    if not on and request.args.get("wake") != "1":
+    if not visible:  # a button wake still gets data
         return jsonify(body)
     if settings["mode"] == "tube":
         body["items"], body["led"] = get_tube_status(settings), tube_led(settings)
@@ -789,12 +787,11 @@ def api_next_mode():
         # BOOT on a note clears it; the display stays as it was.
         notes.clear(g.board_id)
         return jsonify({"mode": settings["mode"]})
-    if bins.reminder_on(g.board_id, settings):
-        # BOOT during a bin reminder hides it until its time ends: back to
-        # the display that was showing (or on to the next, if that was Bin day).
-        bins.dismiss(g.board_id, settings)
-        if settings["mode"] != "bins":
-            return jsonify({"mode": settings["mode"]})
+    after = moments.boot(g.board_id, settings)
+    if after:
+        # BOOT on a moment dismisses it: the next moment still on, or back
+        # to the display that was showing.
+        return jsonify({"mode": after})
     order = settings["general"]["displays"]
     current = settings["mode"]
     new = order[(order.index(current) + 1) % len(order)] if current in order else order[0]

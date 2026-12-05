@@ -40,14 +40,16 @@ _CACHE = {}  # url -> {"timestamp", "data"}
 _LOGOS = {}  # (team id, size, theme) -> {"timestamp", "pixels"}
 
 
-def _get(path, ttl, params=None):
+def _get(path, ttl, params=None, fetch=True):
     """GET JSON from ESPN, cached for `ttl` seconds; on error the last good
-    answer, or None."""
+    answer, or None. `fetch=False`: only what's cached, however old."""
     url = f"{BASE}/{path}"
     key = (url, tuple(sorted((params or {}).items())))
     hit = _CACHE.get(key)
-    if hit and time.time() - hit["timestamp"] < ttl:
+    if hit and (not fetch or time.time() - hit["timestamp"] < ttl):
         return hit["data"]
+    if not fetch:
+        return None
     try:
         r = requests.get(url, params=params, headers=HEADERS, timeout=8)
         r.raise_for_status()
@@ -180,6 +182,20 @@ def _schedule(team_id, colours, fixtures):
                 {"fixture": "true"} if fixtures else None)
     events = data.get("events") if isinstance(data, dict) else None
     return [m for m in (_match(e, colours) for e in events or []) if m]
+
+
+def fixtures(team, now=None, fetch=True):
+    """A team's matches, coming and played (for moments: match day,
+    kick-off; a match moves to the results once it has started or ended)."""
+    events = []
+    for params, ttl in (({"fixture": "true"}, FIXTURES_TTL), (None, RESULTS_TTL)):
+        data = _get(f"all/teams/{team['id']}/schedule", ttl, params, fetch)
+        events += (data.get("events") if isinstance(data, dict) else None) or []
+    found = {}
+    for m in (_match(e, {}) for e in events):
+        if m and not m["postponed"]:
+            found[m["id"]] = m
+    return list(found.values())
 
 
 def _live(match, colours):

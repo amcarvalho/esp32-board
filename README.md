@@ -21,7 +21,7 @@ It's made of two parts:
 | 🚇 **Tube status** | 1 line in large text, or 3 lines as cards, each with a status badge. Disruption details scroll when they're too long | Green when the line it follows has a good service, otherwise red |
 | 🚆 **Train departures** | A station's next departures (time, destination, platform, expected time), optionally only trains calling at a station you pick. Or choose one platform for a station-style platform indicator: the next train, a scrolling "Calling at" line, the two trains after it and a big clock | Follows the next train: green on time, amber late, red cancelled (or off) |
 | 🌤️ **Weather** | Today and tomorrow side by side: icon, high/low, rain chance, wind, morning/afternoon/evening, and a "what to wear" tip (coat, jacket, umbrella…). Today is highlighted until 18:00, then tomorrow | Blue if you'll need an umbrella on the highlighted day, otherwise green (or off) |
-| 🗑️ **Bin day** | When the next collection is ("Tomorrow"), a wheelie bin in each colour going out with its name, and the collection after that. You enter each bin, its colour, how often it's collected and one collection date. It also has its own **reminder times** (e.g. Tuesdays 17:00–21:00): then the board switches to Bin day and the screen turns on, even outside the screen schedule. BOOT goes back to normal (the display that was showing, on its usual schedule); switching back to Bin day before that time ends keeps the screen on again | The colour of the bin going out (or off) |
+| 🗑️ **Bin day** | When the next collection is ("Tomorrow"), a wheelie bin in each colour going out with its name, and the collection after that. You enter each bin, its colour, how often it's collected and one collection date. To have it show by itself on collection eve, add a **moment** (below) | The colour of the bin going out (or off) |
 | ⏳ **Countdown** | Days until the next event in big numbers, with its name and date, and the two after it below. You add as many events as you like on the settings page (a name and a date); tick "Every year" for birthdays and holidays, other events drop off once they've passed | Lights up on the day of an event (or off) |
 | ⚽ **Football** | One or two favourite teams (searched by name on the settings page). Each team's next match: the two clubs' logos, the competition, the day and kick-off time, and the last result. While a team is playing, its live score and the minute instead (and the final score for a while after the whistle). With two teams, one row each | While playing: green winning, amber drawing, red losing (or off) |
 | 📜 **This day in history** | Something that happened on today's date: the year in big type, how long ago it was, and what happened. One of the events Wikipedia's editors pick for the day, a different one every few minutes (1, 2, 5 or 15) | Off |
@@ -30,6 +30,23 @@ It's made of two parts:
 Bus, tube, train, weather, bin day, countdown, football and history each have a **dark or light** screen, chosen
 in that display's settings (by default bus and trains are amber on black,
 tube and weather are light).
+
+**Moments:** times when one display takes over the screen, set in the
+**General** tab. You add your own (Tube status on weekdays 07:00–09:00, Bin
+day on Mondays 17:00–22:00), and there are automatic ones: Football on a
+favourite team's match day and again at kick-off, and Countdown on the day
+of an event. The rules:
+
+- During a moment, its display shows whenever the screen is on.
+- BOOT dismisses it until the screen next comes on, or a new moment starts
+  (so on match day you can move on in the morning, and Football is back at
+  kick-off).
+- When moments overlap, the newest shows first and BOOT steps back through
+  the others still on, then to your usual display. When the screen comes on
+  with several already on, all-day ones (match day, a birthday) go first.
+- Moments follow the screen schedule unless you tick **Turn the screen on**
+  (kick-off can turn it on too). Choosing that display again with BOOT
+  during the moment keeps the screen on.
 
 **Notes:** anyone the board is shared with can send a short note from the
 **Note** tab of its page ("Dinner's in the oven"). It takes over the screen in the

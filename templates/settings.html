@@ -314,30 +314,7 @@
             {% if folded %}</details>{% endif %}
           {% endfor %}
 
-          <p class="field-label" style="margin-top:16px">Reminder</p>
-          <p class="hint">At these times the screen turns on and shows Bin day, even outside the screen schedule (UK time). Pressing BOOT hides it until the time ends.</p>
-          {% for i in range(max_bin_windows) %}
-            {% set w = s.bins.windows[i] if i < s.bins.windows|length else none %}
-            {% set folded = i > 0 and not w %}
-            {% if folded %}<details class="more"><summary>+ Add another reminder time</summary>{% endif %}
-            <div class="window">
-              <div class="row">
-                <label class="field"><span>From</span>
-                  <input type="time" name="binwin{{ i }}_start" value="{{ w.start if w else '' }}"></label>
-                <label class="field"><span>Until</span>
-                  <input type="time" name="binwin{{ i }}_end" value="{{ w.end if w else '' }}"></label>
-              </div>
-              <div class="days" role="group" aria-label="Days for bin reminder {{ i + 1 }}">
-                {% for d in range(7) %}
-                  <label class="day">
-                    <input type="checkbox" name="binwin{{ i }}_days" value="{{ d }}" {% if w and d in w.days %}checked{% endif %}>
-                    <span>{{ day_names[d] }}</span>
-                  </label>
-                {% endfor %}
-              </div>
-            </div>
-            {% if folded %}</details>{% endif %}
-          {% endfor %}
+          <p class="hint" style="margin-top:14px">To have Bin day show by itself at set times (say Mondays 17:00–22:00), add a moment in General → Moments.</p>
           <label class="field" style="margin-top:14px">
             <span>LED</span>
             <select name="bins_led">
@@ -526,6 +503,54 @@
             <input type="number" name="wake_minutes" value="{{ s.general.wake_minutes }}" min="1" max="60">
           </label>
           <p class="note">When the screen is off, the BOOT button turns it on for this long. RST reboots the board, and the screen also shows for this long after a reboot.</p>
+        </section>
+
+        <section id="moments">
+          <h2>✨ Moments</h2>
+          <p class="hint" style="margin-top:0">Times when a display takes over. While a moment is on, its display shows whenever the screen is on. BOOT dismisses it until the screen next comes on, or a new moment starts. When moments overlap, the newest shows first and BOOT steps back through the others, then to your usual display.</p>
+          <input type="hidden" name="moments_shown" value="1">
+
+          <p class="field-label">At set times</p>
+          {% macro moment_row(i, t) %}
+            <div class="window mt-row">
+              <div class="row">
+                <label class="field"><span>Show</span>
+                  <select name="mt{{ i }}_display">
+                    {% for key, m in modes.items() %}<option value="{{ key }}" {% if t and t.display == key %}selected{% endif %}>{{ m.icon }} {{ m.name }}</option>{% endfor %}
+                  </select></label>
+              </div>
+              <div class="row">
+                <label class="field"><span>From</span>
+                  <input type="time" name="mt{{ i }}_start" value="{{ t.start if t else '' }}"></label>
+                <label class="field"><span>Until</span>
+                  <input type="time" name="mt{{ i }}_end" value="{{ t.end if t else '' }}"></label>
+              </div>
+              <div class="days" role="group" aria-label="Days for this moment">
+                {% for d in range(7) %}
+                  <label class="day">
+                    <input type="checkbox" name="mt{{ i }}_days" value="{{ d }}" {% if t and d in t.days %}checked{% endif %}>
+                    <span>{{ day_names[d] }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+              <div style="display:flex; align-items:center; gap:12px; margin-top:8px">
+                <label class="option" style="flex:1; margin:0"><input type="checkbox" name="mt{{ i }}_wake" value="1" {% if t and t.wake %}checked{% endif %}> Turn the screen on, even outside the schedule</label>
+                <button type="button" class="linkbtn mt-remove">Remove</button>
+              </div>
+            </div>
+          {% endmacro %}
+          <div id="mt-rows">
+            {% for t in s.moments.times %}{{ moment_row(loop.index0, t) }}{% endfor %}
+          </div>
+          <template id="mt-new">{{ moment_row("__i__", none) }}</template>
+          <button type="button" class="linkbtn" id="mt-add">+ Add a moment</button>
+          {% if not s.moments.times %}<p class="note">For example: Tube status on weekdays 07:00–09:00, or Bin day on Mondays 17:00–22:00 with the screen turned on.</p>{% endif %}
+
+          <p class="field-label" style="margin-top:16px">Automatic</p>
+          <label class="option"><input type="checkbox" name="moment_match_day" value="1" {% if s.moments.match_day %}checked{% endif %}> ⚽ Football on match day (when one of your teams plays)</label>
+          <label class="option"><input type="checkbox" name="moment_kick_off" value="1" {% if s.moments.kick_off %}checked{% endif %}> ⚽ Football again at kick-off, until full time</label>
+          <label class="option" style="margin-left:26px"><input type="checkbox" name="moment_kick_off_wake" value="1" {% if s.moments.kick_off_wake %}checked{% endif %}> and turn the screen on for it</label>
+          <label class="option"><input type="checkbox" name="moment_event_day" value="1" {% if s.moments.event_day %}checked{% endif %}> ⏳ Countdown on the day of an event (a birthday, Christmas)</label>
         </section>
 
         <section>
@@ -865,6 +890,25 @@
           const first = list.querySelector('button');
           if (first && !list.hidden) first.click();
         });
+      });
+    })();
+  </script>
+  <script>
+    // Moments at set times: add and remove rows.
+    (() => {
+      const rows = document.getElementById('mt-rows');
+      if (!rows) return;
+      let next = rows.children.length;
+      const wire = row => row.querySelector('.mt-remove').addEventListener('click', () => {
+        row.querySelectorAll('input[type=time]').forEach(i => { i.value = ''; });
+        row.querySelectorAll('input[type=checkbox]').forEach(i => { i.checked = false; });
+        row.hidden = true;
+      });
+      rows.querySelectorAll('.mt-row').forEach(wire);
+      document.getElementById('mt-add').addEventListener('click', () => {
+        rows.insertAdjacentHTML('beforeend', document.getElementById('mt-new').innerHTML.replaceAll('__i__', String(next++)));
+        wire(rows.lastElementChild);
+        rows.lastElementChild.querySelector('select').focus();
       });
     })();
   </script>

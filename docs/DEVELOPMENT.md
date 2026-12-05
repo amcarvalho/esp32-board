@@ -48,7 +48,8 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/forms.py` | Parsing and validating the settings form |
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
 | `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
-| `esp32board/bins.py` | Bin day: next collections, the reminder times and dismissing them |
+| `esp32board/bins.py` | Bin day: next collections |
+| `esp32board/moments.py` | Moments: displays taking over the screen (set times, match day, kick-off, event days), BOOT dismissing them, the order when they overlap |
 | `esp32board/countdown.py` | Countdown: days until the events entered on the settings page |
 | `esp32board/football.py` | Football: team search, next match / live score / result from ESPN's public API |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
@@ -182,11 +183,20 @@ changing anything on the settings page never needs a reflash.
 - Bin day (`mode: "bins"`) sends `items` (`name`, `colour` and `led` as
   `#RRGGBB`), `title` ("Tomorrow", "Wednesday", "Wed 9 Dec"), `date`,
   `next` ("Then General waste · Wed 9 Dec") and `note` when no bins are
-  set. During its reminder times (`bins.windows`) the reply is Bin day with
-  `screen: "on"` whatever the display and schedule; BOOT
-  (`/api/board/mode/next`) dismisses that until the time ends (in memory)
-  and goes back to the display showing (on to the next if that was Bin
-  day). Choosing Bin day again during the reminder time keeps the screen on.
+  set.
+- **Moments** (`moments.py`) change `mode` (shown, never saved as the
+  display showing) and can set `screen: "on"`; the board needs nothing
+  special. Each check-in calls `moments.check_in()`, which keeps per board
+  in memory whether the screen was on, when it came on, and the moments
+  dismissed since (cleared when it comes on). The order: newest first, a
+  moment already on when the screen came on counting from then, all-day ones
+  first among equals. BOOT (`/api/board/mode/next`) on a moment dismisses
+  every moment for that display and returns the next one's display, or the
+  display showing (or rotates on, when that is the dismissed display).
+  Choosing a display with a screen-on moment during it keeps the screen on.
+  Kick-off is found from the fixtures cache only while the screen is off
+  (no outside calls). Notes still come first. The old Bin day reminder
+  (`bins.windows`) is migrated into `moments.times` on load.
 - Countdown (`mode: "countdown"`) sends up to 3 `items`, soonest first
   (`name`, `days`, `when`: "Today" | "Tomorrow" | "23 days", `date`: "Fri
   25 Dec", with the year when it's next year), and `note` when there are
@@ -279,7 +289,8 @@ bus.stop_id / results / led_route / red_within / amber_within / theme ("dark" | 
 tube.layout (1|3) / lines[3] / led_slot
 train.crs / station / to_crs / to_station / platform ("" = whole station) / led ("next" | "off")
 weather.location {name, region, country, lat, lon} / switch_hour / rain_threshold / led
-bins.collections[] {name, colour, every (weeks), next (a collection date)} / windows[] (reminder times) / led ("colour" | "off")
+bins.collections[] {name, colour, every (weeks), next (a collection date)} / led ("colour" | "off")
+moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_off_wake / event_day
 countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)

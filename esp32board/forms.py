@@ -94,7 +94,6 @@ def _parse_form(form, current, allow_private=False):
 
     bins = s["bins"]
     if "bins_shown" in form:
-        bins["windows"] = _parse_windows(form, "binwin", bins_mod.MAX_BIN_WINDOWS, "Bin day reminder", errors)
         collections = []
         for i in range(bins_mod.MAX_BINS):
             name = " ".join(form.get(f"bin{i}_name", "").split())[:24]
@@ -257,6 +256,20 @@ def _parse_form(form, current, allow_private=False):
         if changed and photo_mod.immich_ready(photo) and photo_mod.immich_albums(photo) is None:
             errors.append("Couldn't connect to Immich with that address and API key.")
 
+    mom = s["moments"]
+    if "moments_shown" in form:
+        rows = sorted({int(m.group(1)) for k in form for m in [re.fullmatch(r"mt(\d{1,4})_(?:start|end)", k)] if m})
+        times = []
+        for n, i in enumerate(rows):
+            display = form.get(f"mt{i}_display", "")
+            found = _parse_windows(form, f"mt{i}_", 1, f"Moment {n + 1} ({MODES.get(display, {}).get('name', '?')})", errors,
+                                   index=False)
+            if found and display in MODES:
+                times.append({"display": display, **found[0], "wake": form.get(f"mt{i}_wake") == "1"})
+        mom["times"] = times
+        for key in ("match_day", "kick_off", "kick_off_wake", "event_day"):
+            mom[key] = form.get(f"moment_{key}") == "1"
+
     general = s["general"]
     screen = form.get("screen", general["screen"])
     if screen in ("always", "schedule"):
@@ -281,13 +294,15 @@ def _parse_form(form, current, allow_private=False):
     return s, errors
 
 
-def _parse_windows(form, prefix, count, title, errors):
-    """Time windows from fields <prefix><i>_start / _end / _days."""
+def _parse_windows(form, prefix, count, title, errors, index=True):
+    """Time windows from fields <prefix><i>_start / _end / _days (without
+    <i> when index is False: one window)."""
     windows = []
     for i in range(count):
-        start = form.get(f"{prefix}{i}_start", "").strip()
-        end = form.get(f"{prefix}{i}_end", "").strip()
-        days = sorted({int(d) for d in form.getlist(f"{prefix}{i}_days") if d.isdigit() and 0 <= int(d) <= 6})
+        p = f"{prefix}{i}" if index else prefix.rstrip("_")
+        start = form.get(f"{p}_start", "").strip()
+        end = form.get(f"{p}_end", "").strip()
+        days = sorted({int(d) for d in form.getlist(f"{p}_days") if d.isdigit() and 0 <= int(d) <= 6})
         if not start and not end:
             continue
         label = f"{title} {i + 1}" if count > 1 else title

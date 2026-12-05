@@ -41,7 +41,7 @@ MODES = {
     "bins": {
         "name": "Bin day",
         "icon": "🗑️",
-        "desc": "Which bins go out next, with its own reminder times",
+        "desc": "Which bins go out next",
     },
     "countdown": {
         "name": "Countdown",
@@ -181,15 +181,24 @@ DEFAULT_SETTINGS = {
         # Up to 4: {"name", "colour" (bins.COLOURS), "every" (weeks, 1-4),
         # "next" (a collection date, "YYYY-MM-DD"; the pattern runs from it)}.
         "collections": [],
-        # Reminder times: the screen turns on and shows Bin day, whatever
-        # the general schedule says (same format as general.windows).
-        "windows": [],
         # "colour": the LED in the colour of the bin going out next. "off".
         "led": "colour",
         "theme": "dark",
     },
+    "moments": {
+        # Times when a display takes over the screen (moments.py):
+        # {"display", "start", "end", "days" (as general.windows), "wake"
+        # (turn the screen on, even outside the schedule)}.
+        "times": [],
+        # Automatic ones: a favourite team's match day and its kick-off
+        # (which can turn the screen on), the day of a countdown event.
+        "match_day": True,
+        "kick_off": True,
+        "kick_off_wake": True,
+        "event_day": True,
+    },
     "countdown": {
-        # Up to 6: {"name", "date" ("YYYY-MM-DD"), "yearly" (comes round
+        # No limit: {"name", "date" ("YYYY-MM-DD"), "yearly" (comes round
         # every year, like a birthday)}.
         "events": [],
         # "today": the LED lights up on the day of an event. "off".
@@ -251,6 +260,8 @@ def normalize(saved):
         _fix_bins(settings["bins"])
         _fix_football(settings["football"])
         _fix_countdown(settings["countdown"])
+        _migrate_moments(settings["moments"], saved)
+        _fix_moments(settings["moments"])
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
         for mode in THEMED:
@@ -303,12 +314,40 @@ def _fix_football(cfg):
         cfg["led"] = "result"
 
 
+def _valid_time(t):
+    try:
+        h, m = t.split(":")
+        return len(h) == 2 and len(m) == 2 and 0 <= int(h) < 24 and 0 <= int(m) < 60
+    except (AttributeError, ValueError):
+        return False
+
+
+def _valid_window(w):
+    return (isinstance(w, dict) and _valid_time(w.get("start")) and _valid_time(w.get("end"))
+            and w["start"] != w["end"] and isinstance(w.get("days"), list) and w["days"]
+            and all(isinstance(d, int) and 0 <= d <= 6 for d in w["days"]))
+
+
+def _migrate_moments(cfg, saved):
+    """Bin day's own reminder times (bins.windows, before moments) become
+    Bin day moments that turn the screen on."""
+    if not isinstance(saved, dict) or "moments" in saved or not isinstance(saved.get("bins"), dict):
+        return
+    old = saved["bins"].get("windows")
+    if isinstance(old, list):
+        cfg["times"] = [{"display": "bins", "start": w["start"], "end": w["end"], "days": w["days"], "wake": True}
+                        for w in old if _valid_window(w)]
+
+
+def _fix_moments(cfg):
+    cfg["times"] = [t for t in cfg["times"] if _valid_window(t) and t.get("display") in MODES
+                    and isinstance(t.get("wake"), bool)]
+
+
 def _fix_bins(cfg):
-    """Drop malformed collections and reminder windows."""
+    """Drop malformed collections."""
     from .bins import valid_collection  # bins imports schedule, which imports this module
     cfg["collections"] = [c for c in cfg["collections"] if isinstance(c, dict) and valid_collection(c)][:4]
-    cfg["windows"] = [w for w in cfg["windows"] if isinstance(w, dict) and isinstance(w.get("start"), str)
-                      and isinstance(w.get("end"), str) and isinstance(w.get("days"), list)][:2]
     if cfg["led"] not in ("colour", "off"):
         cfg["led"] = "colour"
 
