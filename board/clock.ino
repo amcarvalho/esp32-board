@@ -5,7 +5,7 @@
 //   day from the server, and the sun (or moon) along an arc from sunrise to
 //   sunset (or back), with the date under it;
 // - weather: the time and date, today's weather icon (a moon after dark),
-//   the temperature now with the high and low, and a card with the summary.
+//   the temperature now with the high and low.
 // The server says which face, 24/12-hour, the date, and the brightness.
 // Part of the board sketch; shared state is declared in board.ino.
 
@@ -385,7 +385,7 @@ void drawWeatherClock(const struct tm &t) {
   gfx->getTextBounds(digits, 0, 0, &x1, &y1, &bw, &bh);
   int w = bw, lb = x1;
   gfx->getTextBounds("0", 0, 0, &x1, &y1, &bw, &bh);
-  const int timeTop = 18;
+  const int timeTop = 26;  // time and date centred in the space above the bottom row
   int base = timeTop + bh;
   gfx->setTextColor(ink);
   gfx->setCursor(left - lb, base);
@@ -408,37 +408,21 @@ void drawWeatherClock(const struct tm &t) {
     drawTextCentredY(gfx, FONT_ROW, date, left, base + 30, 16, B_DIM);
   }
 
-  gfx->drawFastVLine(WX_SPLIT, 18, 92, B_LINE);
+  gfx->drawFastVLine(WX_SPLIT, 28, 98, B_LINE);
 
   if (!haveWx) {
-    drawTextCentredY(gfx, FONT_MED, "No weather", WX_CX - 36, 50, 20, B_DIM);
+    drawTextCentredY(gfx, FONT_MED, "No weather", WX_CX - 36, 66, 20, B_DIM);
     return;
   }
   // Today's weather: the icon, the temperature now, the high and low.
-  drawSkyIcon(WX_CX, 38, 46);
+  drawSkyIcon(WX_CX, 48, 46);
   String now = wxHasNow ? String(wxNow) + "°" : String(wxHigh) + "°";
   gfx->setFont(FONT_X_TEMP);
   uint16_t cream = darkTheme ? gfx->color565(255, 240, 215) : gfx->color565(25, 30, 60);
-  drawTextCentredY(gfx, FONT_X_TEMP, now, WX_CX - textWidth(gfx, now) / 2 + 4, 66, 30, cream);
+  drawTextCentredY(gfx, FONT_X_TEMP, now, WX_CX - textWidth(gfx, now) / 2 + 4, 78, 30, cream);
   String range = "H " + String(wxHigh) + "°   L " + String(wxLow) + "°";
   gfx->setFont(FONT_PART);
-  drawTextCentredY(gfx, FONT_PART, range, WX_CX - textWidth(gfx, range) / 2, 100, 12, B_DIM);
-
-  // A card along the bottom: the summary and the chance of rain.
-  const int cardY = 120, cardH = 28;
-  gfx->fillRoundRect(10, cardY, SCREEN_WIDTH - 20, cardH, 8, COL_CARD);
-  String summary = wxSummary.length() ? wxSummary : String("Today");
-  String rain = String(wxRain) + "% rain";
-  gfx->setFont(FONT_PILL);
-  int rw = textWidth(gfx, rain);
-  // A small drop before the rain chance.
-  int rx = SCREEN_WIDTH - 22 - rw;
-  int dropX = rx - 9, dropY = cardY + cardH / 2;
-  gfx->fillCircle(dropX, dropY + 2, 3, ICON_DROP);
-  gfx->fillTriangle(dropX - 3, dropY + 1, dropX + 3, dropY + 1, dropX, dropY - 5, ICON_DROP);
-  drawTextCentredY(gfx, FONT_PILL, rain, rx, cardY, cardH, COL_TEXT);
-  String s = fitText(gfx, summary, dropX - 12 - 24);
-  drawTextCentredY(gfx, FONT_PILL, s, 24, cardY, cardH, COL_TEXT);
+  drawTextCentredY(gfx, FONT_PART, range, WX_CX - textWidth(gfx, range) / 2, 114, 12, B_DIM);
 }
 
 // Backlight brightness, 0 (off) to 100. Active-low: the PWM duty is the
