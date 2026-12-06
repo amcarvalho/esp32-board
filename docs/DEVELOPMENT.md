@@ -260,7 +260,15 @@ changing anything on the settings page never needs a reflash.
   cached 30 s; codes and team colours by surname from Jolpica's driver
   standings), until Jolpica has the official result. Firmware from
   1.0.103 draws it in place of the rest (two columns); older firmware
-  ignores it.
+  ignores it. Off-season (2 days after the last race, `f1._off_season`):
+  next season's calendar (`<year+1>.json`, cached 12 h) if it's out (its
+  round 1 weekend, title "2027 · Round 1 · …"), else `title` "2026 ·
+  Season over", no items, `note` "2027 calendar not out yet" and
+  `champion` (`season`, `name`, `surname`, `team`, `colour`, `points`,
+  `teams`: `name`, `colour`, `points`), drawn by firmware from 1.0.111
+  (older firmware shows the note). Standings are then the finished
+  season's ("2026 Drivers"). In January before the new calendar is out,
+  `current.json` is empty, so last year's is used.
 - Pollen (`mode: "air"`, named Air quality at first): `items` empty;
   `title` (the weather place), `pollen` (Grass, Trees, Weeds: `name`,
   `level` 0-4, `word`; null where it isn't forecast), `level` (the day's

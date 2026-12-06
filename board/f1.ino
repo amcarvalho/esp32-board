@@ -36,6 +36,67 @@ void drawF1Car(int x, int y) {
   }
 }
 
+// A gold trophy, 26 x 30 px from (x, y): a cup with handles, a stem and a base.
+void drawTrophy(int x, int y) {
+  uint16_t gold = gfx->color565(255, 195, 30), shade = gfx->color565(215, 145, 10);
+  uint16_t shine = gfx->color565(255, 240, 160), base = darkTheme ? gfx->color565(150, 95, 50) : gfx->color565(120, 70, 30);
+  gfx->drawCircle(x + 4, y + 8, 4, gold);                         // handles
+  gfx->drawCircle(x + 21, y + 8, 4, gold);
+  gfx->fillRect(x + 5, y, 16, 10, gold);                          // the cup
+  gfx->fillCircle(x + 13, y + 9, 8, gold);
+  gfx->fillRect(x + 5, y, 16, 1, shade);
+  gfx->drawFastVLine(x + 9, y + 2, 9, shine);                     // a shine
+  gfx->fillRect(x + 11, y + 17, 4, 5, shade);                     // the stem
+  gfx->fillRect(x + 7, y + 22, 12, 3, gold);
+  gfx->fillRect(x + 4, y + 25, 18, 5, base);                      // the base
+}
+
+// Off-season: the champions of the season just finished.
+void drawF1Champion(JsonObject c, const String &note) {
+  uint16_t gold = darkTheme ? gfx->color565(255, 200, 0) : gfx->color565(200, 140, 0);
+  const int x0 = 10, tx = 46, w = F1_SPLIT - 10 - tx;
+  drawTrophy(x0 + 2, F1_HEAD_H + 10);
+  String head = String((const char *)(c["season"] | "")) + " CHAMPION";
+  drawTextCentredY(gfx, FONT_PILL_SM, head, tx, F1_HEAD_H + 6, 14, gold);
+  // The full name if it fits, a size smaller if that fits, else the surname.
+  String name = c["name"] | "";
+  const uint8_t *font = FONT_BIG;
+  gfx->setFont(font);
+  if (textWidth(gfx, name) > w) {
+    font = FONT_ROW;
+    gfx->setFont(font);
+    if (textWidth(gfx, name) > w && String((const char *)(c["surname"] | "")).length()) {
+      name = c["surname"] | "";
+      font = FONT_BIG;
+      gfx->setFont(font);
+    }
+  }
+  drawTextCentredY(gfx, font, fitText(gfx, name, w), tx, F1_HEAD_H + 20, 22, B_TEXT);
+  String team = c["team"] | "", pts = String((const char *)(c["points"] | "")) + " pts";
+  gfx->fillRect(tx, F1_HEAD_H + 46, 3, 11, hexColour(c["colour"] | ""));
+  gfx->setFont(FONT_SMALL);
+  String line = team.length() ? team + "  \xC2\xB7  " + pts : pts;
+  drawTextCentredY(gfx, FONT_SMALL, fitText(gfx, line, w - 8), tx + 8, F1_HEAD_H + 44, 14, B_DIM);
+
+  JsonObject t = c["teams"];
+  int y = F1_HEAD_H + 68;
+  gfx->drawFastHLine(x0, y, F1_SPLIT - 20, B_LINE);
+  if (!t.isNull()) {
+    drawTextCentredY(gfx, FONT_SMALL, "TEAMS' CHAMPION", x0, y + 5, 12, B_DIM);
+    gfx->fillRect(x0, y + 22, 3, 12, hexColour(t["colour"] | ""));
+    String tn = t["name"] | "", tp = String((const char *)(t["points"] | "")) + " pts";
+    gfx->setFont(FONT_SMALL);
+    int tpw = textWidth(gfx, tp);
+    drawTextCentredY(gfx, FONT_SMALL, tp, F1_SPLIT - 10 - tpw, y + 20, 16, B_DIM);
+    gfx->setFont(FONT_PILL);
+    drawTextCentredY(gfx, FONT_PILL, fitText(gfx, tn, F1_SPLIT - 20 - tpw - 16), x0 + 8, y + 20, 16, B_TEXT);
+  }
+  if (note.length()) {
+    gfx->setFont(FONT_SMALL);
+    drawTextCentredY(gfx, FONT_SMALL, fitText(gfx, note, F1_SPLIT - 20), x0, BOTTOM_ROW_Y - 18, 14, B_DIM);
+  }
+}
+
 void drawStandings(JsonArray rows, const String &title) {
   const int x = F1_SPLIT + 10, w = SCREEN_WIDTH - 8 - x;
   drawTextCentredY(gfx, FONT_SMALL, title, x, F1_HEAD_H + 4, 12, B_DIM);
@@ -126,6 +187,7 @@ void showF1(JsonObject doc) {
   serializeJson(doc["items"], key);
   serializeJson(doc["next"], key);
   serializeJson(doc["standings"], key);
+  serializeJson(doc["champion"], key);
   key += String(doc["title"] | "") + String(doc["note"] | "");
   if (key == f1Key) return;  // already on screen
   f1Key = key;
@@ -146,7 +208,9 @@ void showF1(JsonObject doc) {
   }
   String note = doc["note"] | "";
   JsonArray items = doc["items"].as<JsonArray>();
-  if (items.size() == 0) {
+  if (items.size() == 0 && !doc["champion"].isNull()) {
+    drawF1Champion(doc["champion"].as<JsonObject>(), note);
+  } else if (items.size() == 0) {
     drawTextCentredY(gfx, FONT_ROW, note.length() ? note : String("No races"), 10, 60, 30, B_TEXT);
   } else if (String(doc["layout"] | "") == "result") {
     drawF1Result(items);

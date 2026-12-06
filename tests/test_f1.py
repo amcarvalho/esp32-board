@@ -16,8 +16,8 @@ from esp32board import clock, f1, moments, settings
 from test_settings import AUTH, BOARD, PAGE, FakeTfl, _form, client, fresh  # noqa: F401
 
 
-def race(rnd, name, day, hour, quali_day):
-    return {"round": str(rnd), "raceName": name, "date": day, "time": f"{hour:02d}:00:00Z",
+def race(rnd, name, day, hour, quali_day, season="2026"):
+    return {"season": season, "round": str(rnd), "raceName": name, "date": day, "time": f"{hour:02d}:00:00Z",
             "FirstPractice": {"date": quali_day, "time": "09:30:00Z"},
             "Qualifying": {"date": quali_day, "time": "14:00:00Z"}}
 
@@ -27,7 +27,7 @@ SEASON = {"MRData": {"RaceTable": {"Races": [
     race(23, "Abu Dhabi Grand Prix", "2026-12-06", 13, "2026-12-05"),
 ]}}}
 DRIVERS = {"MRData": {"StandingsTable": {"StandingsLists": [{"DriverStandings": [
-    {"position": "1", "points": "427", "Driver": {"code": "ANT", "familyName": "Antonelli"},
+    {"position": "1", "points": "427", "Driver": {"code": "ANT", "givenName": "Andrea Kimi", "familyName": "Antonelli"},
      "Constructors": [{"constructorId": "mercedes"}]},
     {"position": "2", "points": "316", "Driver": {"code": "VER", "familyName": "Verstappen"},
      "Constructors": [{"constructorId": "red_bull"}]},
@@ -60,8 +60,9 @@ def espn(state="in", lap=31, order=("Verstappen", "Hülkenberg", "Antonelli", "N
 
 
 class FakeJolpica:
-    def __init__(self, last=(22, "Qatar Grand Prix"), fail=False, espn=None):
+    def __init__(self, last=(22, "Qatar Grand Prix"), fail=False, espn=None, next_season=None, current=None):
         self.last, self.fail, self.calls, self.espn = last, fail, [], espn
+        self.next_season, self.current = next_season, current
 
     def __call__(self, url, params=None, headers=None, timeout=None):
         self.calls.append(url)
@@ -74,8 +75,11 @@ class FakeJolpica:
             resp.json.return_value = self.espn or {"events": []}
             return resp
         path = url[len(f1.BASE) + 1:]
-        resp.json.return_value = {"current.json": SEASON, "current/driverStandings.json": DRIVERS,
-                                  "current/constructorStandings.json": TEAMS,
+        empty = {"MRData": {"RaceTable": {"Races": []}}}
+        resp.json.return_value = {"current.json": self.current or SEASON, "2026.json": SEASON,
+                                  "2027.json": self.next_season or empty,
+                                  "current/driverStandings.json": DRIVERS, "2026/driverStandings.json": DRIVERS,
+                                  "current/constructorStandings.json": TEAMS, "2026/constructorStandings.json": TEAMS,
                                   "current/last/results.json": results(*self.last)}[path]
         return resp
 
@@ -131,7 +135,33 @@ def test_after_the_last_race_waits_for_its_result():
     f1._CACHE.clear()
     found = get(at(6, 16), FakeJolpica(last=(23, "Abu Dhabi Grand Prix")))
     assert found["title"] == "Abu Dhabi Grand Prix · Result"
-    assert get(at(20, 12), FakeJolpica(last=(23, "Abu Dhabi Grand Prix")))["layout"] == "result"  # season over
+    assert get(at(8, 12), FakeJolpica(last=(23, "Abu Dhabi Grand Prix")))["layout"] == "result"  # two days on
+
+
+def test_off_season_shows_the_champions():
+    found = get(at(9, 12), FakeJolpica(last=(23, "Abu Dhabi Grand Prix")))
+    assert found["title"] == "2026 · Season over" and found["items"] == []
+    assert found["note"] == "2027 calendar not out yet"
+    assert found["champion"] == {"season": "2026", "name": "Andrea Kimi Antonelli", "team": "",
+                                 "colour": f1.TEAMS["mercedes"][0], "points": "427", "surname": "Antonelli",
+                                 "teams": {"name": "Mercedes", "colour": f1.TEAMS["mercedes"][0], "points": "700"}}
+    assert found["standings_title"] == "2026 Drivers" and found["standings"][0]["code"] == "ANT"
+
+
+def test_off_season_counts_down_to_next_season():
+    following = {"MRData": {"RaceTable": {"Races": [
+        race(1, "Australian Grand Prix", "2027-03-14", 4, "2027-03-13", season="2027")]}}}
+    found = get(at(20, 12), FakeJolpica(last=(23, "Abu Dhabi Grand Prix"), next_season=following))
+    assert found["title"] == "2027 · Round 1 · Australian Grand Prix" and "champion" not in found
+    assert found["next"]["label"] == "Practice 1" and found["next"]["when"].startswith("in 82d")
+    assert found["standings_title"] == "2026 Drivers"
+
+
+def test_new_year_before_the_calendar_is_out():
+    empty = {"MRData": {"RaceTable": {"Races": []}}}
+    found = get(datetime(2027, 1, 5, 12, tzinfo=clock.LOCAL_TZ),
+                FakeJolpica(last=(23, "Abu Dhabi Grand Prix"), current=empty))
+    assert found["title"] == "2026 · Season over" and found["champion"]["points"] == "427"
 
 
 def test_team_standings():

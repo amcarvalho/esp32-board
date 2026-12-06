@@ -4,6 +4,10 @@ couple of days after it, with the championship standings beside. During a
 race, the running order and the lap (sent as "live"), and the finishing
 order until the official result is in.
 
+Off-season (two days after the last race): the champions and the final
+standings, then, once the next season's calendar is out, its first race
+weekend with a countdown.
+
 Data: Jolpica (the keyless successor to the Ergast API), cached: the
 season calendar 12 hours (also looked up while the screen is off, at most
 that often, when the race-start moment is on), results and standings 30
@@ -79,10 +83,10 @@ def _when(d):
         return None
 
 
-def calendar(fetch=True):
-    """The season's races: [{"round", "name", "sessions": [{"label", "start",
-    "end"}] in order, the race last}], or None."""
-    data = _get("current.json", CALENDAR_TTL, fetch)
+def calendar(fetch=True, season="current"):
+    """The season's races: [{"round", "name", "season", "sessions": [{"label",
+    "start", "end"}] in order, the race last}], or None."""
+    data = _get(f"{season}.json", CALENDAR_TTL, fetch)
     if not data:
         return None
     races = []
@@ -97,7 +101,8 @@ def calendar(fetch=True):
             continue
         sessions.sort(key=lambda s: s["start"])
         sessions.append({"label": "Race", "start": start, "end": start + timedelta(minutes=RACE_LENGTH)})
-        races.append({"round": r.get("round", ""), "name": r.get("raceName", ""), "sessions": sessions})
+        races.append({"round": r.get("round", ""), "name": r.get("raceName", ""), "season": str(r.get("season", "")),
+                      "sessions": sessions})
     return races
 
 
@@ -123,8 +128,8 @@ def _countdown(delta):
     return f"in {days}d {hours}h"
 
 
-def _standings(kind):
-    path = "current/constructorStandings.json" if kind == "teams" else "current/driverStandings.json"
+def _standings(kind, season="current"):
+    path = f"{season}/constructorStandings.json" if kind == "teams" else f"{season}/driverStandings.json"
     data = _get(path, RESULTS_TTL)
     try:
         table = data["StandingsTable"]["StandingsLists"][0]
@@ -161,6 +166,29 @@ def _result():
 def _fold(s):
     s = unicodedata.normalize("NFKD", s or "")
     return "".join(c for c in s if not unicodedata.combining(c)).encode("ascii", "ignore").decode()
+
+
+def _champion(season):
+    """A finished season's champions: {"season", "name", "surname", "team",
+    "colour", "points", "teams": {"name", "colour", "points"}}, or None."""
+    try:
+        d = _get(f"{season}/driverStandings.json", RESULTS_TTL)["StandingsTable"]["StandingsLists"][0]["DriverStandings"][0]
+    except (TypeError, KeyError, IndexError):
+        return None
+    team = (d.get("Constructors") or [{}])[-1]
+    driver = d.get("Driver", {})
+    out = {"season": str(season), "name": _fold(f'{driver.get("givenName", "")} {driver.get("familyName", "")}').strip(),
+           "team": _fold(team.get("name", "")), "colour": TEAMS.get(team.get("constructorId"), ("#9AA0A6",))[0],
+           "points": d.get("points", ""), "surname": _fold(driver.get("familyName", ""))}
+    try:
+        t = _get(f"{season}/constructorStandings.json", RESULTS_TTL)["StandingsTable"]["StandingsLists"][0][
+            "ConstructorStandings"][0]
+        c = t.get("Constructor", {})
+        out["teams"] = {"name": _fold(c.get("name", "")), "colour": TEAMS.get(c.get("constructorId"), ("#9AA0A6",))[0],
+                        "points": t.get("points", "")}
+    except (TypeError, KeyError, IndexError):
+        pass
+    return out
 
 
 def _drivers():
@@ -248,7 +276,8 @@ def _live(races, now, result_round):
 
 def get_f1(settings, now=None):
     """{"layout": "weekend" | "result", "title", "items", "next", "standings",
-    "standings_title", "note"} for the board."""
+    "standings_title", "note"} for the board; off-season also "champion"
+    (until the next season's calendar is out)."""
     now = now or clock.local_now()
     kind = settings["f1"]["standings"]
     out = {"layout": "weekend", "title": "Formula 1", "items": [], "standings": _standings(kind),
@@ -257,6 +286,8 @@ def get_f1(settings, now=None):
     if races is None:
         out["note"] = "Couldn't reach the F1 results just now"
         return out
+    if not races:  # a new year before its calendar is out: last season's
+        races = calendar(season=str(now.year - 1)) or []
     live = _live(races, now, (_result() or {}).get("round") if any(
         r["sessions"][-1]["start"] - LIVE_FROM <= now < r["sessions"][-1]["start"] + LIVE_UNTIL for r in races) else None)
     if live:
@@ -264,17 +295,23 @@ def get_f1(settings, now=None):
     upcoming = [r for r in races if r["sessions"][-1]["end"] > now]
     done = [r for r in races if r["sessions"][-1]["end"] <= now]
     just_raced = done and now - done[-1]["sessions"][-1]["end"] < RESULT_FOR
-    if not upcoming or just_raced:
+    if just_raced:
         result = _result()
-        if result and done and result["round"] == done[-1]["round"]:
+        if result and result["round"] == done[-1]["round"]:
             out.update(layout="result", items=result["items"], title=f'{result["name"]} · Result')
             return out
-        if not upcoming:  # the season's over (or its last result isn't in yet)
-            out["note"] = "Results on their way" if just_raced else "No more races this season"
+        if not upcoming:  # the season's last result isn't in yet
+            out["note"] = "Results on their way"
             return out
         # Just raced, results not in yet: the next weekend meanwhile.
-    race = upcoming[0]
-    out["title"] = f'Round {race["round"]} · {race["name"]}'
+    elif not upcoming:
+        return _off_season(out, done[-1]["season"] if done else "", kind, now)
+    return _weekend(out, upcoming[0], now)
+
+
+def _weekend(out, race, now, prefix=""):
+    """The race weekend: every session, and a countdown to the next."""
+    out["title"] = f'{prefix}Round {race["round"]} · {race["name"]}'
     nxt = None
     for s in race["sessions"]:
         state = "done" if s["end"] <= now else "live" if s["start"] <= now else "later"
@@ -285,6 +322,27 @@ def get_f1(settings, now=None):
                              "state": state})
     out["next"] = {"label": LONG_NAMES.get(nxt["label"], nxt["label"]),
                    "when": "Live now" if nxt["start"] <= now else _countdown(nxt["start"] - now)}
+    return out
+
+
+def _off_season(out, season, kind, now):
+    """After the last race's two days: the next season's first weekend if
+    its calendar is out, else the champions; the finished season's final
+    standings beside either."""
+    if not season.isdigit():
+        out["note"] = "No more races this season"
+        return out
+    following = str(int(season) + 1)
+    out["standings"] = _standings(kind, season)
+    out["standings_title"] = f'{season} {"Teams" if kind == "teams" else "Drivers"}'
+    upcoming = [r for r in calendar(season=following) or [] if r["sessions"][-1]["end"] > now]
+    if upcoming:
+        return _weekend(out, upcoming[0], now, prefix=f"{following} · ")
+    out["title"] = f"{season} · Season over"
+    out["note"] = f"{following} calendar not out yet"  # what boards before 1.0.111 show
+    champion = _champion(season)
+    if champion:
+        out["champion"] = champion
     return out
 
 
