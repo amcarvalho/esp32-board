@@ -29,12 +29,13 @@ It's made of two parts:
 | ⚽ **Football** | One or two favourite teams (searched by name on the settings page). Each team's next match: the two clubs' logos, the competition, the day and kick-off time, and the last result. While a team is playing, its live score and the minute instead (and the final score for a while after the whistle). With two teams, one row each, the sooner match on top. Hold BOOT for the league table of each favourite team's league in turn (the whole table in two columns, top half on the left: position, matches played and points, your team in its colour, marks for the European and relegation places), then back to the matches | While playing: green winning, amber drawing, red losing (or off). When anyone scores, both LEDs flash in the scoring club's colour for 10 seconds |
 | 🏎️ **Formula 1** | A little race car in the top corner. The next race weekend: every session in UK time (finished ones greyed, the next one marked) and a big countdown to the next ("in 21h 47m", "Live now"). During a race, the whole running order in two columns (position, team colour, driver) with the lap, updated about every 30 seconds, and the finishing order until the official result is in (ESPN). For two days after a race, its top five with gaps and team colours. After the season's last race: a gold trophy with the drivers' and teams' champions beside the final standings, then, once next season's calendar is out, a countdown to its first race. The championship standings (drivers or teams) on the right | Green while a session is on (or off) |
 | 📈 **Investments** | Your Trading 212 account (Invest or Stocks ISA). Left: what it's worth (holdings plus cash), its return in £ and %, today's change, and the cash. Right: the four biggest holdings, each with its return, value and share of the account. Tick "Hide amounts" for percentages only. Needs a read-only Trading 212 API key (see below); not in the BOOT rotation until you tick it | Green when up today, red when down (or off) |
+| 🏃 **Running** | Your runs from Garmin Connect (road, trail and treadmill): distance and moving time this week (from Monday), this month and this year, in three cards. Needs a Garmin personal API key (see below); not in the BOOT rotation until you tick it | Off |
 | 📜 **This day in history** | Something that happened on today's date: the year in big type, how long ago it was, and what happened. One of the events Wikipedia's editors pick for the day, a different one every few minutes (1, 2, 5 or 15) | Off |
 | 🧩 **Riddle of the day** | A classic riddle in the biggest type that fits, a new one each day, from over 300; none comes back until the board has shown them all. Hold BOOT for the answer, and hold it again for another riddle | Off |
 | ⏰ **Clock** | Two faces. **Digits:** big gradient digits with a blinking colon, the date, and a thin bar filling up over each minute. **Words:** the time in words ("almost half past / one") in serif type, a cheeky line for the time of day ("Kettle on?", "Friday. Finally.", "Big day: Sam" on a countdown event day), and the sun or moon travelling an arc from sunrise to sunset at the board's location. **Weather:** the time and date on the left; on the right today's weather icon (a moon after dark), and the temperature now with the high and low (at the board's location). For a bedroom or the night. 24- or 12-hour, and the screen can be dimmed (full, 50%, 25% or 10%) while it shows. Add a moment (say Clock every day 22:00–07:00) to have it show by itself | Off |
 | 🖼️ **Photo** | A photo from Immich: "on this day" in past years (or a favourite), a random favourite, or a random photo from an album. Changes every 30 seconds by default | Off |
 
-Bus, tube, train, weather, pollen, sky tonight, ISS passes, bin day, countdown, football, Formula 1, investments, history, riddles and the clock each have a **dark or light** screen, chosen
+Bus, tube, train, weather, pollen, sky tonight, ISS passes, bin day, countdown, football, Formula 1, investments, running, history, riddles and the clock each have a **dark or light** screen, chosen
 in that display's settings (by default bus and trains are amber on black,
 tube and weather are light).
 
@@ -250,14 +251,32 @@ public API, with a key only the board's owner can enter:
   (so deposits, buys and sells don't count); after a server restart it
   starts again from then ("Since 10:42"). It's not financial advice.
 
+### Running (Garmin Connect)
+
+The Running display adds up your runs through Garmin Connect's Personal
+API, with a key only the board's owner can enter:
+
+- In Garmin Connect on the web, open Settings › Personal API Key and
+  create a key (it's shown once). Paste it in the board's Running
+  settings. It's checked with Garmin, stored encrypted, never shown again
+  (only its last 4 characters), never logged, and sent only to Garmin.
+  The Personal API is read-only.
+- Garmin's keys expire (you choose 30 days to a year; Garmin emails a
+  week before). When it does, the screen says so: make a new key and
+  paste it.
+- Making someone else the owner, or removing the board, deletes it; it
+  isn't kept for copying settings to another board either.
+- The server asks Garmin at most every 15 minutes, and only while the
+  display is on the screen.
+
 ### Giving a board away
 
 - **To someone you've shared it with:** on its General tab, **Make
   owner**. You stay on as someone it's shared with (remove yourself if
   you like).
 - **To anyone else:** **Remove this board** on its General tab. It
-  forgets its settings, the people it was shared with and your Immich and
-  Trading 212 keys,
+  forgets its settings, the people it was shared with and your Immich,
+  Trading 212 and Garmin keys,
   and shows a pairing screen. Then hold BOOT for 10 seconds so it forgets
   your Wi-Fi too.
 - **A board you got second-hand,** still showing someone else's display:

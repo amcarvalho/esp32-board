@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, air, bins, invest, iss, sky, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
+from . import accounts, air, bins, garmin, invest, iss, sky, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -309,6 +309,7 @@ def forget_board(board_id, why):
     gone = boards.delete(board_id, why)
     photo.forget(board_id)
     invest.forget(board_id)
+    garmin.forget(board_id)
     preview.forget(board_id)
     return gone
 
@@ -379,6 +380,8 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         immich_key_hint=secretbox.hint(cfg["immich_key"]),
         invest_key_hint=secretbox.hint(settings["invest"]["key"]) if is_owner else "",
         invest_ready=invest.ready(settings["invest"]),
+        garmin_key_hint=secretbox.hint(settings["running"]["key"]) if is_owner else "",
+        garmin_ready=garmin.ready(settings["running"]),
         preview_has_image=preview_state(board_id)["png"] is not None,
         preview_taken_at=preview_state(board_id)["taken_at"],
         preview_status=preview_status_body(board_id),
@@ -482,6 +485,7 @@ def copy_settings(board_id):
         saved = None
     save_settings(board_id, normalize(saved))
     invest.forget(board_id)
+    garmin.forget(board_id)
     photo.forget(board_id)  # start the photo display afresh with the new album
     return redirect(url_for("board_page", board_id=board_id, saved=1))
 
@@ -610,12 +614,13 @@ def make_owner(board_id, user_id):
     board_for_person(board_id, owner_only=True)
     if not boards.make_owner(board_id, user_id):
         abort(404)
-    # The Trading 212 key was the old owner's: it goes with them.
+    # The Trading 212 and Garmin keys were the old owner's: they go with them.
     s = load_settings(board_id)
-    if s["invest"]["key"] or s["invest"]["secret"]:
-        s["invest"]["key"] = s["invest"]["secret"] = ""
+    if s["invest"]["key"] or s["invest"]["secret"] or s["running"]["key"]:
+        s["invest"]["key"] = s["invest"]["secret"] = s["running"]["key"] = ""
         save_settings(board_id, s)
     invest.forget(board_id)
+    garmin.forget(board_id)
     return redirect(url_for("board_page", board_id=board_id, saved=1))
 
 
@@ -628,6 +633,7 @@ def remove_board(board_id):
     boards.release(board_id)
     photo.forget(board_id)
     invest.forget(board_id)
+    garmin.forget(board_id)
     preview.forget(board_id)
     return render_template(
         "message.html", heading="Board removed",
@@ -812,6 +818,11 @@ def api_display():
         found = invest.get_invest(board_id, settings)
         body["led"] = invest.invest_led(found, settings)
         body.update(found)
+    elif settings["mode"] == "running":
+        # Also "title", "unit" and "note"; items are this week, month and
+        # year: {"label", "distance", "time"}.
+        body.update(garmin.get_running(board_id, settings))
+        body["led"] = "off"
     elif settings["mode"] == "riddle":
         # Also "title" and "hint"; items[0]["answer"] once BOOT was held.
         body.update(riddle.get_riddle(board_id))

@@ -217,7 +217,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_F1, MODE_INVEST, MODE_HISTORY, MODE_RIDDLE, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_F1, MODE_INVEST, MODE_RUNNING, MODE_HISTORY, MODE_RIDDLE, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -410,6 +410,7 @@ String skyKey;        // what's on screen, to redraw only on change
 bool skyRed = false;  // night vision: red on black (Sky tonight and ISS passes)
 String issKey;        // ISS passes on screen
 String investKey;     // Investments on screen
+String runningKey;    // Running on screen
 const int K_CARD_Y = 3, K_CARD_H = 148, K_CARD_W = 154, K_PAD = 7;  // their two cards
 uint16_t K_BG, K_CARD, K_SHADOW, K_TEXT, K_DIM, K_LINE, K_GOOD, K_WARN, K_BAD, K_CLOUD, K_MOON;
 

@@ -578,6 +578,25 @@
           <p class="note">Updated every minute while it's on the screen. "Today" is the change since the first look of the day, so deposits and trades don't count. Not financial advice.</p>
         </section>
 
+        <section data-for="running" id="running">
+          <h2>🏃 Running</h2>
+{{ theme_picker("running") }}
+          <p class="note" style="margin-top:0">Your runs from Garmin Connect (road, trail and treadmill): distance and moving time this week (from Monday), this month and this year.</p>
+          {% if is_owner %}
+          <input type="hidden" name="running_shown" value="1">
+          <p class="hint">In Garmin Connect on the web, open Settings › Personal API Key, create a key and paste it here. It's read-only, stored encrypted, never shown again, and deleted if you remove the board or hand it to someone else. Only you, the owner, see this. Garmin's keys expire (after up to a year): paste the new one when you make it.</p>
+          <label class="field">
+            <span>Personal API key</span>
+            <input type="password" name="running_key" value="" autocomplete="off"
+                   placeholder="{{ '••••' + garmin_key_hint + ' (leave blank to keep)' if garmin_key_hint else 'Paste the API key' }}">
+          </label>
+          {% if garmin_ready %}<label class="option"><input type="checkbox" name="running_remove" value="1"> Delete the stored key</label>{% endif %}
+          {% else %}
+          <p class="hint">{{ "Connected to Garmin Connect." if garmin_ready else "Not connected yet." }} Only the board's owner can add or change the Garmin key.</p>
+          {% endif %}
+          <p class="note">Updated every 15 minutes while it's on the screen.</p>
+        </section>
+
         <section data-for="riddle">
           <h2>🧩 Riddle of the day</h2>
 {{ theme_picker("riddle") }}

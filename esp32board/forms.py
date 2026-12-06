@@ -337,6 +337,22 @@ def _parse_form(form, current, allow_private=False, owner=True):
             if problem:
                 errors.append(f"Trading 212: {problem}.")
 
+    # Garmin Connect (owner only): the personal API key (blank keeps it).
+    if owner and "running_shown" in form:
+        from . import garmin as garmin_mod
+        run = s["running"]
+        new_key = form.get("running_key", "").strip()
+        if form.get("running_remove") == "1":
+            run["key"] = ""
+        elif new_key:
+            if len(new_key) > 4000 or any(c.isspace() for c in new_key):
+                errors.append("That doesn't look like a Garmin personal API key.")
+            else:
+                run["key"] = secretbox.encrypt(new_key)
+                problem = garmin_mod.check(run)
+                if problem:
+                    errors.append(f"Garmin: {problem}.")
+
     mom = s["moments"]
     if "moments_shown" in form:
         rows = sorted({int(m.group(1)) for k in form for m in [re.fullmatch(r"mt(\d{1,4})_(?:start|end)", k)] if m})

@@ -78,6 +78,11 @@ MODES = {
         "icon": "📈",
         "desc": "Your Trading 212 account: its value, return, today's change and biggest holdings",
     },
+    "running": {
+        "name": "Running",
+        "icon": "🏃",
+        "desc": "Your Garmin runs: distance and time this week, this month and this year",
+    },
     "history": {
         "name": "This day in history",
         "icon": "📜",
@@ -142,7 +147,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "f1", "invest", "history",
+THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "f1", "invest", "running", "history",
           "riddle", "clock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
@@ -163,7 +168,7 @@ DEFAULT_SETTINGS = {
         "wake_minutes": 5,
         # Displays the BOOT button rotates through (in MODES order). The
         # one showing ("mode") is always one of these.
-        "displays": [m for m in MODES if m != "invest"],  # it needs a key first
+        "displays": [m for m in MODES if m not in ("invest", "running")],  # they need a key first
         # Displays that existed when these settings were last saved: one
         # added since joins the rotation by itself (_add_new_displays).
         "known_displays": list(MODES),
@@ -292,6 +297,11 @@ DEFAULT_SETTINGS = {
         "hide": False,
         # "today": LED green when up today, red when down. "off".
         "led": "today",
+        "theme": "dark",
+    },
+    "running": {
+        # Garmin Connect: the personal API key, encrypted (secretbox).
+        "key": "",
         "theme": "dark",
     },
     "riddle": {
@@ -464,7 +474,7 @@ def _valid_location(loc):
 # Settings saved before known_displays was added knew every display but these.
 _BEFORE_KNOWN = ("iss",)
 # New displays that need setting up first don't join the rotation by themselves.
-_NOT_AUTO = ("invest",)
+_NOT_AUTO = ("invest", "running")
 
 
 def _add_new_displays(general, saved):

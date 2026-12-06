@@ -42,9 +42,10 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   `preview.state`). Board endpoints use `@board_api`; owner pages use
   `@signed_in` plus `board_for_person()` (404 for boards you can't open).
 - **Never store secrets in plain text:** board secrets as SHA-256, Immich
-  and Trading 212 keys via `secretbox`; never render a stored key back
-  (only `hint`), never log one. Only the owner sets the Trading 212 key;
-  it's cleared on Make owner / Remove and never copied between boards.
+  Trading 212 and Garmin keys via `secretbox`; never render a stored key back
+  (only `hint`), never log one. Only the owner sets the Trading 212 and
+  Garmin keys; they're cleared on Make owner / Remove and never copied
+  between boards.
   The Resend API key lives in the server's `.env`, never in git.
 - **Settings must load old files.** `settings.load_settings()` merges over
   `DEFAULT_SETTINGS`; add migrations (see `_migrate_tube`, `_fix_displays`)
@@ -58,7 +59,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   version, run the tests.
 - **One gunicorn worker only** (threads are fine): state such as the
   current photo, caches, the latest screenshot, the board's last
-  check-in, dismissed moments, auto-rotate positions, the last football scores sent, the football table on show, whether a riddle's answer is showing and the day's first look at a Trading 212 account live in memory. Shared dicts are mutated in place; keep it
+  check-in, dismissed moments, auto-rotate positions, the last football scores sent, the football table on show, whether a riddle's answer is showing the day's first look at a Trading 212 account and Garmin access tokens live in memory. Shared dicts are mutated in place; keep it
   that way.
 - **No outside calls while the screen is off** (exceptions: favourite
   teams' fixtures and, with the F1 race moment ticked, the F1 calendar, each
@@ -66,7 +67,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   screen on; with the ISS moment ticked, the ISS orbit at most every 12
   hours and, only around a pass, the cloud forecast at most every 3 hours),
   and keep every TfL / National Rail / Open-Meteo / Immich /
-  ESPN / Wikipedia / Jolpica / CelesTrak / Trading 212 call behind a cache.
+  ESPN / Wikipedia / Jolpica / CelesTrak / Trading 212 / Garmin call behind a cache.
 - **Tests for server changes:** use the `fresh` (empty server) or `client`
   (registered, paired board `BOARD` with its owner signed in) fixtures,
   board requests with `headers=AUTH`, owner pages under `PAGE`; fake HTTP

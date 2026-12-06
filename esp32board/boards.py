@@ -206,16 +206,20 @@ def _keep_for_owner(conn, board_id):
 
 
 def without_invest_key(text):
-    """Settings JSON without the Trading 212 key and secret: they aren't
-    kept after a board goes, nor copied to another board."""
+    """Settings JSON without the owner's own keys (Trading 212's key and
+    secret, the Garmin key): they aren't kept after a board goes, nor
+    copied to another board."""
     try:
         saved = json.loads(text)
     except (TypeError, ValueError):
         return text
-    if isinstance(saved, dict) and isinstance(saved.get("invest"), dict):
+    if not isinstance(saved, dict):
+        return text
+    if isinstance(saved.get("invest"), dict):
         saved["invest"]["key"] = saved["invest"]["secret"] = ""
-        return json.dumps(saved)
-    return text
+    if isinstance(saved.get("running"), dict):
+        saved["running"]["key"] = ""
+    return json.dumps(saved)
 
 
 def copy_sources(user_id, board_id):
