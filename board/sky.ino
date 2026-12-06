@@ -44,6 +44,18 @@ uint16_t skyKindColour(const String &kind) {
   return d ? gfx->color565(200, 220, 255) : gfx->color565(70, 110, 170);  // clusters, doubles
 }
 
+// A crescent Moon with a star, about 22 x 16 px, centred on (cx, cy).
+void drawSkyIcon(int cx, int cy) {
+  gfx->fillCircle(cx + 3, cy, 7, K_MOON);
+  gfx->fillCircle(cx + 7, cy - 3, 6, K_CARD);     // cut out: a crescent
+  uint16_t star = skyRed ? K_TEXT : K_DIM;
+  int sx = cx - 8, sy = cy - 4;
+  gfx->drawFastHLine(sx - 3, sy, 7, star);
+  gfx->drawFastVLine(sx, sy - 3, 7, star);
+  gfx->drawPixel(sx - 1, sy - 1, star); gfx->drawPixel(sx + 1, sy - 1, star);
+  gfx->drawPixel(sx - 1, sy + 1, star); gfx->drawPixel(sx + 1, sy + 1, star);
+}
+
 void skyCard(int x) {
   gfx->fillRoundRect(x, K_CARD_Y + 1, K_CARD_W, K_CARD_H, 9, K_SHADOW);
   gfx->fillRoundRect(x, K_CARD_Y, K_CARD_W, K_CARD_H, 9, K_CARD);
@@ -150,6 +162,7 @@ void drawSkyTargets(JsonObject doc, int x) {
   const int y = K_CARD_Y, innerW = K_CARD_W - 2 * K_PAD, x0 = x + K_PAD;
   skyCard(x);
   drawTextCentredY(gfx, FONT_PILL, "TO SHOOT", x0 + 2, y + 4, 16, K_TEXT);
+  drawSkyIcon(x + K_CARD_W - K_PAD - 12, y + 12);
 
   JsonArray items = doc["items"].as<JsonArray>();
   if (items.size() == 0) {

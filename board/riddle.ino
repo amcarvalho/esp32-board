@@ -8,6 +8,14 @@
 const int RID_HEAD_H = 24;
 const int RID_PAD = 12;
 
+// A speech bubble with a question mark, 20 x 18 px from (x, y).
+void drawRiddleIcon(int x, int y, uint16_t colour) {
+  gfx->fillRoundRect(x, y, 20, 14, 4, colour);
+  gfx->fillTriangle(x + 4, y + 13, x + 10, y + 13, x + 4, y + 18, colour);  // the tail
+  gfx->setFont(FONT_PILL_SM);
+  drawTextCentredY(gfx, FONT_PILL_SM, "?", x + (20 - textWidth(gfx, "?")) / 2, y, 14, B_BG);
+}
+
 void showRiddle(JsonArray items, const String &title, const String &hint) {
   JsonObject r = items[0];
   String text = r["text"] | "";
@@ -22,6 +30,7 @@ void showRiddle(JsonArray items, const String &title, const String &hint) {
   String head = title;
   head.toUpperCase();
   drawTextCentredY(gfx, FONT_PILL_SM, head, RID_PAD, 4, RID_HEAD_H - 8, accent);
+  drawRiddleIcon(SCREEN_WIDTH - RID_PAD - 20, 2, accent);
   gfx->drawFastHLine(RID_PAD, RID_HEAD_H, SCREEN_WIDTH - 2 * RID_PAD, B_LINE);
 
   // The answer card and the hint at the bottom; the riddle fills the rest.

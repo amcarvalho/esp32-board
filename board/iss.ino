@@ -11,6 +11,22 @@ void drawArrow(int x, int y, int w, uint16_t c) {
   gfx->fillTriangle(x + w / 2, y, x + w / 2 - 6, y - 4, x + w / 2 - 6, y + 5, c);
 }
 
+// A satellite, 30 x 16 px centred on (cx, cy): a body with an antenna and
+// a solar panel either side, the panels lined into cells.
+void drawIssIcon(int cx, int cy) {
+  uint16_t panel = skyRed ? K_DIM : (darkTheme ? gfx->color565(90, 130, 220) : gfx->color565(50, 90, 190));
+  uint16_t body = K_TEXT;
+  gfx->drawFastHLine(cx - 6, cy, 13, body);                        // the arms
+  for (int side : {-1, 1}) {
+    int px = side < 0 ? cx - 15 : cx + 6;
+    gfx->fillRect(px, cy - 3, 10, 7, panel);
+    for (int k = 3; k < 10; k += 3) gfx->drawFastVLine(px + k, cy - 3, 7, K_CARD);  // cells
+  }
+  gfx->fillRoundRect(cx - 3, cy - 4, 7, 9, 2, body);              // the body
+  gfx->drawFastVLine(cx, cy - 8, 4, body);                         // the antenna
+  gfx->fillCircle(cx, cy - 8, 1, body);
+}
+
 uint16_t issCloudColour(JsonObject p) {
   if (p["clear"].isNull()) return K_DIM;
   return (p["clear"] | false) ? K_GOOD : K_BAD;
@@ -96,6 +112,7 @@ void showIss(JsonObject doc) {
   x0 = x + K_PAD;
   skyCard(x);
   drawTextCentredY(gfx, FONT_PILL, "AFTER THAT", x0 + 2, y + 4, 16, K_TEXT);
+  drawIssIcon(x + K_CARD_W - K_PAD - 16, y + 12);
   if (items.size() < 2) {
     if (items.size() == 0) return;  // the note on the left says it all
     gfx->setFont(FONT_MED);
