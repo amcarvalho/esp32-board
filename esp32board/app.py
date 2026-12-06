@@ -7,14 +7,16 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import threading
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, air, bins, garmin, invest, iss, sky, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
+from . import accounts, air, bins, clock, flight, garmin, invest, iss, sky, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -310,6 +312,7 @@ def forget_board(board_id, why):
     photo.forget(board_id)
     invest.forget(board_id)
     garmin.forget(board_id)
+    flight.forget(board_id)
     preview.forget(board_id)
     return gone
 
@@ -354,6 +357,9 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         map_centre=_map_centre(settings),
         rail_ready=rail.rail_ready(),
         note=notes.current(board_id),
+        tracked_flight=flight.current(board_id),
+        flight_ready=flight.ready(),
+        flight_status=request.args.get("flight"),
         bin_colours=bins.COLOURS,
         max_bins=bins.MAX_BINS,
         max_teams=football.MAX_TEAMS,
@@ -535,6 +541,8 @@ def clear_note(board_id):
 def _theme(settings):
     """The display's screen: "dark" or "light" (photo and notes: dark)."""
     mode = settings["mode"]
+    if mode == "flight":
+        return "dark"
     return settings[mode]["theme"] if mode in THEMED else "dark"
 
 
@@ -641,6 +649,51 @@ def remove_board(board_id):
               "screen for its next owner. To clear its Wi-Fi too, hold its BOOT button for 10 seconds; "
               "hold it for 20 seconds to reset it completely."),
         link="/", link_text="Your boards")
+
+
+# ================= FLIGHT =================
+@app.route("/b/<board_id>/flight/search")
+@signed_in
+def flight_search(board_id):
+    """Flights between two airports on a day (?from=&to=&day=0|1): JSON."""
+    board_for_person(board_id)
+    if not flight.ready():
+        return jsonify({"error": "Flight data isn't set up on this server."})
+    dep, arr = (request.args.get(k, "").strip().upper()[:8] for k in ("from", "to"))
+    if not flight.AIRPORT.match(dep) or not flight.AIRPORT.match(arr):
+        return jsonify({"error": "Use the airports' 3-letter codes, like LHR or OPO."})
+    day = clock.local_now().date() + timedelta(days=1 if request.args.get("day") == "1" else 0)
+    if not limits.hit((f"flight:{current_user()}", *flight.SEARCHES)):
+        return jsonify({"error": "That's a lot of searches: try again in a while."})
+    try:
+        found = flight.search(dep, arr, day)
+    except flight.FlightError as e:
+        return jsonify({"error": str(e) + "."})
+    return jsonify({"flights": found, "date": day.isoformat()})
+
+
+@app.route("/b/<board_id>/flight/track", methods=["POST"])
+@signed_in
+def flight_track(board_id):
+    """Follow a flight (picked from the search, or typed in)."""
+    board_for_person(board_id)
+    number = re.sub(r"\s+", "", request.form.get("number", "")).upper()
+    today = clock.local_now().date()
+    day = today + timedelta(days=1 if request.form.get("day") == "1" else 0)
+    if not flight.NUMBER.match(number):
+        return redirect(f"/b/{board_id}?flight=bad#flight")
+    dep, arr = (request.form.get(k, "").strip().upper()[:8] for k in ("from", "to"))
+    flight.track(board_id, number, day, dep if flight.AIRPORT.match(dep) else "",
+                 arr if flight.AIRPORT.match(arr) else "")
+    return redirect(f"/b/{board_id}?flight=tracking#flight")
+
+
+@app.route("/b/<board_id>/flight/stop", methods=["POST"])
+@signed_in
+def flight_stop(board_id):
+    board_for_person(board_id)
+    flight.stop(board_id)
+    return redirect(f"/b/{board_id}?flight=stopped#flight")
 
 
 @app.route("/b/<board_id>/preview/request", methods=["POST"])
@@ -759,13 +812,22 @@ def api_display():
         body.update(mode="note", screen="on", led="note", items=[], message=notes.for_board(note),
                     theme=_theme(settings))
         return jsonify(body)
+    tracked = flight.current(board_id)
     if moment:
         settings = {**settings, "mode": moment}  # shown, not saved
     elif visible and settings["general"]["rotate"]:
         # Auto-rotate (rotation.py): the display due now, and when the next
-        # is, so the board checks in right then.
-        due, body["rotate_in"] = rotation.due(board_id, settings)
+        # is, so the board checks in right then. A flight being followed
+        # joins the rotation.
+        turn = settings
+        if tracked:
+            turn = {**settings, "general": {**settings["general"],
+                                             "displays": settings["general"]["displays"] + ["flight"]}}
+        due, body["rotate_in"] = rotation.due(board_id, turn)
         settings = {**settings, "mode": due}  # shown, not saved
+    elif tracked and tracked.get("showing"):
+        # A flight being followed (flight.py), until BOOT moves on.
+        settings = {**settings, "mode": "flight"}
     if not visible or not settings["general"]["rotate"]:
         rotation.stop(board_id)  # starts afresh from the usual display
     body.update(mode=settings["mode"], screen="on" if on else "off", theme=_theme(settings))
@@ -823,6 +885,13 @@ def api_display():
         # year: {"label", "distance", "time"}.
         body.update(garmin.get_running(board_id, settings))
         body["led"] = "off"
+    elif settings["mode"] == "flight":
+        # "title", "number", "airline", "status", "kind", "from"/"to"
+        # ({"code", "city"}), "dep"/"arr" ({"label", "time", "late",
+        # "sched"}), "progress" (0-100), "countdown", "info"; or "note".
+        found = flight.get_flight(board_id, tracked) if tracked else {"items": [], "note": "No flight to follow"}
+        body["led"] = flight.flight_led(found)
+        body.update(found)
     elif settings["mode"] == "riddle":
         # Also "title" and "hint"; items[0]["answer"] once BOOT was held.
         body.update(riddle.get_riddle(board_id))
@@ -882,12 +951,18 @@ def api_next_mode():
         # BOOT on a moment dismisses it: the next moment still on, or back
         # to the display that was showing.
         return jsonify({"mode": after})
-    order = settings["general"]["displays"]
+    # A flight being followed sits at the end of the rotation.
+    tracked = flight.current(g.board_id)
+    order = settings["general"]["displays"] + (["flight"] if tracked else [])
     # Auto-rotating: on from the display on screen, which restarts the
     # rotation there with a full interval.
-    current = rotation.shown(g.board_id) or settings["mode"]
+    current = rotation.shown(g.board_id) or ("flight" if tracked and tracked.get("showing") else settings["mode"])
     rotation.stop(g.board_id)
     new = order[(order.index(current) + 1) % len(order)] if current in order else order[0]
+    if tracked:
+        flight.set_showing(g.board_id, new == "flight")
+    if new == "flight":
+        return jsonify({"mode": "flight"})
     settings["mode"] = new
     save_settings(g.board_id, settings)
     return jsonify({"mode": new})

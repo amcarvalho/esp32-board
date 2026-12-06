@@ -37,6 +37,7 @@
     <nav class="tabs" role="tablist" aria-label="Settings">
       <button type="button" role="tab" id="tabbtn-config" aria-controls="tab-config" data-tab="config">Configuration</button>
       <button type="button" role="tab" id="tabbtn-note" aria-controls="tab-note" data-tab="note">Note{% if note %} <span class="tab-dot" title="A note is on the screen"></span>{% endif %}</button>
+      <button type="button" role="tab" id="tabbtn-flight" aria-controls="tab-flight" data-tab="flight">Flight{% if tracked_flight %} <span class="tab-dot" title="Following a flight"></span>{% endif %}</button>
       <button type="button" role="tab" id="tabbtn-shot" aria-controls="tab-shot" data-tab="shot">Screenshot</button>
       <button type="button" role="tab" id="tabbtn-general" aria-controls="tab-general" data-tab="general">General</button>
     </nav>
@@ -66,6 +67,55 @@
           <p class="note">It shows until someone presses BOOT on the board (or for a day), with the LED flashing. Up to {{ note_max }} characters; emoji don't show on the board.</p>
         </form>
         <form method="post" action="{{ base }}/note/clear" id="note-clear-form"></form>
+      </section>
+    </div>
+
+    <div class="tab-panel" id="tab-flight" role="tabpanel" aria-labelledby="tabbtn-flight">
+      <section class="note-box" id="flight">
+        <h2>✈️ Follow a flight</h2>
+        {% if flight_status == "tracking" %}<p class="msg ok" role="status">Following it. It's on the screen within about 15 seconds.</p>
+        {% elif flight_status == "stopped" %}<p class="msg ok" role="status">Stopped following the flight.</p>
+        {% elif flight_status == "bad" %}<p class="msg err" role="alert">That doesn't look like a flight number (e.g. TP1336).</p>{% endif %}
+        {% if not flight_ready %}
+          <p class="hint">Flight data isn't set up on this server yet: its admin needs an AeroDataBox key (see the README).</p>
+        {% else %}
+        {% if tracked_flight %}
+          <div class="note-current">
+            <div><span class="note-text">{{ tracked_flight.number }}{% if tracked_flight.dep and tracked_flight.arr %} · {{ tracked_flight.dep }} → {{ tracked_flight.arr }}{% endif %}</span>
+              <span class="note">{{ tracked_flight.date }} · on the board until an hour after it lands</span></div>
+            <button type="submit" class="small" form="flight-stop-form">Stop</button>
+          </div>
+        {% endif %}
+        <form id="flight-search" class="note-form" autocomplete="off">
+          <div class="row">
+            <label class="field"><span>From</span>
+              <input type="text" name="from" maxlength="3" placeholder="e.g. OPO" style="text-transform:uppercase" required></label>
+            <label class="field"><span>To</span>
+              <input type="text" name="to" maxlength="3" placeholder="e.g. LGW" style="text-transform:uppercase" required></label>
+          </div>
+          <div class="inline-row">
+            <select name="day" aria-label="Day"><option value="0">Today</option><option value="1">Tomorrow</option></select>
+            <button type="submit">Search</button>
+          </div>
+        </form>
+        <p class="note" id="flight-search-status" aria-live="polite"></p>
+        <ul class="flight-list" id="flight-results"></ul>
+        <details style="margin-top:12px">
+          <summary>Know the flight number?</summary>
+          <form method="post" action="{{ base }}/flight/track" class="note-form" style="margin-top:8px">
+            <div class="inline-row">
+              <input type="text" name="number" maxlength="8" placeholder="e.g. TP1336" style="text-transform:uppercase" required aria-label="Flight number">
+              <select name="day" aria-label="Day"><option value="0">Today</option><option value="1">Tomorrow</option></select>
+            </div>
+            <button type="submit" style="margin-top:8px">Follow</button>
+          </form>
+        </details>
+        <p class="note">The board switches to the flight: status, where it is on the way, departure and arrival times (each airport's local time) and any delay. BOOT moves on as usual; the flight comes round again at the end of the rotation. Airports by their 3-letter codes. Flight data from AeroDataBox.</p>
+        <form method="post" action="{{ base }}/flight/stop" id="flight-stop-form"></form>
+        <form method="post" action="{{ base }}/flight/track" id="flight-track-form" hidden>
+          <input type="hidden" name="number"><input type="hidden" name="day"><input type="hidden" name="from"><input type="hidden" name="to">
+        </form>
+        {% endif %}
       </section>
     </div>
 
@@ -1054,8 +1104,47 @@
       let start = 'config';
       try { start = sessionStorage.getItem('tab') || 'config'; } catch (e) {}
       if (new URLSearchParams(location.search).has('note')) start = 'note';  // just sent or removed one
+      if (new URLSearchParams(location.search).has('flight')) start = 'flight';
       if (!document.getElementById('tab-' + start)) start = 'config';
       select(start);
+    })();
+  </script>
+  <script>
+    // Follow a flight: search two airports, tap Follow on one.
+    (() => {
+      const form = document.getElementById('flight-search');
+      if (!form) return;
+      const status = document.getElementById('flight-search-status');
+      const list = document.getElementById('flight-results');
+      const track = document.getElementById('flight-track-form');
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const q = new URLSearchParams({from: form.from.value.trim(), to: form.to.value.trim(), day: form.day.value});
+        status.textContent = 'Searching…';
+        list.replaceChildren();
+        fetch('{{ base }}/flight/search?' + q).then(r => r.json()).then(found => {
+          if (found.error) { status.textContent = found.error; return; }
+          const flights = found.flights || [];
+          status.textContent = flights.length ? flights.length + (flights.length === 1 ? ' flight' : ' flights') + ' (local times)'
+                                              : 'No flights found between those airports that day.';
+          for (const f of flights) {
+            const li = document.createElement('li');
+            const text = document.createElement('span');
+            const when = document.createElement('b');
+            when.textContent = f.departs + ' → ' + f.arrives;
+            text.append(when, ' ' + f.label + (f.airline ? ' · ' + f.airline : '') + (f.status && f.status !== 'Scheduled' ? ' · ' + f.status : ''));
+            const btn = document.createElement('button');
+            btn.type = 'button'; btn.className = 'small'; btn.textContent = 'Follow';
+            btn.addEventListener('click', () => {
+              track.number.value = f.number; track.day.value = form.day.value;
+              track.from.value = form.from.value.trim().toUpperCase(); track.to.value = form.to.value.trim().toUpperCase();
+              track.submit();
+            });
+            li.append(text, btn);
+            list.append(li);
+          }
+        }).catch(() => { status.textContent = "Couldn't search just now."; });
+      });
     })();
   </script>
   <script>

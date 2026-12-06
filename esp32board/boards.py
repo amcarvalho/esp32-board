@@ -155,7 +155,7 @@ def release(board_id):
     with db.connect() as conn:
         _keep_for_owner(conn, board_id)
         conn.execute("DELETE FROM members WHERE board_id = ?", (board_id,))
-        conn.execute("UPDATE boards SET name = '', settings = ?, pair_code = NULL, pair_expires = NULL "
+        conn.execute("UPDATE boards SET name = '', settings = ?, pair_code = NULL, pair_expires = NULL, flight = NULL "
                      "WHERE id = ?", (json.dumps(settings.normalize(None)), board_id))
     print(f"Board {format_id(board_id)} removed by its owner: back to pairing", flush=True)
 

@@ -30,6 +30,7 @@ It's made of two parts:
 | 🏎️ **Formula 1** | A little race car in the top corner. The next race weekend: every session in UK time (finished ones greyed, the next one marked) and a big countdown to the next ("in 21h 47m", "Live now"). During a race, the whole running order in two columns (position, team colour, driver) with the lap, updated about every 30 seconds, and the finishing order until the official result is in (ESPN). For two days after a race, its top five with gaps and team colours. After the season's last race: a gold trophy with the drivers' and teams' champions beside the final standings, then, once next season's calendar is out, a countdown to its first race. The championship standings (drivers or teams) on the right | Green while a session is on (or off) |
 | 📈 **Investments** | Your Trading 212 account (Invest or Stocks ISA). Left: what it's worth (holdings plus cash), its return in £ and %, today's change, and the cash. Right: the four biggest holdings, each with its return, value and share of the account. Tick "Hide amounts" for percentages only. Needs a read-only Trading 212 API key (see below); not in the BOOT rotation until you tick it | Green when up today, red when down (or off) |
 | 🏃 **Running** | Your runs from Garmin Connect (road, trail and treadmill): distance, moving time, average pace (min/km) and number of runs this week (from Monday), this month and this year, in three cards. Needs a Garmin personal API key (see below); not in the BOOT rotation until you tick it | Off |
+| ✈️ **Flight** | A flight someone is following, picked on the Flight tab: its status (Scheduled, Boarding, Delayed, In the air, Landed, Cancelled), the route with the plane along it, departure and arrival times (each airport's local time) with any delay, a countdown to take-off or landing, and height and speed in the air. It shows as soon as you pick it and stops by itself an hour after landing; BOOT moves on as usual, and it comes round again at the end of the rotation | Blue in the air, amber delayed, green landed, red cancelled |
 | 📜 **This day in history** | Something that happened on today's date: the year in big type, how long ago it was, and what happened. One of the events Wikipedia's editors pick for the day, a different one every few minutes (1, 2, 5 or 15) | Off |
 | 🧩 **Riddle of the day** | A classic riddle in the biggest type that fits, a new one each day, from over 300; none comes back until the board has shown them all. Hold BOOT for the answer, and hold it again for another riddle | Off |
 | ⏰ **Clock** | Two faces. **Digits:** big gradient digits with a blinking colon, the date, and a thin bar filling up over each minute. **Words:** the time in words ("almost half past / one") in serif type, a cheeky line for the time of day ("Kettle on?", "Friday. Finally.", "Big day: Sam" on a countdown event day), and the sun or moon travelling an arc from sunrise to sunset at the board's location. **Weather:** the time and date on the left; on the right today's weather icon (a moon after dark), and the temperature now with the high and low (at the board's location). For a bedroom or the night. 24- or 12-hour, and the screen can be dimmed (full, 50%, 25% or 10%) while it shows. Add a moment (say Clock every day 22:00–07:00) to have it show by itself | Off |
@@ -114,6 +115,9 @@ tabs:
   often it changes.
 - **Note:** send a note to the screen, or remove the one showing (the tab
   has a pink dot while a note is up).
+- **Flight:** follow a flight. Search by the two airports' 3-letter codes
+  and day (today or tomorrow) and tap **Follow** on one, or type its flight
+  number. Anyone the board is shared with can. **Stop** ends it early.
 - **Screenshot:** what the board is showing right now (it takes up to 15
   seconds to arrive).
 - **General:** when the screen is on (always, or on a schedule; by
@@ -223,6 +227,18 @@ The board's General tab also has **Copy settings from another board**
 The Wi-Fi password is stored on the board only. To change network, **hold
 BOOT for 10 seconds and let go** (a countdown appears after 3): the board
 forgets the Wi-Fi and shows the setup screen again.
+
+### Flight data (AeroDataBox)
+
+The Flight display needs an AeroDataBox key on the server: subscribe to
+AeroDataBox's free Basic plan on RapidAPI and put your RapidAPI key in
+the server's `.env` as `AERODATABOX` (for a key from API.market or from
+AeroDataBox directly, also set `AERODATABOX_VIA=apimarket` or `direct`).
+The free plan is small (a few hundred units a month), so the server
+spends as little as it can: a search costs 2–4 units and is cached for
+30 minutes; a followed flight is checked only while it's on the screen,
+every 10 minutes around take-off, landing and in the air and every 30
+minutes otherwise (2 units each).
 
 ### Investments (Trading 212)
 

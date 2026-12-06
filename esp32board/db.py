@@ -82,6 +82,7 @@ COLUMNS = [
     ("boards", "offline_alerted", "REAL"),   # when its owner was told it went offline
     ("boards", "note", "TEXT"),              # a note on its screen (notes.py), as JSON
     ("boards", "riddle", "TEXT"),            # where it is in the riddles (riddle.py), as JSON
+    ("boards", "flight", "TEXT"),            # the flight it's following (flight.py), as JSON
 ]
 
 _init_lock = threading.Lock()

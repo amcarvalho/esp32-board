@@ -211,6 +211,7 @@ void fetchAndDisplay() {
   else if (modeName == "iss") mode = MODE_ISS;
   else if (modeName == "invest") mode = MODE_INVEST;
   else if (modeName == "running") mode = MODE_RUNNING;
+  else if (modeName == "flight") mode = MODE_FLIGHT;
   else if (modeName == "photo") mode = MODE_PHOTO;
   else if (modeName == "pair") mode = MODE_PAIR;
   else if (modeName == "note") mode = MODE_NOTE;
@@ -246,6 +247,7 @@ void fetchAndDisplay() {
     issKey = "";
     investKey = "";
     runningKey = "";
+    flightKey = "";
     photoId = "";
     pairKey = "";
     noteKey = "";
@@ -272,6 +274,7 @@ void fetchAndDisplay() {
   else if (mode == MODE_ISS) showIss(doc.as<JsonObject>());
   else if (mode == MODE_INVEST) showInvest(doc.as<JsonObject>());
   else if (mode == MODE_RUNNING) showRunning(doc.as<JsonObject>());
+  else if (mode == MODE_FLIGHT) showFlight(doc.as<JsonObject>());
   else if (mode == MODE_PHOTO) showPhoto(items);
   else if (mode == MODE_PAIR) showPair(doc["pair"]);
   else if (mode == MODE_NOTE) showNote(doc["message"]);

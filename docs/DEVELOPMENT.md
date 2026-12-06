@@ -61,6 +61,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/iss.py` | ISS passes: visible passes from CelesTrak's orbit (PyEphem), cloud for each, the pass moment |
 | `esp32board/riddle.py` | Riddle of the day: the built-in riddles (300+), one a day, BOOT-hold reveals and skips, no repeats per board |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
+| `esp32board/flight.py` | Flight: searching AeroDataBox, the flight a board follows (`boards.flight`), what the board draws |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
 | `esp32board/rail.py` | Train display: National Rail departures (LDBWS via the Rail Data Marketplace), platform filter, LED, station search |
 | `esp32board/weather.py` · `photo.py` · `preview.py` | Weather, photo (Immich) and screenshots |
@@ -71,7 +72,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `invest.ino` · `running.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `invest.ino` · `running.ino` · `flight.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -161,7 +162,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | f1 | history | riddle | clock | photo | pair | note",
+  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | f1 | invest | running | flight | history | riddle | clock | photo | pair | note",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -336,6 +337,25 @@ changing anything on the settings page never needs a reflash.
   is secretbox-encrypted, set only by the owner, cleared on Make owner and
   Remove, and stripped from saved and copied settings
   (`boards.without_invest_key`). LED off.
+- Flight (`mode: "flight"`, not in `MODES`: it isn't a setting): shown
+  while a board follows a flight (`boards.flight`: `number`, `date`, `dep`,
+  `arr`, `showing`, `since`), picked on the Flight tab
+  (`/b/<id>/flight/search` JSON, `/flight/track`, `/flight/stop`; any
+  member; searches limited per person, `flight.SEARCHES`). Following one
+  sets `showing`: the board shows it in place of `settings["mode"]` until
+  BOOT, which steps through the rotation plus "flight" at its end
+  (auto-rotate includes it too). Sends `title`, `number`, `airline`,
+  `status` / `kind` (ok | late | air | landed | bad), `from` / `to`
+  (`code`, `city`), `dep` / `arr` (`label`, `time`, `late`, `sched`, each
+  airport's local time), `progress` (0-100, from the times),
+  `countdown`, `info` (height and speed, else the aircraft), or `note`.
+  AeroDataBox (`AERODATABOX`, `AERODATABOX_VIA`): the airport's departures
+  in two 12-hour halves (`/flights/airports/iata/...`, cached 30 min,
+  shared), the flight by number and date (`/flights/number/...`,
+  `withLocation`), cached per board 10 min near take-off, landing and in
+  the air, else 30 min. Stops itself an hour after landing, 3 h after a
+  cancellation, or two days after the date. Theme dark. LED blue in the
+  air, amber delayed, green landed, red cancelled.
 - Riddle (`mode: "riddle"`): one item (`text`, and `answer` once BOOT was
   held), `title`, `hint`. Built in (`riddle.RIDDLES`). Each board steps
   through one fixed shuffle (`riddle.ORDER`), one a day and one per skip, so
@@ -462,6 +482,7 @@ the rotation). Environment variables:
 | `IMMICH_URL`, `IMMICH_API_KEY` | Old server-wide Immich details, copied into the first board |
 | `FIRMWARE_UPLOAD_TOKEN_SHA256` | SHA-256 (hex) of the token GitHub uploads firmware with; unset = no uploads |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Send sign-in links through Resend; unset = links go to the log |
+| `AERODATABOX`, `AERODATABOX_VIA` | Flight data: an AeroDataBox key, and its gateway (`rapidapi`, the default, `apimarket` or `direct`); unset = no Flight |
 | `ADMIN_EMAILS` | Comma-separated emails that can open `/admin` |
 | `WUD_URL` · `WUD_CONTAINER` | What's Up Docker's address on the home network, for instant deploys (`/api/deploy`); the container name to look for (default `esp32-board`) |
 
