@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, air, bins, iss, sky, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
+from . import accounts, air, bins, invest, iss, sky, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -24,6 +24,7 @@ from .preview import state as preview_state
 from .schedule import schedule_on, screen_summary
 from .settings import CLOCK_BRIGHTNESS, DAY_NAMES, ROTATE_EVERY, KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, load_settings, normalize, save_settings
 from .tube import get_tube_status, tube_led
+from . import weather
 from .weather import describe_location, geocode, get_weather, weather_led
 
 # templates/ and static/ sit at the repository root, next to this package.
@@ -307,6 +308,7 @@ def forget_board(board_id, why):
     """Delete a board and everything kept in memory for it."""
     gone = boards.delete(board_id, why)
     photo.forget(board_id)
+    invest.forget(board_id)
     preview.forget(board_id)
     return gone
 
@@ -366,6 +368,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         note_from_max=notes.MAX_FROM,
         **_train_page(settings),
         place=describe_location(settings["general"]["location"]),
+        weather_second=describe_location(settings["weather"]["second"]),
         day_names=DAY_NAMES,
         max_windows=MAX_WINDOWS,
         screen_summary=screen_summary(settings),
@@ -374,6 +377,8 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         albums=immich_albums(cfg) if photo.immich_ready(cfg) else None,
         immich_ready=photo.immich_ready(cfg),
         immich_key_hint=secretbox.hint(cfg["immich_key"]),
+        invest_key_hint=secretbox.hint(settings["invest"]["key"]) if is_owner else "",
+        invest_ready=invest.ready(settings["invest"]),
         preview_has_image=preview_state(board_id)["png"] is not None,
         preview_taken_at=preview_state(board_id)["taken_at"],
         preview_status=preview_status_body(board_id),
@@ -390,7 +395,8 @@ def board_page(board_id):
     board_for_person(board_id)
     current = load_settings(board_id)
     if request.method == "POST":
-        new, errors = _parse_form(request.form, current, allow_private=is_admin())
+        new, errors = _parse_form(request.form, current, allow_private=is_admin(),
+                                  owner=boards.role(board_id, current_user()) == "owner")
         if errors:
             return _render_board(board_id, new, errors=errors, status=400)
         save_settings(board_id, new)
@@ -471,10 +477,11 @@ def copy_settings(board_id):
     if text is None:
         abort(404)
     try:
-        saved = json.loads(text)
+        saved = json.loads(boards.without_invest_key(text))
     except ValueError:
         saved = None
     save_settings(board_id, normalize(saved))
+    invest.forget(board_id)
     photo.forget(board_id)  # start the photo display afresh with the new album
     return redirect(url_for("board_page", board_id=board_id, saved=1))
 
@@ -603,6 +610,12 @@ def make_owner(board_id, user_id):
     board_for_person(board_id, owner_only=True)
     if not boards.make_owner(board_id, user_id):
         abort(404)
+    # The Trading 212 key was the old owner's: it goes with them.
+    s = load_settings(board_id)
+    if s["invest"]["key"] or s["invest"]["secret"]:
+        s["invest"]["key"] = s["invest"]["secret"] = ""
+        save_settings(board_id, s)
+    invest.forget(board_id)
     return redirect(url_for("board_page", board_id=board_id, saved=1))
 
 
@@ -614,6 +627,7 @@ def remove_board(board_id):
     board_for_person(board_id, owner_only=True)
     boards.release(board_id)
     photo.forget(board_id)
+    invest.forget(board_id)
     preview.forget(board_id)
     return render_template(
         "message.html", heading="Board removed",
@@ -792,6 +806,12 @@ def api_display():
         found = f1.get_f1(settings)
         body["led"] = f1.f1_led(found)
         body.update(found)
+    elif settings["mode"] == "invest":
+        # Also "title", "value", "return", "return_pct", "up", "today",
+        # "today_pct", "today_up", "today_label", "cash", "hidden", "note".
+        found = invest.get_invest(board_id, settings)
+        body["led"] = invest.invest_led(found, settings)
+        body.update(found)
     elif settings["mode"] == "riddle":
         # Also "title" and "hint"; items[0]["answer"] once BOOT was held.
         body.update(riddle.get_riddle(board_id))
@@ -808,7 +828,10 @@ def api_display():
     elif settings["mode"] == "weather":
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)
-        body["title"] = settings["general"]["location"]["name"]
+        body["title"] = weather.place(settings)["name"]
+        other = weather.other_place(settings)
+        if other:
+            body["other"] = other  # holding BOOT switches to it
     elif settings["mode"] == "iss":
         # Also "title", "place", "next" ({"in", "status"}), "red" and "note".
         found = iss.get_iss(settings)
@@ -898,7 +921,8 @@ def api_hold():
     """Holding BOOT on a display (?mode=, the one the board shows): the next
     photo, the next clock face (saved: the settings page shows it), tube
     between 1 and 3 lines (saved too), the next event in history, trains
-    between the chosen platform and the whole station (saved too), or
+    between the chosen platform and the whole station (saved too), weather
+    between the board's place and the second place (saved too), or
     football's league tables in turn (not saved). Other displays: nothing."""
     mode = request.args.get("mode", "")
     settings = load_settings(g.board_id)
@@ -919,6 +943,11 @@ def api_hold():
     elif mode == "football":
         if not football.hold(g.board_id, settings):
             return jsonify({"mode": mode, "done": False})
+    elif mode == "weather":
+        if not weather.toggle_place(settings):
+            return jsonify({"mode": mode, "done": False})
+        save_settings(g.board_id, settings)
+        return jsonify({"mode": mode, "showing": settings["weather"]["showing"], "done": True})
     elif mode == "train":
         if not rail.toggle_view(settings):
             return jsonify({"mode": mode, "done": False})

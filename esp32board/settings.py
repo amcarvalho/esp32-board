@@ -73,6 +73,11 @@ MODES = {
         "icon": "🏎️",
         "desc": "The next race weekend with a countdown, or the last result, and the standings",
     },
+    "invest": {
+        "name": "Investments",
+        "icon": "📈",
+        "desc": "Your Trading 212 account: its value, return, today's change and biggest holdings",
+    },
     "history": {
         "name": "This day in history",
         "icon": "📜",
@@ -137,7 +142,8 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "f1", "history", "riddle", "clock")
+THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "f1", "invest", "history",
+          "riddle", "clock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -157,7 +163,7 @@ DEFAULT_SETTINGS = {
         "wake_minutes": 5,
         # Displays the BOOT button rotates through (in MODES order). The
         # one showing ("mode") is always one of these.
-        "displays": list(MODES),
+        "displays": [m for m in MODES if m != "invest"],  # it needs a key first
         # Displays that existed when these settings were last saved: one
         # added since joins the rotation by itself (_add_new_displays).
         "known_displays": list(MODES),
@@ -221,6 +227,10 @@ DEFAULT_SETTINGS = {
         # green if not. "off": LED off.
         "led": "rain",
         "theme": "light",
+        # A second place ({} for none, else like general["location"]) and
+        # which one the screen shows: "home" or "second" (holding BOOT).
+        "second": {},
+        "showing": "home",
     },
     "bins": {
         # Up to 4: {"name", "colour" (bins.COLOURS), "every" (weeks, 1-4),
@@ -270,6 +280,18 @@ DEFAULT_SETTINGS = {
     "f1": {
         # Standings beside the weekend or result: "drivers" or "teams".
         "standings": "drivers",
+        "theme": "dark",
+    },
+    "invest": {
+        # Trading 212: the API key and secret, encrypted (secretbox); "live"
+        # or "demo" (practice account).
+        "key": "",
+        "secret": "",
+        "env": "live",
+        # Percentages only, no amounts.
+        "hide": False,
+        # "today": LED green when up today, red when down. "off".
+        "led": "today",
         "theme": "dark",
     },
     "riddle": {
@@ -376,10 +398,15 @@ def normalize(saved):
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
         _fix_sky(settings["sky"])
+        _fix_weather(settings["weather"])
         if settings["iss"]["min_alt"] not in (10, 20, 30, 40):
             settings["iss"]["min_alt"] = 20
         if settings["iss"]["led"] not in ("pass", "off"):
             settings["iss"]["led"] = "pass"
+        if settings["invest"]["env"] not in ("live", "demo"):
+            settings["invest"]["env"] = "live"
+        if settings["invest"]["led"] not in ("today", "off"):
+            settings["invest"]["led"] = "today"
         if settings["air"]["led"] not in ("air", "off"):
             settings["air"]["led"] = "air"
         if settings["f1"]["standings"] not in ("drivers", "teams"):
@@ -436,6 +463,8 @@ def _valid_location(loc):
 
 # Settings saved before known_displays was added knew every display but these.
 _BEFORE_KNOWN = ("iss",)
+# New displays that need setting up first don't join the rotation by themselves.
+_NOT_AUTO = ("invest",)
 
 
 def _add_new_displays(general, saved):
@@ -444,7 +473,7 @@ def _add_new_displays(general, saved):
     known = (saved.get("general") or {}).get("known_displays")
     if not isinstance(known, list):
         known = [m for m in MODES if m not in _BEFORE_KNOWN]
-    new = [m for m in MODES if m not in known]
+    new = [m for m in MODES if m not in known and m not in _NOT_AUTO]
     general["displays"] = [m for m in MODES if m in general["displays"] or m in new]
     general["known_displays"] = list(MODES)
 
@@ -460,6 +489,17 @@ def _migrate_location(general, saved):
         loc = DEFAULT_SETTINGS["general"]["location"]
     general["location"] = {"name": loc["name"], "region": str(loc.get("region", "")),
                            "country": str(loc.get("country", "")), "lat": loc["lat"], "lon": loc["lon"]}
+
+
+def _fix_weather(cfg):
+    if not _valid_location(cfg["second"]):
+        cfg["second"] = {}
+    else:
+        loc = cfg["second"]
+        cfg["second"] = {"name": loc["name"], "region": str(loc.get("region", "")),
+                         "country": str(loc.get("country", "")), "lat": loc["lat"], "lon": loc["lon"]}
+    if cfg["showing"] not in ("home", "second") or not cfg["second"]:
+        cfg["showing"] = "home"
 
 
 def _fix_sky(cfg):

@@ -14,8 +14,9 @@ from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, ROTATE_EVERY, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
 from .weather import describe_location, geocode
 
-def _parse_form(form, current, allow_private=False):
-    """Settings from a submitted form, plus a list of problems."""
+def _parse_form(form, current, allow_private=False, owner=True):
+    """Settings from a submitted form, plus a list of problems. Only the
+    owner can change the Trading 212 key."""
     s = copy.deepcopy(current)
     errors = []
 
@@ -218,6 +219,20 @@ def _parse_form(form, current, allow_private=False):
             errors.append(f"Couldn't find a place called {place}.")
         elif found:
             s["general"]["location"] = found
+    if "weather_second" in form:
+        second = form.get("weather_second", "").strip()
+        if not second:
+            weather["second"], weather["showing"] = {}, "home"
+        elif second.lower() != describe_location(weather["second"]).lower():
+            try:
+                found = geocode(second)
+            except requests.RequestException:
+                found = False
+                errors.append("Couldn't look up the second place right now; try again.")
+            if found is None:
+                errors.append(f"Couldn't find a place called {second}.")
+            elif found:
+                weather["second"] = found
     for key, label, lo, hi in (
         ("switch_hour", "The hour to switch to tomorrow", 0, 23),
         ("rain_threshold", "Umbrella rain chance", 0, 100),
@@ -292,6 +307,34 @@ def _parse_form(form, current, allow_private=False):
         changed = (photo["immich_url"] != current["photo"]["immich_url"] or bool(new_key))
         if changed and photo_mod.immich_ready(photo) and photo_mod.immich_albums(photo) is None:
             errors.append("Couldn't connect to Immich with that address and API key.")
+
+    # Trading 212 (owner only): key and secret (blank keeps the stored
+    # ones), live or demo, amounts hidden, the LED.
+    if owner and "invest_shown" in form:
+        from . import invest as invest_mod
+        inv = s["invest"]
+        if form.get("invest_env") in ("live", "demo"):
+            inv["env"] = form["invest_env"]
+        inv["hide"] = form.get("invest_hide") == "1"
+        if form.get("invest_led") in ("today", "off"):
+            inv["led"] = form["invest_led"]
+        new_key, new_secret = form.get("invest_key", "").strip(), form.get("invest_secret", "").strip()
+        if form.get("invest_remove") == "1":
+            inv["key"] = inv["secret"] = ""
+        elif new_key or new_secret:
+            if not (new_key and new_secret) and not (inv["key"] and inv["secret"]):
+                errors.append("Trading 212 needs both the API key and its secret.")
+            elif len(new_key) > 200 or len(new_secret) > 200:
+                errors.append("That doesn't look like a Trading 212 API key.")
+            else:
+                if new_key:
+                    inv["key"] = secretbox.encrypt(new_key)
+                if new_secret:
+                    inv["secret"] = secretbox.encrypt(new_secret)
+        if invest_mod.ready(inv) and (new_key or new_secret or inv["env"] != current["invest"]["env"]):
+            problem = invest_mod.check(inv)
+            if problem:
+                errors.append(f"Trading 212: {problem}.")
 
     mom = s["moments"]
     if "moments_shown" in form:

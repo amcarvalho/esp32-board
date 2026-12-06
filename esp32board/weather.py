@@ -180,11 +180,35 @@ def _local_hour(data):
     return (datetime.now(timezone.utc) + offset).hour
 
 
-def get_weather(settings):
-    """[today, tomorrow] cards; the one to look at now has focus=True
-    (today until switch_hour, then tomorrow)."""
+def place(settings):
+    """The place the weather screen shows: the board's location, or the
+    second place once BOOT has been held."""
     cfg = settings["weather"]
-    loc = settings["general"]["location"]
+    return cfg["second"] if cfg["showing"] == "second" and cfg["second"] else settings["general"]["location"]
+
+
+def other_place(settings):
+    """The name of the place holding BOOT switches to, or None."""
+    cfg = settings["weather"]
+    if not cfg["second"]:
+        return None
+    return settings["general"]["location"]["name"] if cfg["showing"] == "second" else cfg["second"]["name"]
+
+
+def toggle_place(settings):
+    """Hold BOOT: switch between the two places; False without a second."""
+    cfg = settings["weather"]
+    if not cfg["second"]:
+        return False
+    cfg["showing"] = "home" if cfg["showing"] == "second" else "second"
+    return True
+
+
+def get_weather(settings):
+    """[today, tomorrow] cards for place(settings); the one to look at now
+    has focus=True (today until switch_hour, then tomorrow)."""
+    cfg = settings["weather"]
+    loc = place(settings)
     data = fetch_forecast(loc["lat"], loc["lon"])
     if not data or len(data.get("daily", {}).get("time", [])) < 2:
         return []

@@ -67,7 +67,8 @@ void applyTheme(bool dark) {
 // What each display looked like before themes, for a server that
 // doesn't send "theme". Pairing is always light.
 bool defaultDark(Mode m) { return m == MODE_BUS || m == MODE_TRAIN || m == MODE_NOTE || m == MODE_BINS ||
-                            m == MODE_FOOTBALL || m == MODE_COUNTDOWN || m == MODE_CLOCK || m == MODE_F1 || m == MODE_SKY || m == MODE_ISS; }
+                            m == MODE_FOOTBALL || m == MODE_COUNTDOWN || m == MODE_CLOCK || m == MODE_F1 || m == MODE_SKY || m == MODE_ISS ||
+                            m == MODE_INVEST; }
 
 uint16_t screenBg() {
   if (currentMode == MODE_NONE || currentMode == MODE_UNKNOWN) return BLACK;  // start-up messages
@@ -75,7 +76,8 @@ uint16_t screenBg() {
   if (currentMode == MODE_PHOTO) return BLACK;
   if (currentMode == MODE_TUBE) return darkTheme ? BLACK : WHITE;
   if ((currentMode == MODE_SKY || currentMode == MODE_ISS) && skyRed) return BLACK;
-  if (currentMode == MODE_WEATHER || currentMode == MODE_AIR || currentMode == MODE_SKY || currentMode == MODE_ISS) return W_BG;
+  if (currentMode == MODE_WEATHER || currentMode == MODE_AIR || currentMode == MODE_SKY || currentMode == MODE_ISS ||
+      currentMode == MODE_INVEST) return W_BG;
   return B_BG;
 }
 
@@ -85,7 +87,8 @@ uint16_t footerColour() {
   if (currentMode == MODE_PHOTO) return gfx->color565(190, 190, 190);
   if (currentMode == MODE_TUBE) return COL_FOOTER;
   if ((currentMode == MODE_SKY || currentMode == MODE_ISS) && skyRed) return gfx->color565(175, 40, 28);
-  if (currentMode == MODE_WEATHER || currentMode == MODE_AIR || currentMode == MODE_SKY || currentMode == MODE_ISS) return COL_FOOTER;
+  if (currentMode == MODE_WEATHER || currentMode == MODE_AIR || currentMode == MODE_SKY || currentMode == MODE_ISS ||
+      currentMode == MODE_INVEST) return COL_FOOTER;
   return darkTheme ? B_TEXT : B_DIM;
 }
 
@@ -189,7 +192,8 @@ void drawBottomRow(int countdown) {
     cdText = wbuf;
   } else if (currentMode == MODE_NOTE) {
     cdText = "Press BOOT to clear";
-  } else if ((currentMode == MODE_WEATHER || currentMode == MODE_AIR || currentMode == MODE_SKY || currentMode == MODE_ISS) &&
+  } else if ((currentMode == MODE_WEATHER || currentMode == MODE_AIR || currentMode == MODE_SKY || currentMode == MODE_ISS ||
+      currentMode == MODE_INVEST) &&
              weatherTitle.length()) {
     cdText = weatherTitle + "  \xC2\xB7  " + cdText;  // "London · Update in 9s"
   }

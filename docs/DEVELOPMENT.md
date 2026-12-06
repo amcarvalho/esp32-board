@@ -56,6 +56,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar; the live running order from ESPN |
 | `esp32board/air.py` | Pollen (mode `air`): today's pollen from Open-Meteo, and the UK DAQI for the first firmware with this display |
 | `esp32board/sky.py` | Sky tonight: darkness, the cloud verdict, the Moon and targets in view (PyEphem, built-in catalogue) |
+| `esp32board/invest.py` | Investments: a Trading 212 account's value, return, today's change and biggest holdings |
 | `esp32board/iss.py` | ISS passes: visible passes from CelesTrak's orbit (PyEphem), cloud for each, the pass moment |
 | `esp32board/riddle.py` | Riddle of the day: the built-in riddles (300+), one a day, BOOT-hold reveals and skips, no repeats per board |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
@@ -69,7 +70,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `invest.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -294,6 +295,21 @@ changing anything on the settings page never needs a reflash.
   `iss_pass` moment (off by default) turns the screen on from 5 minutes
   before a clear pass to its end; `iss_night` allows 00:00-06:00. LED amber
   before (15 min), green during.
+- Investments (`mode: "invest"`): `title` ("Trading 212", "Trading 212
+  demo"), `value` (holdings + cash), `return` / `return_pct` / `up`
+  (unrealised), `today` / `today_pct` / `today_up` (null when flat) /
+  `today_label` ("Today" | "Since 09:05"), `cash`, `hidden`, `count`,
+  items (the 4 biggest holdings: `name`, `value`, `weight`, `return_pct`,
+  `up`) or `note`. Amounts are formatted on the server ("£1,234.56",
+  "EUR 10.00": the fonts have no €) and "" when `invest.hide` is ticked.
+  From Trading 212's public API (`/equity/account/summary`,
+  `/equity/positions`, HTTP Basic with the key and secret), cached 60 s
+  per board, a rejected key for 5 min. "Today" is the change in realised +
+  unrealised profit since the day's first look (`invest._BASE`, in
+  memory). The key and secret are secretbox-encrypted, set only by the
+  owner, cleared on Make owner and Remove, and stripped from saved and
+  copied settings (`boards.without_invest_key`). LED green up today, red
+  down.
 - Riddle (`mode: "riddle"`): one item (`text`, and `answer` once BOOT was
   held), `title`, `hint`. Built in (`riddle.RIDDLES`). Each board steps
   through one fixed shuffle (`riddle.ORDER`), one a day and one per skip, so
@@ -347,7 +363,7 @@ changing anything on the settings page never needs a reflash.
 | `POST /api/board/mode/next` | Board (BOOT press) | Clears the note if there is one; otherwise the next display in the rotation (after the one auto-rotate shows), which becomes the display showing |
 | `POST /api/board/rotate` | Board (BOOT double-click) | Auto-rotate on or off (saved); returns `{"rotate", "every"}` |
 | `GET /api/board/football/logo/<id>.rgb565?size=&theme=` | Board | A club logo as raw RGB565 (ESPN's PNG, shrunk, on the theme's background; cached a week) |
-| `POST /api/board/hold?mode=` | Board (BOOT hold) | On the display shown: photo, the next photo; clock, the next face (saved); tube, 1 or 3 lines (saved, `layout` in the reply); history, the next event (skips kept in memory for the day); riddle, the answer then another riddle; train, the chosen platform or the whole station (saved as `train.whole_station`, `whole_station` in the reply); football, the next league table (in memory). Others: nothing |
+| `POST /api/board/hold?mode=` | Board (BOOT hold) | On the display shown: photo, the next photo; clock, the next face (saved); tube, 1 or 3 lines (saved, `layout` in the reply); history, the next event (skips kept in memory for the day); riddle, the answer then another riddle; train, the chosen platform or the whole station (saved as `train.whole_station`, `whole_station` in the reply); weather, home or the second place (saved as `weather.showing`, `showing` in the reply; nothing without a second place); football, the next league table (in memory). Others: nothing |
 | `POST /api/board/photo/next` | Board (BOOT hold, firmware before 1.0.87) | Skip to another photo |
 | `GET /api/board/photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
 | `POST /api/board/preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |
@@ -382,12 +398,13 @@ general.windows[]            {start, end, days[0-6]}  (UK time, may cross midnig
 general.wake_minutes         BOOT wake time
 general.location             {name, region, country, lat, lon}: weather, pollen, sky, clock (moved from weather.location by _migrate_location)
 general.displays[]           displays in the BOOT rotation
-general.known_displays[]     MODES when last saved: a display added since joins the rotation once (_add_new_displays)
+general.known_displays[]     MODES when last saved: a display added since joins the rotation once (_add_new_displays), except those needing setup first (_NOT_AUTO: invest)
 general.rotate / rotate_every   auto-rotate on, and every how many seconds (5, 10, 15, 30, 60, 120, 300, 600)
 bus.stop_id / results / led_route / red_within / amber_within / theme ("dark" | "light", also for tube, train, weather)
 tube.layout (1|3) / lines[3] / led_slot
 train.crs / station / to_crs / to_station / platform ("" = whole station) / whole_station (with a platform: show the station instead; BOOT hold toggles) / led ("next" | "off")
-weather.switch_hour / rain_threshold / led
+weather.switch_hour / rain_threshold / led / second ({} or {name, region, country, lat, lon}) / showing ("home" | "second": BOOT hold toggles; the display sends "title" (the place) and "other" (what a hold switches to))
+invest.key / secret (secretbox-encrypted, owner only) / env ("live" | "demo") / hide / led ("today" | "off") / theme
 bins.collections[] {name, colour, every (weeks), next (a collection date)} / led ("colour" | "off")
 moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_off_wake / kick_off_before (minutes: 0, 5, 10, 15, 30) / event_day
 countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")

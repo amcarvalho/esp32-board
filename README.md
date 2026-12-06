@@ -20,7 +20,7 @@ It's made of two parts:
 | 🚌 **Bus arrivals** | The next bus of each route at your stop: route, destination and minutes until due | Follows one route you pick: red when it's due within 3 min, amber within 5, otherwise green (both thresholds adjustable) |
 | 🚇 **Tube status** | 1 line in large text, or 3 lines as cards, each with a status badge. Disruption details scroll when they're too long | Green when the line it follows has a good service, otherwise red |
 | 🚆 **Train departures** | A station's next departures (time, destination, platform, expected time), optionally only trains calling at a station you pick. Or choose one platform for a station-style platform indicator: the next train, a scrolling "Calling at" line, the two trains after it and a big clock | Follows the next train: green on time, amber late, red cancelled (or off) |
-| 🌤️ **Weather** | Today and tomorrow side by side: icon, high/low, rain chance, wind, morning/afternoon/evening, and a "what to wear" tip (coat, jacket, umbrella…). Today is highlighted until 18:00, then tomorrow | Blue if you'll need an umbrella on the highlighted day, otherwise green (or off) |
+| 🌤️ **Weather** | Today and tomorrow side by side: icon, high/low, rain chance, wind, morning/afternoon/evening, and a "what to wear" tip (coat, jacket, umbrella…). Today is highlighted until 18:00, then tomorrow. Add a second place (say Porto) and hold BOOT to switch between it and home; the board remembers which | Blue if you'll need an umbrella on the highlighted day, otherwise green (or off) |
 | 🌼 **Pollen** | Today's grass, tree and weed pollen: a line for the day ("High grass pollen") and, for each kind, a drawn icon in a ring that fills a quarter per level (low, moderate, high, very high). For the board's location (General); pollen is forecast in Europe, in season (Open-Meteo) | Green when none or low, amber when moderate, red when high (or off) |
 | 🔭 **Sky tonight** | For astrophotography. Left: when it's dark tonight, a verdict ("Clear 21:00-02:00", "Cloudy all night"), cloud by the hour through the night, the Moon's phase with when it rises or sets, the low temperature, wind and whether dew is likely. Right: the five best targets you can actually see (the Moon, planets, bright clusters and galaxies, and nebulae for a narrowband filter), by name, brightest first. You choose the directions you can see (N to NW, plus overhead), how high a target must be, what to suggest, when your night ends, and what counts as clear. Night vision draws it in red on black, and it can dim the screen. For the board's location (General); worked out on the server, with clouds from Open-Meteo | Green for a clear stretch of 2 hours or more tonight, amber for a shorter gap, red when cloudy (or off) |
 | 🛰️ **ISS passes** | When the International Space Station can be seen from the board's location in the next three days. Left: the next pass (start and end time, how long until it starts or "Now", where it appears and where it goes, how high it gets, roughly how bright, and whether the sky should be clear). Right: the passes after it, each with a green or red dot for clear or cloudy. Only passes in the dark while the station is sunlit count, at least as high as you choose. Clear and night vision follow Sky tonight. Tick it under Schedule and a clear pass turns the screen on from 5 minutes before (between midnight and 6am only if you tick that too). Worked out on the server with PyEphem, from CelesTrak's orbit | Amber in the minutes before a pass, green during it (or off) |
@@ -28,12 +28,13 @@ It's made of two parts:
 | ⏳ **Countdown** | Days until the next event in big numbers, with its name and date, and the two after it below. You add as many events as you like on the settings page (a name and a date); tick "Every year" for birthdays and holidays, other events drop off once they've passed | Lights up on the day of an event (or off) |
 | ⚽ **Football** | One or two favourite teams (searched by name on the settings page). Each team's next match: the two clubs' logos, the competition, the day and kick-off time, and the last result. While a team is playing, its live score and the minute instead (and the final score for a while after the whistle). With two teams, one row each, the sooner match on top. Hold BOOT for the league table of each favourite team's league in turn (the whole table in two columns, top half on the left: position, matches played and points, your team in its colour, marks for the European and relegation places), then back to the matches | While playing: green winning, amber drawing, red losing (or off). When anyone scores, both LEDs flash in the scoring club's colour for 10 seconds |
 | 🏎️ **Formula 1** | A little race car in the top corner. The next race weekend: every session in UK time (finished ones greyed, the next one marked) and a big countdown to the next ("in 21h 47m", "Live now"). During a race, the whole running order in two columns (position, team colour, driver) with the lap, updated about every 30 seconds, and the finishing order until the official result is in (ESPN). For two days after a race, its top five with gaps and team colours. The championship standings (drivers or teams) on the right | Green while a session is on (or off) |
+| 📈 **Investments** | Your Trading 212 account (Invest or Stocks ISA). Left: what it's worth (holdings plus cash), its return in £ and %, today's change, and the cash. Right: the four biggest holdings, each with its return, value and share of the account. Tick "Hide amounts" for percentages only. Needs a read-only Trading 212 API key (see below); not in the BOOT rotation until you tick it | Green when up today, red when down (or off) |
 | 📜 **This day in history** | Something that happened on today's date: the year in big type, how long ago it was, and what happened. One of the events Wikipedia's editors pick for the day, a different one every few minutes (1, 2, 5 or 15) | Off |
 | 🧩 **Riddle of the day** | A classic riddle in the biggest type that fits, a new one each day, from over 300; none comes back until the board has shown them all. Hold BOOT for the answer, and hold it again for another riddle | Off |
 | ⏰ **Clock** | Two faces. **Digits:** big gradient digits with a blinking colon, the date, and a thin bar filling up over each minute. **Words:** the time in words ("almost half past / one") in serif type, a cheeky line for the time of day ("Kettle on?", "Friday. Finally.", "Big day: Sam" on a countdown event day), and the sun or moon travelling an arc from sunrise to sunset at the board's location. **Weather:** the time and date on the left; on the right today's weather icon (a moon after dark), and the temperature now with the high and low (at the board's location). For a bedroom or the night. 24- or 12-hour, and the screen can be dimmed (full, 50%, 25% or 10%) while it shows. Add a moment (say Clock every day 22:00–07:00) to have it show by itself | Off |
 | 🖼️ **Photo** | A photo from Immich: "on this day" in past years (or a favourite), a random favourite, or a random photo from an album. Changes every 30 seconds by default | Off |
 
-Bus, tube, train, weather, pollen, sky tonight, ISS passes, bin day, countdown, football, Formula 1, history, riddles and the clock each have a **dark or light** screen, chosen
+Bus, tube, train, weather, pollen, sky tonight, ISS passes, bin day, countdown, football, Formula 1, investments, history, riddles and the clock each have a **dark or light** screen, chosen
 in that display's settings (by default bus and trains are amber on black,
 tube and weather are light).
 
@@ -124,7 +125,7 @@ tabs:
 
 Changes reach the board within about 15 seconds. Outside the schedule the
 screen and LED are off, and the server doesn't call TfL, National Rail,
-the weather service or Immich.
+the weather service, Immich or Trading 212.
 
 To use it from outside your home, publish it through a
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
@@ -222,13 +223,36 @@ The Wi-Fi password is stored on the board only. To change network, **hold
 BOOT for 10 seconds and let go** (a countdown appears after 3): the board
 forgets the Wi-Fi and shows the setup screen again.
 
+### Investments (Trading 212)
+
+The Investments display reads your Trading 212 account through its
+public API, with a key only the board's owner can enter:
+
+- In Trading 212, open Settings › API and generate a key with **only**
+  the Account data and Portfolio permissions, so it can see your account
+  but can't place orders or move money. If you can, limit it to your
+  server's IP address.
+- Paste the key and its secret in the board's Investments settings. They
+  are checked with Trading 212, stored encrypted, never shown again (only
+  the key's last 4 characters), never logged, and sent only to Trading
+  212. People the board is shared with can't see or change them.
+- Making someone else the owner, or removing the board, deletes them;
+  they aren't kept for copying settings to another board either.
+- The server asks Trading 212 at most once a minute, and only while the
+  display is on the screen. Tick **Hide amounts** if others can see the
+  board: it then shows percentages only.
+- "Today" is the change in your profit since the first look of the day
+  (so deposits, buys and sells don't count); after a server restart it
+  starts again from then ("Since 10:42"). It's not financial advice.
+
 ### Giving a board away
 
 - **To someone you've shared it with:** on its General tab, **Make
   owner**. You stay on as someone it's shared with (remove yourself if
   you like).
 - **To anyone else:** **Remove this board** on its General tab. It
-  forgets its settings, the people it was shared with and your Immich key,
+  forgets its settings, the people it was shared with and your Immich and
+  Trading 212 keys,
   and shows a pairing screen. Then hold BOOT for 10 seconds so it forgets
   your Wi-Fi too.
 - **A board you got second-hand,** still showing someone else's display:

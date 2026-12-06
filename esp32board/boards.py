@@ -201,7 +201,21 @@ def _keep_for_owner(conn, board_id):
         "ON m.board_id = b.id AND m.role = 'owner' WHERE b.id = ?", (board_id,)).fetchone()
     if row:
         conn.execute("INSERT OR REPLACE INTO saved_settings (user_id, board_id, name, settings, saved_at) "
-                     "VALUES (?, ?, ?, ?, ?)", (row["user_id"], board_id, row["name"], row["settings"], time.time()))
+                     "VALUES (?, ?, ?, ?, ?)", (row["user_id"], board_id, row["name"],
+                                                without_invest_key(row["settings"]), time.time()))
+
+
+def without_invest_key(text):
+    """Settings JSON without the Trading 212 key and secret: they aren't
+    kept after a board goes, nor copied to another board."""
+    try:
+        saved = json.loads(text)
+    except (TypeError, ValueError):
+        return text
+    if isinstance(saved, dict) and isinstance(saved.get("invest"), dict):
+        saved["invest"]["key"] = saved["invest"]["secret"] = ""
+        return json.dumps(saved)
+    return text
 
 
 def copy_sources(user_id, board_id):
