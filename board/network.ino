@@ -208,6 +208,7 @@ void fetchAndDisplay() {
   else if (modeName == "weather") mode = MODE_WEATHER;
   else if (modeName == "air") mode = MODE_AIR;
   else if (modeName == "sky") mode = MODE_SKY;
+  else if (modeName == "iss") mode = MODE_ISS;
   else if (modeName == "photo") mode = MODE_PHOTO;
   else if (modeName == "pair") mode = MODE_PAIR;
   else if (modeName == "note") mode = MODE_NOTE;
@@ -240,6 +241,7 @@ void fetchAndDisplay() {
     weatherKey = "";
     airKey = "";
     skyKey = "";
+    issKey = "";
     photoId = "";
     pairKey = "";
     noteKey = "";
@@ -260,9 +262,11 @@ void fetchAndDisplay() {
   else if (mode == MODE_WEATHER) showWeather(items, doc["title"] | "");
   else if (mode == MODE_AIR) showAir(doc.as<JsonObject>());
   else if (mode == MODE_SKY) showSky(doc.as<JsonObject>());
+  else if (mode == MODE_ISS) showIss(doc.as<JsonObject>());
   else if (mode == MODE_PHOTO) showPhoto(items);
   else if (mode == MODE_PAIR) showPair(doc["pair"]);
   else if (mode == MODE_NOTE) showNote(doc["message"]);
+  else if (mode == MODE_FOOTBALL && String(doc["layout"] | "") == "table") showFootballTable(doc.as<JsonObject>());
   else if (mode == MODE_FOOTBALL) showFootball(items, doc["layout"] | "one", doc["note"] | "",
                                                 doc["logo_size"] | 0);
   else if (mode == MODE_COUNTDOWN) showCountdown(items, doc["note"] | "");

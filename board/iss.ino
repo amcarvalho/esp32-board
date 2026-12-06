@@ -1,0 +1,120 @@
+// iss.ino: ISS passes: the next pass the space station can be seen from
+// here (when, where it rises and sets, how high and bright, and whether
+// the sky should be clear) and the ones after it. Same cards and palette
+// as Sky tonight (sky.ino), night vision included.
+// Part of the board sketch; shared state is declared in board.ino.
+
+// An arrow pointing right, centred on (x, y).
+void drawArrow(int x, int y, int w, uint16_t c) {
+  gfx->drawFastHLine(x - w / 2, y, w - 4, c);
+  gfx->drawFastHLine(x - w / 2, y + 1, w - 4, c);
+  gfx->fillTriangle(x + w / 2, y, x + w / 2 - 6, y - 4, x + w / 2 - 6, y + 5, c);
+}
+
+uint16_t issCloudColour(JsonObject p) {
+  if (p["clear"].isNull()) return K_DIM;
+  return (p["clear"] | false) ? K_GOOD : K_BAD;
+}
+
+void showIss(JsonObject doc) {
+  String key;
+  for (const char *k : {"items", "next", "note", "red"}) serializeJson(doc[k], key);
+  bool red = doc["red"] | false;
+  if (red != skyRed) {
+    skyRed = red;
+    lastSecondShown = -1;
+  }
+  String place = doc["place"] | "";
+  if (place != weatherTitle) {
+    weatherTitle = place;
+    lastSecondShown = -1;
+  }
+  if (key == issKey) return;
+  issKey = key;
+
+  skyPalette(skyRed);
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, K_BG);
+  JsonArray items = doc["items"].as<JsonArray>();
+  const int y = K_CARD_Y;
+
+  // Left: the next pass.
+  int x = 4, x0 = x + K_PAD, innerW = K_CARD_W - 2 * K_PAD;
+  skyCard(x);
+  drawTextCentredY(gfx, FONT_PILL, "NEXT PASS", x0 + 2, y + 4, 16, K_TEXT);
+  if (items.size() == 0) {
+    gfx->setFont(FONT_MED);
+    String note = doc["note"] | "No passes coming up";
+    std::vector<String> lines = wrapText(gfx, note, innerW - 4);
+    int ly = y + 40;
+    for (size_t i = 0; i < lines.size() && i < 4; i++, ly += 18) {
+      drawTextCentredY(gfx, FONT_MED, lines[i], x0 + 2, ly, 18, K_DIM);
+    }
+  } else {
+    JsonObject p = items[0];
+    String day = p["day"] | "";
+    gfx->setFont(FONT_SMALL);
+    drawTextCentredY(gfx, FONT_SMALL, day, x + K_CARD_W - K_PAD - 2 - textWidth(gfx, day), y + 4, 16, K_DIM);
+
+    String t = p["time"] | "";
+    gfx->setFont(FONT_TEMP);
+    drawTextCentredY(gfx, FONT_TEMP, t, x0 + 2, y + 22, 28, K_TEXT);
+    String end = "to " + String((const char *)(p["end"] | ""));
+    gfx->setFont(FONT_TEMP);
+    int tw = textWidth(gfx, t);
+    gfx->setFont(FONT_SMALL);
+    drawTextCentredY(gfx, FONT_SMALL, end, x0 + 2 + tw + 8, y + 32, 16, K_DIM);
+
+    String status = doc["next"]["status"] | "later";
+    String when = doc["next"]["in"] | "";
+    uint16_t wc = status == "now" ? K_GOOD : status == "soon" ? K_WARN : K_DIM;
+    gfx->setFont(FONT_ROW);
+    drawTextCentredY(gfx, FONT_ROW, fitText(gfx, when, innerW - 2), x0 + 2, y + 52, 18, wc);
+
+    // Where it comes from and goes.
+    String from = p["from"] | "", to = p["to"] | "";
+    gfx->setFont(FONT_BIG);
+    int fw = textWidth(gfx, from);
+    drawTextCentredY(gfx, FONT_BIG, from, x0 + 2, y + 74, 22, K_TEXT);
+    drawArrow(x0 + 2 + fw + 22, y + 85, 26, K_DIM);
+    drawTextCentredY(gfx, FONT_BIG, to, x0 + 2 + fw + 40, y + 74, 22, K_TEXT);
+
+    String mag = p["mag"] | "";
+    String detail = "Up to " + String((int)(p["alt"] | 0)) + "\xC2\xB0";
+    if (mag.length()) detail += "  \xC2\xB7  mag " + mag;
+    gfx->setFont(FONT_SMALL);
+    drawTextCentredY(gfx, FONT_SMALL, fitText(gfx, detail, innerW - 2), x0 + 2, y + 102, 14, K_DIM);
+
+    String cloud;
+    if (p["clear"].isNull()) cloud = "No cloud forecast yet";
+    else cloud = String((p["clear"] | false) ? "Clear" : "Cloudy") + " (" + String((int)(p["cloud"] | 0)) + "% cloud)";
+    gfx->setFont(FONT_PILL_SM);
+    drawTextCentredY(gfx, FONT_PILL_SM, fitText(gfx, cloud, innerW - 2), x0 + 2, y + 122, 16, issCloudColour(p));
+  }
+
+  // Right: the passes after it.
+  x = 4 + K_CARD_W + 4;
+  x0 = x + K_PAD;
+  skyCard(x);
+  drawTextCentredY(gfx, FONT_PILL, "AFTER THAT", x0 + 2, y + 4, 16, K_TEXT);
+  if (items.size() < 2) {
+    if (items.size() == 0) return;  // the note on the left says it all
+    gfx->setFont(FONT_MED);
+    String none = "Nothing else in 3 days";
+    none = fitText(gfx, none, innerW);
+    drawTextCentredY(gfx, FONT_MED, none, x + (K_CARD_W - textWidth(gfx, none)) / 2, y + 66, 16, K_DIM);
+    return;
+  }
+  for (int i = 1; i < 4 && i < (int)items.size(); i++) {
+    JsonObject p = items[i];
+    int ry = y + 24 + (i - 1) * 40;
+    if (i > 1) gfx->drawFastHLine(x0, ry - 2, innerW, K_LINE);
+    String head = String((const char *)(p["day"] | "")) + " " + String((const char *)(p["time"] | ""));
+    gfx->setFont(FONT_PILL_SM);
+    drawTextCentredY(gfx, FONT_PILL_SM, fitText(gfx, head, innerW - 16), x0 + 2, ry, 18, K_TEXT);
+    gfx->fillCircle(x + K_CARD_W - K_PAD - 5, ry + 9, 4, issCloudColour(p));
+    String line = String((const char *)(p["from"] | "")) + " to " + String((const char *)(p["to"] | "")) +
+                  "  \xC2\xB7  " + String((int)(p["alt"] | 0)) + "\xC2\xB0";
+    gfx->setFont(FONT_SMALL);
+    drawTextCentredY(gfx, FONT_SMALL, fitText(gfx, line, innerW - 2), x0 + 2, ry + 18, 16, K_DIM);
+  }
+}

@@ -59,9 +59,24 @@ class FakeEspn:
             resp = mock.Mock(content=buf.getvalue())
             resp.raise_for_status.return_value = None
             return resp
-        path = url[len(football.BASE) + 1:]
         resp = mock.Mock()
         resp.raise_for_status.return_value = None
+        if "/apis/v2/" in url and url.endswith("/standings"):
+            league = url.split("/")[-2]
+            names = {"eng.1": ["Arsenal", "Man City", "Chelsea", "Aston Villa", "Spurs", "Fulham", "Brighton",
+                               "Brentford", "Everton", "Wolves", "Leeds", "Burnley"],
+                     "por.1": ["Benfica", "Porto", "Sporting", "Braga"]}[league]
+            ids = {"Arsenal": "359", "Spurs": "367", "Benfica": "1929"}
+            resp.json.return_value = {"name": "x", "abbreviation": "x", "children": [{"standings": {"entries": [
+                {"team": {"id": ids.get(n, str(900 + i)), "abbreviation": n[:3].upper(),
+                          "shortDisplayName": n + ("é" if n == "Braga" else "")},
+                 "note": {"color": "#81D6AC"} if i == 0 else None,
+                 "stats": [{"name": "rank", "displayValue": str(i + 1)}, {"name": "gamesPlayed", "displayValue": "13"},
+                           {"name": "pointDifferential", "displayValue": f"{8 - i:+d}"},
+                           {"name": "points", "displayValue": str(40 - 2 * i)}]}
+                for i, n in reversed(list(enumerate(names)))]}}]}
+            return resp
+        path = url[len(football.BASE) + 1:]
         if path.endswith("/teams"):
             league = path.split("/")[0]
             teams = {"eng.1": [ARS, TOT], "por.1": [SLB]}.get(league, [])
@@ -255,3 +270,47 @@ def test_display_sends_the_goal(client):
     assert "goal" not in body(0, 0)
     assert body(1, 0)["goal"] == "#FFFFFF"   # Spurs (home) scored
     assert "goal" not in body(1, 0)
+
+
+def test_holding_boot_steps_through_the_league_tables(client):
+    football._VIEW.clear()
+    s = settings.load_settings(BOARD)
+    s["mode"], s["football"]["teams"] = "football", [TOT, SLB, ARS]   # two in the Premier League: one table
+    s["moments"]["match_day"] = s["moments"]["kick_off"] = False
+    s["general"]["windows"] = [{"start": "00:00", "end": "23:59", "days": list(range(7))}]
+    settings.save_settings(BOARD, s)
+
+    def show():
+        with mock.patch.object(clock, "local_now", return_value=SAT_1200), mock.patch.object(requests, "get", FakeEspn()):
+            return client.get("/api/board/display", headers=AUTH).get_json()
+
+    def hold():
+        return client.post("/api/board/hold?mode=football", headers=AUTH).get_json()["done"]
+
+    assert show()["layout"] in ("one", "two")
+    assert hold()
+    body = show()
+    assert body["layout"] == "table" and body["title"] == "Premier League" and body["page"] == "1/2"
+    rows = body["table"]["rows"]
+    assert len(rows) == 7 and body["table"]["team"] == "367" and body["table"]["size"] == 12
+    assert [r["rank"] for r in rows] == [2, 3, 4, 5, 6, 7, 8] and rows[3]["name"] == "Spurs"   # Spurs in the middle
+    assert rows[3]["gd"] == "+4" and rows[3]["points"] == 32 and body["items"] == []
+    assert hold()
+    body = show()
+    assert body["title"] == "Primeira Liga" and body["page"] == "2/2"
+    assert [r["rank"] for r in body["table"]["rows"]] == [1, 2, 3, 4]     # a short league: all of it, top first
+    assert body["table"]["rows"][0]["zone"] == "#81D6AC" and body["table"]["rows"][3]["name"] == "Bragae"  # accents dropped (ASCII fonts)
+    assert hold()
+    assert show()["layout"] != "table"                                    # back to the matches
+    hold()
+    s["mode"] = "tube"
+    settings.save_settings(BOARD, s)
+    with mock.patch("esp32board.app.get_tube_status", return_value=[]), mock.patch("esp32board.app.tube_led", return_value="off"):
+        assert show()["mode"] == "tube"                                   # another display: back to the matches
+    s["mode"] = "football"
+    settings.save_settings(BOARD, s)
+    assert show()["layout"] != "table"
+
+
+def test_no_tables_without_teams(client):
+    assert not client.post("/api/board/hold?mode=football", headers=AUTH).get_json()["done"]

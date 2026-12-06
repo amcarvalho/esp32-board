@@ -246,6 +246,10 @@ def _parse_form(form, current, allow_private=False):
             k["until"] = form["sky_until"]
         if form.get("sky_led") in ("clear", "off"):
             k["led"] = form["sky_led"]
+    if form.get("iss_min_alt", "").isdigit() and int(form["iss_min_alt"]) in (10, 20, 30, 40):
+        s["iss"]["min_alt"] = int(form["iss_min_alt"])
+    if form.get("iss_led") in ("pass", "off"):
+        s["iss"]["led"] = form["iss_led"]
     if form.get("air_led") in ("air", "off"):
         s["air"]["led"] = form["air_led"]
 
@@ -298,7 +302,7 @@ def _parse_form(form, current, allow_private=False):
             if found and display in MODES:
                 times.append({"display": display, **found[0], "wake": form.get(f"mt{i}_wake") == "1"})
         mom["times"] = times
-        for key in ("match_day", "kick_off", "kick_off_wake", "event_day", "f1_race"):
+        for key in ("match_day", "kick_off", "kick_off_wake", "event_day", "f1_race", "iss_pass", "iss_night"):
             mom[key] = form.get(f"moment_{key}") == "1"
         before = form.get("moment_kick_off_before", "0")
         if before.isdigit() and int(before) in KICK_OFF_BEFORE:

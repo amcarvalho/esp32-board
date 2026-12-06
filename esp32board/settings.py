@@ -48,6 +48,11 @@ MODES = {
         "icon": "🔭",
         "desc": "Clear skies tonight, the Moon, and what to photograph in the directions you can see",
     },
+    "iss": {
+        "name": "ISS passes",
+        "icon": "🛰️",
+        "desc": "When you can see the space station, and whether the sky will be clear",
+    },
     "bins": {
         "name": "Bin day",
         "icon": "🗑️",
@@ -132,7 +137,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "air", "sky", "bins", "countdown", "football", "f1", "history", "riddle", "clock")
+THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "f1", "history", "riddle", "clock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -234,6 +239,10 @@ DEFAULT_SETTINGS = {
         # The Formula 1 race: from 5 minutes before the start, turning the
         # screen on, for about two hours.
         "f1_race": False,
+        # An ISS pass when the sky should be clear: from 5 minutes before,
+        # turning the screen on; between midnight and 6am only if iss_night.
+        "iss_pass": False,
+        "iss_night": False,
     },
     "countdown": {
         # No limit: {"name", "date" ("YYYY-MM-DD"), "yearly" (comes round
@@ -280,6 +289,14 @@ DEFAULT_SETTINGS = {
         # (CLOCK_BRIGHTNESS choices) while it shows.
         "night_vision": False,
         "brightness": 100,
+        "theme": "dark",
+    },
+    "iss": {
+        # Passes at least this high (iss.MIN_ALTS). Clear and night vision
+        # follow Sky tonight's settings.
+        "min_alt": 20,
+        # "pass": LED amber in the minutes before a pass, green during it. "off".
+        "led": "pass",
         "theme": "dark",
     },
     "air": {
@@ -352,6 +369,10 @@ def normalize(saved):
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
         _fix_sky(settings["sky"])
+        if settings["iss"]["min_alt"] not in (10, 20, 30, 40):
+            settings["iss"]["min_alt"] = 20
+        if settings["iss"]["led"] not in ("pass", "off"):
+            settings["iss"]["led"] = "pass"
         if settings["air"]["led"] not in ("air", "off"):
             settings["air"]["led"] = "air"
         if settings["f1"]["standings"] not in ("drivers", "teams"):

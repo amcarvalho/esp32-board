@@ -1,5 +1,6 @@
 // football.ino: Football: a favourite team's next match, or its live
 // score / result. One match fills the screen; two share it in rows.
+// Holding BOOT shows each favourite team's league table in turn.
 // Part of the board sketch; shared state is declared in board.ino.
 
 // =====================================================================
@@ -110,6 +111,7 @@ void showFootball(JsonArray items, const String &layout, const String &note, int
   }
   if (key == footballKey) return;  // already on screen
   footballKey = key;
+  footballTable = false;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   if (items.size() == 0) {
@@ -122,5 +124,74 @@ void showFootball(JsonArray items, const String &layout, const String &note, int
     drawMatchRow(items[1], 80, logo);
   } else {
     drawOneMatch(items[0], logo);
+  }
+}
+
+// A league table: seven rows around the team (from the server), the team's
+// row in its club colour, a coloured mark for the European / relegation
+// places. "1/2" top right: which of the favourite teams' tables this is.
+void showFootballTable(JsonObject doc) {
+  String key;
+  serializeJson(doc["table"], key);
+  key += String(doc["title"] | "") + String(doc["page"] | "") + String(doc["note"] | "");
+  footballTable = true;
+  if (key == footballKey) return;
+  footballKey = key;
+
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
+  String page = doc["page"] | "";
+  gfx->setFont(FONT_SMALL);
+  int pw = textWidth(gfx, page);
+  drawTextCentredY(gfx, FONT_SMALL, page, SCREEN_WIDTH - 8 - pw, 2, 22, B_DIM);
+  gfx->setFont(FONT_PILL);
+  String title = fitText(gfx, doc["title"] | "League table", SCREEN_WIDTH - 30 - pw);
+  drawTextCentredY(gfx, FONT_PILL, title, 8, 2, 22, B_TEXT);
+  gfx->drawFastHLine(8, 25, SCREEN_WIDTH - 16, B_LINE);
+
+  JsonArray rows = doc["table"]["rows"].as<JsonArray>();
+  String note = doc["note"] | "";
+  if (rows.isNull() || rows.size() == 0) {
+    gfx->setFont(FONT_MED);
+    note = fitText(gfx, note.length() ? note : String("No table just now"), SCREEN_WIDTH - 20);
+    drawTextCentredY(gfx, FONT_MED, note, (SCREEN_WIDTH - textWidth(gfx, note)) / 2, 70, 20, B_DIM);
+    return;
+  }
+
+  // Columns: rank, name, played, goal difference, points (right-aligned).
+  const int xP = 228, xGD = 268, xPts = SCREEN_WIDTH - 12, top = 42, rowH = 16;
+  auto right = [](const uint8_t *font, const String &s, int x, int y, int h, uint16_t c) {
+    gfx->setFont(font);
+    drawTextCentredY(gfx, font, s, x - textWidth(gfx, s), y, h, c);
+  };
+  right(FONT_SMALL, "P", xP, 28, 12, B_DIM);
+  right(FONT_SMALL, "GD", xGD, 28, 12, B_DIM);
+  right(FONT_SMALL, "Pts", xPts, 28, 12, B_DIM);
+
+  String me = doc["table"]["team"] | "";
+  // The club's colour, unless it would vanish into the background (black
+  // on dark, white on light): then a grey.
+  uint16_t club = hexColour(doc["table"]["colour"] | "", B_LINE);
+  int r8 = ((club >> 11) & 31) * 255 / 31, g8 = ((club >> 5) & 63) * 255 / 63, b8 = (club & 31) * 255 / 31;
+  int lum = (r8 * 299 + g8 * 587 + b8 * 114) / 1000;
+  if (darkTheme ? lum < 45 : lum > 215) club = darkTheme ? gfx->color565(70, 74, 84) : gfx->color565(200, 204, 212);
+  int y = top;
+  for (JsonObject r : rows) {
+    bool mine = me == String(r["id"] | "");
+    uint16_t fg = B_TEXT;
+    if (mine) {
+      gfx->fillRoundRect(4, y, SCREEN_WIDTH - 8, rowH, 4, club);
+      fg = textOn(club);
+    }
+    String zone = r["zone"] | "";
+    if (zone.length()) gfx->fillRect(mine ? 7 : 4, y + 3, 3, rowH - 6, hexColour(zone, B_DIM));
+    const uint8_t *font = mine ? FONT_PILL_SM : FONT_SMALL;
+    right(font, String((int)(r["rank"] | 0)), 32, y, rowH, mine ? fg : B_DIM);
+    gfx->setFont(mine ? FONT_PILL : FONT_MED);
+    String name = fitText(gfx, r["name"] | "", xP - 30 - 42);
+    drawTextCentredY(gfx, mine ? FONT_PILL : FONT_MED, name, 42, y, rowH, fg);
+    right(font, String((int)(r["played"] | 0)), xP, y, rowH, mine ? fg : B_DIM);
+    right(font, r["gd"] | "", xGD, y, rowH, mine ? fg : B_DIM);
+    right(FONT_PILL_SM, String((int)(r["points"] | 0)), xPts, y, rowH, fg);
+    y += rowH;
   }
 }

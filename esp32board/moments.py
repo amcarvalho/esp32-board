@@ -6,7 +6,8 @@ Two kinds:
   turn the screen on;
 - automatic ones: a favourite team's match day, its kick-off (a moment of
   its own, from a few minutes before if you like, which can turn the screen on), the day of a countdown event,
-  and the start of a Formula 1 race (turning the screen on).
+  the start of a Formula 1 race, and an ISS pass when the sky should be
+  clear (both turning the screen on).
 
 The rules:
 1. During a moment, its display shows whenever the screen is on.
@@ -23,7 +24,7 @@ last check-in, since when, and the moments dismissed since."""
 
 from datetime import datetime, timedelta
 
-from . import bins, clock, countdown, f1, football
+from . import bins, clock, countdown, f1, football, iss
 from .clock import LOCAL_TZ
 from .schedule import _minutes, in_window
 
@@ -99,6 +100,10 @@ def active(settings, now=None, fetch=True):
         if start and start - F1_BEFORE <= now < start + F1_LENGTH:
             out.append({"key": f"f1:{start:%Y%m%d}", "display": "f1", "start": start - F1_BEFORE,
                         "wake": True, "all_day": False})
+    if cfg["iss_pass"]:
+        found = iss.moment(settings, now, fetch)  # the orbit at most every 12 hours
+        if found and (cfg["iss_night"] or not 0 <= found[1].hour < 6):
+            out.append({"key": found[0], "display": "iss", "start": found[1], "wake": True, "all_day": False})
     if cfg["event_day"]:
         for e in countdown.upcoming(settings, now):
             if e["days"] == 0:

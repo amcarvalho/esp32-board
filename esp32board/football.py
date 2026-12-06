@@ -1,6 +1,7 @@
 """Football: one or two favourite teams. The display shows a team's match
 while it's on (live score), its result for a while after the final
-whistle, and otherwise its next match.
+whistle, and otherwise its next match. Holding BOOT steps through the
+league table of each favourite team's league, then back to the matches.
 
 Data: ESPN's public site API (no key). Unofficial, so every call is
 cached and a failure falls back to the last good answer."""
@@ -37,7 +38,12 @@ LOGO_SIZES = {"one": 64, "two": 40}
 LOGO_BG = {"dark": (0, 0, 0), "light": (255, 255, 255)}
 LOGO_TTL = 7 * 24 * 3600
 
+STANDINGS = "https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings"
+STANDINGS_TTL = 1800
+TABLE_ROWS = 7  # rows on the screen, the team's in the middle where it can be
+
 _CACHE = {}  # url -> {"timestamp", "data"}
+_VIEW = {}  # board id -> 0 (the matches) or 1.. (a team's league table); not saved
 _LOGOS = {}  # (team id, size, theme) -> {"timestamp", "pixels"}
 _SCORES = {}  # board id -> {match id: {"home", "away", "seen"}}: the score last sent, for goal flashes
 GOAL_FRESH = 120  # seconds: a score seen longer ago than this (another display was on) doesn't flash
@@ -46,7 +52,7 @@ GOAL_FRESH = 120  # seconds: a score seen longer ago than this (another display 
 def _get(path, ttl, params=None, fetch=True):
     """GET JSON from ESPN, cached for `ttl` seconds; on error the last good
     answer, or None. `fetch=False`: only what's cached, however old."""
-    url = f"{BASE}/{path}"
+    url = path if path.startswith("https://") else f"{BASE}/{path}"
     key = (url, tuple(sorted((params or {}).items())))
     hit = _CACHE.get(key)
     if hit and (not fetch or time.time() - hit["timestamp"] < ttl):
@@ -342,6 +348,88 @@ def get_football(settings, now=None):
     out["logo_size"] = _add_logos(items, out["layout"], settings["football"]["theme"])
     if not items:
         out["note"] = "No matches coming up"
+    return out
+
+
+# ================= LEAGUE TABLES =================
+def _ascii(s):
+    """The board's fonts are ASCII: "Académico" -> "Academico"."""
+    s = unicodedata.normalize("NFKD", s or "")
+    return "".join(c for c in s if not unicodedata.combining(c)).encode("ascii", "ignore").decode().strip()
+
+
+def table_leagues(settings):
+    """The favourite teams' leagues, in order, once each: [(slug, team)]."""
+    out, seen = [], set()
+    for t in settings["football"]["teams"]:
+        if valid_team(t) and t["league"] and t["league"] not in seen:
+            seen.add(t["league"])
+            out.append((t["league"], t))
+    return out
+
+
+def hold(board_id, settings):
+    """Holding BOOT: the next league table, then back to the matches.
+    False when there's no table to show."""
+    n = len(table_leagues(settings))
+    if not n:
+        return False
+    _VIEW[board_id] = (_VIEW.get(board_id, 0) + 1) % (n + 1)
+    return True
+
+
+def reset_view(board_id):
+    _VIEW.pop(board_id, None)  # the matches again next time the screen comes on
+
+
+def standings(slug, team_id):
+    """A league's table: (league name, [{"rank", "id", "abbr", "name",
+    "played", "gd", "points", "zone"}]), the group with `team_id` in it
+    where a league has several; None if ESPN can't be reached."""
+    data = _get(STANDINGS.format(slug=slug), STANDINGS_TTL)
+    try:
+        groups = data["children"] if data.get("children") else [data]
+        rows_by_group = []
+        for g in groups:
+            rows = []
+            for e in g["standings"]["entries"]:
+                st = {x["name"]: x.get("displayValue") for x in e.get("stats", [])}
+                t = e["team"]
+                rows.append({"rank": int(st.get("rank") or 0), "id": str(t.get("id", "")),
+                             "abbr": _ascii(t.get("abbreviation")),
+                             "name": _ascii(t.get("shortDisplayName") or t.get("displayName")),
+                             "played": int(st.get("gamesPlayed") or 0), "gd": st.get("pointDifferential") or "0",
+                             "points": int(st.get("points") or 0),
+                             "zone": _colour((e.get("note") or {}).get("color"))})
+            rows.sort(key=lambda r: r["rank"] or 999)
+            rows_by_group.append(rows)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+    rows = next((r for r in rows_by_group if any(x["id"] == team_id for x in r)), rows_by_group[0] if rows_by_group else [])
+    return LEAGUES.get(slug) or _ascii(data.get("abbreviation") or data.get("name")), rows
+
+
+def get_table(board_id, settings):
+    """The league table the board is on ({"layout": "table", "title",
+    "table": {"rows", "team"}}), or None while it shows the matches."""
+    view = _VIEW.get(board_id, 0)
+    leagues = table_leagues(settings)
+    if not view or view > len(leagues):
+        _VIEW.pop(board_id, None)
+        return None
+    slug, team = leagues[view - 1]
+    found = standings(slug, team["id"])
+    out = {"layout": "table", "items": [], "title": LEAGUES.get(slug, "League table"),
+           "page": f"{view}/{len(leagues)}"}
+    if not found or not found[1]:
+        out["note"] = "Couldn't get the league table just now"
+        return out
+    name, rows = found
+    at = next((i for i, r in enumerate(rows) if r["id"] == team["id"]), 0)
+    start = max(0, min(at - TABLE_ROWS // 2, len(rows) - TABLE_ROWS))
+    out["title"] = name
+    out["table"] = {"rows": rows[start:start + TABLE_ROWS], "team": team["id"],
+                    "colour": team["colour"], "size": len(rows)}
     return out
 
 

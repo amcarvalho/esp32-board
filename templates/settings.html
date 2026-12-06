@@ -331,6 +331,26 @@
           <p class="note">Each direction covers 45° of the horizon. Darkness is astronomical (the Sun 18° down); in midsummer, when it never gets that dark, nautical (12°).</p>
         </section>
 
+        <section data-for="iss">
+          <h2>🛰️ ISS passes</h2>
+{{ theme_picker("iss") }}
+          <p class="hint">When the International Space Station can be seen from {{ place }} (the board's <a href="#location" class="to-location">location</a>, under General) in the next three days: when, where it appears and goes, how high and bright, and whether the sky should be clear. Clear and night vision follow Sky tonight's settings.</p>
+          <label class="field">
+            <span>Passes at least this high</span>
+            <select name="iss_min_alt">
+              {% for a in (10, 20, 30, 40) %}<option value="{{ a }}" {% if s.iss.min_alt == a %}selected{% endif %}>{{ a }}° above the horizon</option>{% endfor %}
+            </select>
+          </label>
+          <label class="field">
+            <span>LED</span>
+            <select name="iss_led">
+              <option value="pass" {% if s.iss.led == "pass" %}selected{% endif %}>Amber just before a pass, green during it</option>
+              <option value="off" {% if s.iss.led == "off" %}selected{% endif %}>Off</option>
+            </select>
+          </label>
+          <p class="note">To have a clear pass turn the screen on, tick it under Schedule. The station is only visible when it's lit by the Sun and your sky is dark, so some weeks have none.</p>
+        </section>
+
         <section data-for="air">
           <h2>🌼 Pollen</h2>
 {{ theme_picker("air") }}
@@ -681,6 +701,8 @@
           </div>
           <label class="option"><input type="checkbox" name="moment_event_day" value="1" {% if s.moments.event_day %}checked{% endif %}> ⏳ Countdown on the day of an event (a birthday, Christmas)</label>
           <label class="option"><input type="checkbox" name="moment_f1_race" value="1" {% if s.moments.f1_race %}checked{% endif %}> 🏎️ Formula 1 at race start, from 5 minutes before, turning the screen on</label>
+          <label class="option"><input type="checkbox" name="moment_iss_pass" value="1" {% if s.moments.iss_pass %}checked{% endif %}> 🛰️ ISS passes when the sky should be clear, from 5 minutes before, turning the screen on</label>
+          <label class="option" style="margin-left:28px"><input type="checkbox" name="moment_iss_night" value="1" {% if s.moments.iss_night %}checked{% endif %}> Between midnight and 6am too</label>
         </div>
         </section>
 

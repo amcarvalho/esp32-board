@@ -217,7 +217,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_F1, MODE_HISTORY, MODE_RIDDLE, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_F1, MODE_HISTORY, MODE_RIDDLE, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -351,6 +351,7 @@ String countdownKey;            // what's on screen, to redraw only on change
 
 // ---- football ----
 String footballKey;             // what's on screen, to redraw only on change
+bool footballTable = false;     // a league table is showing (holding BOOT: the next one)
 
 // ---- history ----
 String historyKey;              // what's on screen, to redraw only on change
@@ -405,7 +406,9 @@ String weatherTitle;  // place name, shown in the bottom row (weather and air)
 
 // ---- sky tonight ----
 String skyKey;        // what's on screen, to redraw only on change
-bool skyRed = false;  // night vision: red on black
+bool skyRed = false;  // night vision: red on black (Sky tonight and ISS passes)
+String issKey;        // ISS passes on screen
+const int K_CARD_Y = 3, K_CARD_H = 148, K_CARD_W = 154, K_PAD = 7;  // their two cards
 uint16_t K_BG, K_CARD, K_SHADOW, K_TEXT, K_DIM, K_LINE, K_GOOD, K_WARN, K_BAD, K_CLOUD, K_MOON;
 
 // ---- air quality ----
@@ -739,7 +742,8 @@ void doubleClick(unsigned long now) {
 }
 
 // Hold: wake the screen; on the photo display the next photo, on the clock
-// the next face, on tube 1 or 3 lines, on history the next event, on trains the platform or the
+// the next face, on tube 1 or 3 lines, on history the next event, on football the league tables
+// in turn, on trains the platform or the
 // whole station (the server does it; trains without a platform: nothing).
 void longPress(unsigned long now) {
   if (!screenOn) {
@@ -751,6 +755,7 @@ void longPress(unsigned long now) {
   else if (currentMode == MODE_CLOCK) { mode = "clock"; status = "Next clock face..."; }
   else if (currentMode == MODE_TUBE) { mode = "tube"; status = tubeLayout == 1 ? "3 lines..." : "1 line..."; }
   else if (currentMode == MODE_HISTORY) { mode = "history"; status = "Next event..."; }
+  else if (currentMode == MODE_FOOTBALL) { mode = "football"; status = footballTable ? "Next table..." : "League table..."; }
   else if (currentMode == MODE_RIDDLE) { mode = "riddle"; status = riddleRevealed ? "Another riddle..." : "The answer..."; }
   else if (currentMode == MODE_TRAIN && trainPlatform.length()) { mode = "train"; status = trainPlatformLayout ? "Whole station..." : "Your platform..."; }
   else return;  // nothing to do on the other displays

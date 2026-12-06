@@ -14,7 +14,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, air, bins, sky, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
+from . import accounts, air, bins, iss, sky, boards, clockface, countdown, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -749,8 +749,11 @@ def api_display():
     if not visible or not settings["general"]["rotate"]:
         rotation.stop(board_id)  # starts afresh from the usual display
     body.update(mode=settings["mode"], screen="on" if on else "off", theme=_theme(settings))
+    if settings["mode"] != "football":
+        football.reset_view(board_id)  # back on football: the matches first
     if not visible:  # a button wake still gets data
         rail.whole_station.discard(board_id)  # back to the platform next time
+        football.reset_view(board_id)  # and to the matches
         return jsonify(body)
     if settings["mode"] == "tube":
         body["items"], body["led"] = get_tube_status(settings), tube_led(settings)
@@ -772,6 +775,13 @@ def api_display():
         scored = football.goal(board_id, found)
         if scored:
             body["goal"] = scored  # the LEDs flash the scorer's colour
+        table = football.get_table(board_id, settings)
+        if table:
+            # BOOT held: a league table ("layout": "table") in place of the
+            # matches; the LED and goal flashes carry on.
+            for k in ("note", "logo_size"):
+                body.pop(k, None)
+            body.update(table)
     elif settings["mode"] == "countdown":
         # Also "title" and "note" (no events).
         found = countdown.get_countdown(settings)
@@ -800,6 +810,11 @@ def api_display():
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)
         body["title"] = settings["general"]["location"]["name"]
+    elif settings["mode"] == "iss":
+        # Also "title", "place", "next" ({"in", "status"}), "red" and "note".
+        found = iss.get_iss(settings)
+        body["led"] = iss.iss_led(found, settings)
+        body.update(found)
     elif settings["mode"] == "sky":
         # "title", "place", "night", "verdict", "status", "hours",
         # "details", "moon", "note", "empty"; items are the targets.
@@ -883,9 +898,9 @@ def api_photo_next():
 def api_hold():
     """Holding BOOT on a display (?mode=, the one the board shows): the next
     photo, the next clock face (saved: the settings page shows it), tube
-    between 1 and 3 lines (saved too), the next event in history, or trains
-    between the chosen platform and the whole station (not saved). Other
-    displays: nothing."""
+    between 1 and 3 lines (saved too), the next event in history, trains
+    between the chosen platform and the whole station, or football's league
+    tables in turn (those two not saved). Other displays: nothing."""
     mode = request.args.get("mode", "")
     settings = load_settings(g.board_id)
     if mode == "photo":
@@ -902,6 +917,9 @@ def api_hold():
         history.skip(g.board_id)
     elif mode == "riddle":
         riddle.hold(g.board_id)
+    elif mode == "football":
+        if not football.hold(g.board_id, settings):
+            return jsonify({"mode": mode, "done": False})
     elif mode == "train":
         if not rail.toggle_view(g.board_id, settings):
             return jsonify({"mode": mode, "done": False})

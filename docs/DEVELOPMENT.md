@@ -56,6 +56,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar |
 | `esp32board/air.py` | Pollen (mode `air`): today's pollen from Open-Meteo, and the UK DAQI for the first firmware with this display |
 | `esp32board/sky.py` | Sky tonight: darkness, the cloud verdict, the Moon and targets in view (PyEphem, built-in catalogue) |
+| `esp32board/iss.py` | ISS passes: visible passes from CelesTrak's orbit (PyEphem), cloud for each, the pass moment |
 | `esp32board/riddle.py` | Riddle of the day: the built-in riddles (300+), one a day, BOOT-hold reveals and skips, no repeats per board |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
@@ -68,7 +69,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -158,7 +159,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | air | sky | bins | countdown | football | f1 | history | riddle | clock | photo | pair | note",
+  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | f1 | history | riddle | clock | photo | pair | note",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -233,7 +234,16 @@ changing anything on the settings page never needs a reflash.
   is playing (from 5 minutes before kick-off to 4 hours after), only the
   matches on are sent. Data is ESPN's unofficial site API (no key), cached:
   team lists a day, fixtures 30 min, results 15 min, a live match 30 s,
-  logos a week.
+  logos a week. Holding BOOT (`/api/board/hold?mode=football`) steps
+  through the favourite teams' leagues (`football.table_leagues`, once
+  each) and back; while on a table the reply has `layout: "table"`,
+  `items: []`, `title` (the league), `page` ("1/2") and `table` (`rows`:
+  seven around the team, each `rank`, `id`, `abbr`, `name` (ASCII),
+  `played`, `gd`, `points`, `zone` colour or ""; `team` id, `colour`,
+  `size`), or `note`. ESPN's standings (`/apis/v2/.../standings`), cached
+  30 min. The view is in memory (`football._VIEW`) and goes back to the
+  matches when the screen goes off or another display shows. Old firmware
+  never sends the hold, so never gets a table.
 - Formula 1 (`mode: "f1"`): `layout` "weekend" (items: `day`, `label`,
   `time`, `state` done | next | live | later; `next`: `{label, when}`) or
   "result" (items: `pos`, `code`, `team`, `colour`, `gap`), `title`,
@@ -264,6 +274,17 @@ changing anything on the settings page never needs a reflash.
   while above `min_alt` in a ticked direction (45° each) or above 60° with
   overhead ticked; cached 10 min. Clouds: Open-Meteo's hourly forecast,
   cached 30 min. LED green for 2+ clear hours, amber for 1, red otherwise.
+- ISS passes (`mode: "iss"`): items are up to 4 visible passes, the next
+  first (`day` Today | Tonight | Tomorrow | Mon.., `time`, `end`, `from`,
+  `to` (compass), `alt` (°), `mag` ("-3.4" or ""), `cloud` (% at the peak's
+  hour, or null), `clear` (below Sky tonight's `clear_below`, or null));
+  `next` (`in` "In 12 min" | "Now", `status` now | soon | later), `place`,
+  `red` (Sky tonight's night vision) or `note`. Passes: the station sunlit,
+  the Sun 6°+ down, at least `iss.min_alt`; brightness from range and
+  phase. Orbit: CelesTrak's TLE, cached 12 h; passes cached 10 min. The
+  `iss_pass` moment (off by default) turns the screen on from 5 minutes
+  before a clear pass to its end; `iss_night` allows 00:00-06:00. LED amber
+  before (15 min), green during.
 - Riddle (`mode: "riddle"`): one item (`text`, and `answer` once BOOT was
   held), `title`, `hint`. Built in (`riddle.RIDDLES`). Each board steps
   through one fixed shuffle (`riddle.ORDER`), one a day and one per skip, so
@@ -363,7 +384,8 @@ countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_y
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)
 f1.standings ("drivers" | "teams")
-moments.f1_race (the race-start moment, off by default)
+moments.f1_race (the race-start moment, off by default) / iss_pass / iss_night (both off by default)
+iss.min_alt (10, 20, 30, 40) / led ("pass" | "off") / theme
 clock.face ("digits" | "words" | "weather") / hours (24 | 12) / date / brightness (%: 100, 50, 25, 10)
 photo.source / album_id / interval (seconds) / immich_url / immich_key (encrypted)
 ```

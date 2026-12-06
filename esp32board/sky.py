@@ -151,10 +151,11 @@ def night(lat, lon, now, until="dawn"):
 
 # ---------------- clouds ----------------
 
-def fetch_forecast(lat, lon):
+def fetch_forecast(lat, lon, ttl=None):
+    """Open-Meteo's hourly cloud and more, cached FORECAST_TTL (or `ttl`)."""
     key = (lat, lon)
     hit = _FORECAST.get(key)
-    if hit and time.time() - hit["timestamp"] < FORECAST_TTL:
+    if hit and time.time() - hit["timestamp"] < (ttl or FORECAST_TTL):
         return hit["data"]
     params = {
         "latitude": lat, "longitude": lon, "timezone": "Europe/London", "forecast_days": 3,

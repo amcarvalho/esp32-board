@@ -3,7 +3,6 @@
 // the directions the owner can see. Night vision draws it all in red.
 // Part of the board sketch; shared state is declared in board.ino.
 
-const int K_CARD_Y = 3, K_CARD_H = 148, K_CARD_W = 154, K_PAD = 7;
 
 // The palette for this screen: the theme's, or red on black.
 void skyPalette(bool red) {
