@@ -240,7 +240,9 @@ changing anything on the settings page never needs a reflash.
   `items: []`, `title` (the league), `page` ("1/2") and `table` (`rows`:
   seven around the team, each `rank`, `id`, `abbr`, `name` (ASCII),
   `played`, `gd`, `points`, `zone` colour or ""; `team` id, `colour`,
-  `size`), or `note`. ESPN's standings (`/apis/v2/.../standings`), cached
+  `size`; `all`: the whole table (20 rows around the team at most) as
+  `[id, rank, name, played, points, zone]`, which firmware from 1.0.102
+  draws in two columns; `rows` stays for 1.0.101), or `note`. ESPN's standings (`/apis/v2/.../standings`), cached
   30 min. The view is in memory (`football._VIEW`) and goes back to the
   matches when the screen goes off or another display shows. Old firmware
   never sends the hold, so never gets a table.
@@ -373,6 +375,7 @@ general.windows[]            {start, end, days[0-6]}  (UK time, may cross midnig
 general.wake_minutes         BOOT wake time
 general.location             {name, region, country, lat, lon}: weather, pollen, sky, clock (moved from weather.location by _migrate_location)
 general.displays[]           displays in the BOOT rotation
+general.known_displays[]     MODES when last saved: a display added since joins the rotation once (_add_new_displays)
 general.rotate / rotate_every   auto-rotate on, and every how many seconds (5, 10, 15, 30, 60, 120, 300, 600)
 bus.stop_id / results / led_route / red_within / amber_within / theme ("dark" | "light", also for tube, train, weather)
 tube.layout (1|3) / lines[3] / led_slot

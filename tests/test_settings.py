@@ -480,7 +480,7 @@ def test_form_saves_and_loads_windows(client):
         assert resp.status_code == 302
         html = client.get(PAGE).get_data(as_text=True)
     g = settings.load_settings(BOARD)["general"]
-    assert g == {"screen": "schedule", "wake_minutes": 10, "displays": list(settings.MODES), "offline_email": True,
+    assert g == {"screen": "schedule", "wake_minutes": 10, "displays": list(settings.MODES), "known_displays": list(settings.MODES), "offline_email": True,
                  "rotate": False, "rotate_every": 5, "location": settings.DEFAULT_SETTINGS["general"]["location"], "windows": [
         {"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]},
         {"start": "21:30", "end": "23:00", "days": [5, 6]},
@@ -994,3 +994,12 @@ def test_location_moves_from_weather_to_general():
     s = settings.normalize({"general": {"location": {"name": "York", "lat": 53.96, "lon": -1.08}}, **old})
     assert s["general"]["location"] == {"name": "York", "region": "", "country": "", "lat": 53.96, "lon": -1.08}
     assert settings.normalize({"general": {"location": {"name": "X", "lat": "a"}}})["general"]["location"]["name"] == "London"
+
+
+def test_a_new_display_joins_the_rotation_once(client):
+    old = [m for m in settings.MODES if m != "iss"]
+    s = settings.normalize({"general": {"displays": ["bus", "tube"]}})          # saved before ISS passes
+    assert s["general"]["displays"] == ["bus", "tube", "iss"]
+    s["general"]["displays"] = ["bus", "tube"]                                   # unticked again: stays off
+    assert settings.normalize(s)["general"]["displays"] == ["bus", "tube"]
+    assert settings.normalize({"general": {"displays": old}})["general"]["displays"] == list(settings.MODES)

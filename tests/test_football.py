@@ -295,6 +295,8 @@ def test_holding_boot_steps_through_the_league_tables(client):
     assert len(rows) == 7 and body["table"]["team"] == "367" and body["table"]["size"] == 12
     assert [r["rank"] for r in rows] == [2, 3, 4, 5, 6, 7, 8] and rows[3]["name"] == "Spurs"   # Spurs in the middle
     assert rows[3]["gd"] == "+4" and rows[3]["points"] == 32 and body["items"] == []
+    full = body["table"]["all"]
+    assert len(full) == 12 and full[0] == ["359", 1, "Arsenal", 13, 40, "#81D6AC"] and full[4][2] == "Spurs"
     assert hold()
     body = show()
     assert body["title"] == "Primeira Liga" and body["page"] == "2/2"

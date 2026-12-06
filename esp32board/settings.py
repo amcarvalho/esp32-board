@@ -158,6 +158,9 @@ DEFAULT_SETTINGS = {
         # Displays the BOOT button rotates through (in MODES order). The
         # one showing ("mode") is always one of these.
         "displays": list(MODES),
+        # Displays that existed when these settings were last saved: one
+        # added since joins the rotation by itself (_add_new_displays).
+        "known_displays": list(MODES),
         # Email the owner if the board stops checking in for 15 minutes.
         "offline_email": True,
         # Auto-rotate through the displays above every rotate_every seconds
@@ -360,6 +363,7 @@ def normalize(saved):
                     if key in settings[section] and type(value) is type(settings[section][key]):
                         settings[section][key] = value
         _migrate_location(settings["general"], saved)
+        _add_new_displays(settings["general"], saved)
         _migrate_tube(settings["tube"], saved.get("tube"))
         _fix_bins(settings["bins"])
         _fix_football(settings["football"])
@@ -425,6 +429,21 @@ def _valid_location(loc):
     return (isinstance(loc, dict) and isinstance(loc.get("name"), str) and loc["name"]
             and all(isinstance(loc.get(k), (int, float)) and not isinstance(loc.get(k), bool) for k in ("lat", "lon"))
             and -90 <= loc["lat"] <= 90 and -180 <= loc["lon"] <= 180)
+
+
+# Settings saved before known_displays was added knew every display but these.
+_BEFORE_KNOWN = ("iss",)
+
+
+def _add_new_displays(general, saved):
+    """A display added since the settings were saved joins the BOOT
+    rotation (unticking it afterwards sticks)."""
+    known = (saved.get("general") or {}).get("known_displays")
+    if not isinstance(known, list):
+        known = [m for m in MODES if m not in _BEFORE_KNOWN]
+    new = [m for m in MODES if m not in known]
+    general["displays"] = [m for m in MODES if m in general["displays"] or m in new]
+    general["known_displays"] = list(MODES)
 
 
 def _migrate_location(general, saved):

@@ -40,7 +40,8 @@ LOGO_TTL = 7 * 24 * 3600
 
 STANDINGS = "https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings"
 STANDINGS_TTL = 1800
-TABLE_ROWS = 7  # rows on the screen, the team's in the middle where it can be
+TABLE_ROWS = 7  # rows for firmware 1.0.101, the team's in the middle where it can be
+FULL_ROWS = 20  # the whole table in two columns (a longer league: 20 around the team)
 
 _CACHE = {}  # url -> {"timestamp", "data"}
 _VIEW = {}  # board id -> 0 (the matches) or 1.. (a team's league table); not saved
@@ -428,8 +429,12 @@ def get_table(board_id, settings):
     at = next((i for i, r in enumerate(rows) if r["id"] == team["id"]), 0)
     start = max(0, min(at - TABLE_ROWS // 2, len(rows) - TABLE_ROWS))
     out["title"] = name
+    full = max(0, min(at - FULL_ROWS // 2, len(rows) - FULL_ROWS))
     out["table"] = {"rows": rows[start:start + TABLE_ROWS], "team": team["id"],
-                    "colour": team["colour"], "size": len(rows)}
+                    "colour": team["colour"], "size": len(rows),
+                    # The whole table, for two columns: [id, rank, name, played, points, zone].
+                    "all": [[r["id"], r["rank"], r["name"], r["played"], r["points"], r["zone"]]
+                            for r in rows[full:full + FULL_ROWS]]}
     return out
 
 
