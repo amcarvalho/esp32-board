@@ -235,7 +235,9 @@ public API, with a key only the board's owner can enter:
 - Paste the key and its secret in the board's Investments settings. An
   older key that came without a secret (the "Authorization" string
   Homepage's Trading 212 widget uses) works on its own: leave the secret
-  blank. They
+  blank. A key with only the Account data permission (like
+  Homepage's) shows the account but not the holdings ("Needs Portfolio
+  access"); give it the Portfolio permission too to see them. They
   are checked with Trading 212, stored encrypted, never shown again (only
   the key's last 4 characters), never logged, and sent only to Trading
   212. People the board is shared with can't see or change them.

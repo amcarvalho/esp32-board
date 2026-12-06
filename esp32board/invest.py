@@ -48,6 +48,11 @@ class InvestError(Exception):
     the key)."""
 
 
+class NoPermission(InvestError):
+    """The key lacks a permission (403): an account-only key can't see the
+    holdings."""
+
+
 def ready(cfg):
     return bool(cfg.get("key"))
 
@@ -71,7 +76,7 @@ def _get(cfg, path):
     if r.status_code == 401:
         raise InvestError("Trading 212 didn't accept the API key")
     if r.status_code == 403:
-        raise InvestError("The API key needs the Account data and Portfolio permissions")
+        raise NoPermission("The API key needs the Account data and Portfolio permissions")
     if r.status_code == 429:
         raise InvestError("Trading 212 asked to slow down; trying again soon")
     if r.status_code != 200:
@@ -84,10 +89,15 @@ def _get(cfg, path):
 
 
 def fetch(cfg):
-    """{"summary", "positions"} straight from Trading 212; raises InvestError."""
+    """{"summary", "positions"} straight from Trading 212; raises InvestError.
+    positions is None when the key can't see them (no Portfolio permission:
+    the account is still shown)."""
     summary = _get(cfg, SUMMARY)
-    positions = _get(cfg, POSITIONS)
-    if not isinstance(summary, dict) or not isinstance(positions, list):
+    try:
+        positions = _get(cfg, POSITIONS)
+    except NoPermission:
+        positions = None
+    if not isinstance(summary, dict) or not (positions is None or isinstance(positions, list)):
         raise InvestError("Trading 212 sent something unexpected")
     return {"summary": summary, "positions": positions}
 
@@ -203,6 +213,9 @@ def get_invest(board_id, settings, now=None):
         "today_label": "Today" if since.hour < MARKETS_OPEN else f"Since {since:%H:%M}",
         "cash": show(free),
     })
+    if data["positions"] is None:
+        out["note"] = "Needs Portfolio access"  # the key's Portfolio permission
+        return out
     rows = []
     for p in data["positions"]:
         if not isinstance(p, dict):

@@ -39,8 +39,9 @@ POSITIONS = [position("Apple Inc.", "AAPL_US_EQ", 3000, 2000), position("Nestlé
 class FakeT212:
     """Stands in for requests.get for Trading 212: checks the Basic auth."""
 
-    def __init__(self, status=200, summary=None):
+    def __init__(self, status=200, summary=None, positions_status=200):
         self.status, self.summary, self.calls = status, summary or SUMMARY, []
+        self.positions_status = positions_status
 
     def __call__(self, url, headers=None, auth=None, timeout=None, allow_redirects=True, params=None):
         if "trading212" not in url:
@@ -53,6 +54,8 @@ class FakeT212:
             resp.json.return_value = self.summary
         elif url.endswith(invest.POSITIONS):
             resp.json.return_value = POSITIONS
+            if ok:
+                resp.status_code = self.positions_status
         return resp
 
 
@@ -303,3 +306,11 @@ def test_hold_without_a_second_place(client):
 def test_bad_second_place_is_dropped():
     s = settings.normalize({"weather": {"second": {"name": "X"}, "showing": "second"}})
     assert s["weather"]["second"] == {} and s["weather"]["showing"] == "home"
+
+
+def test_an_account_only_key_still_shows_the_account(client):
+    _with_key()
+    with mock.patch.object(requests, "get", FakeT212(positions_status=403)):
+        body = invest.get_invest(BOARD, settings.load_settings(BOARD))
+    assert body["value"] == "£11,120.50" and body["return_pct"] == "+10.0%"
+    assert body["items"] == [] and body["note"] == "Needs Portfolio access"
