@@ -160,6 +160,15 @@ DEFAULT_SETTINGS = {
         # switches it on and off.
         "rotate": False,
         "rotate_every": 5,
+        # Where the board is: Weather, Pollen, Sky tonight and the clock's
+        # sun and weather use it. (Before, it was weather["location"].)
+        "location": {
+            "name": "London",
+            "region": "England",
+            "country": "United Kingdom",
+            "lat": 51.50853,
+            "lon": -0.12574,
+        },
     },
     "bus": {
         "stop_id": os.getenv("TFL_STOP_ID", ""),
@@ -193,13 +202,6 @@ DEFAULT_SETTINGS = {
         "theme": "dark",
     },
     "weather": {
-        "location": {
-            "name": "London",
-            "region": "England",
-            "country": "United Kingdom",
-            "lat": 51.50853,
-            "lon": -0.12574,
-        },
         # From this hour the board highlights tomorrow instead of today.
         "switch_hour": 18,
         # Rain chance (%) from which an umbrella is suggested.
@@ -340,6 +342,7 @@ def normalize(saved):
                 for key, value in saved[section].items():
                     if key in settings[section] and type(value) is type(settings[section][key]):
                         settings[section][key] = value
+        _migrate_location(settings["general"], saved)
         _migrate_tube(settings["tube"], saved.get("tube"))
         _fix_bins(settings["bins"])
         _fix_football(settings["football"])
@@ -395,6 +398,25 @@ def load_settings(board_id):
 def save_settings(board_id, settings):
     with db.connect() as conn:
         conn.execute("UPDATE boards SET settings = ? WHERE id = ?", (json.dumps(settings), board_id))
+
+
+def _valid_location(loc):
+    return (isinstance(loc, dict) and isinstance(loc.get("name"), str) and loc["name"]
+            and all(isinstance(loc.get(k), (int, float)) and not isinstance(loc.get(k), bool) for k in ("lat", "lon"))
+            and -90 <= loc["lat"] <= 90 and -180 <= loc["lon"] <= 180)
+
+
+def _migrate_location(general, saved):
+    """The board's place moved from weather["location"] to
+    general["location"]; keep a valid one, else the default."""
+    if _valid_location((saved.get("general") or {}).get("location") if isinstance(saved.get("general"), dict) else None):
+        loc = saved["general"]["location"]
+    elif isinstance(saved.get("weather"), dict) and _valid_location(saved["weather"].get("location")):
+        loc = saved["weather"]["location"]
+    else:
+        loc = DEFAULT_SETTINGS["general"]["location"]
+    general["location"] = {"name": loc["name"], "region": str(loc.get("region", "")),
+                           "country": str(loc.get("country", "")), "lat": loc["lat"], "lon": loc["lon"]}
 
 
 def _fix_sky(cfg):

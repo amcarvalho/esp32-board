@@ -77,11 +77,11 @@ def sun_times(lat, lon, day):
 
 
 def today_weather(settings, now=None):
-    """Today at the weather location: {"now" (°C this hour), "high", "low",
+    """Today at the board's location: {"now" (°C this hour), "high", "low",
     "icon" (as the weather display's), "summary", "rain" (% chance),
     "night" (the sun is down: a moon instead of a sun)}, or None."""
     now = now or clock.local_now()
-    loc = settings["weather"]["location"]
+    loc = settings["general"]["location"]
     data = weather.fetch_forecast(loc["lat"], loc["lon"])
     if not data or not data.get("daily", {}).get("time"):
         return None
@@ -109,7 +109,7 @@ def get_face(settings, now=None):
     out = {"face": face}
     if face == "words":
         out["quip"] = quip(settings, now)
-        loc = settings["weather"]["location"]
+        loc = settings["general"]["location"]
         times = sun_times(loc["lat"], loc["lon"], now.date())
         if times:
             out["sunrise"], out["sunset"] = (t.strftime("%H:%M") for t in times)

@@ -374,8 +374,9 @@ def test_form_sets_weather_location_and_options(client):
                                            switch_hour="20", rain_threshold="40", weather_led="off"))
         assert resp.status_code == 302
         html = client.get(PAGE).get_data(as_text=True)
-    w = settings.load_settings(BOARD)["weather"]
-    assert w["location"]["region"] == "Ontario" and w["location"]["lat"] == 42.98339
+    s = settings.load_settings(BOARD)
+    w, loc = s["weather"], s["general"]["location"]
+    assert loc["region"] == "Ontario" and loc["lat"] == 42.98339
     assert (w["switch_hour"], w["rain_threshold"], w["led"]) == (20, 40, "off")
     assert 'value="London, Ontario, Canada"' in html
     assert 'value="20" selected' in html
@@ -479,7 +480,7 @@ def test_form_saves_and_loads_windows(client):
         html = client.get(PAGE).get_data(as_text=True)
     g = settings.load_settings(BOARD)["general"]
     assert g == {"screen": "schedule", "wake_minutes": 10, "displays": list(settings.MODES), "offline_email": True,
-                 "rotate": False, "rotate_every": 5, "windows": [
+                 "rotate": False, "rotate_every": 5, "location": settings.DEFAULT_SETTINGS["general"]["location"], "windows": [
         {"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]},
         {"start": "21:30", "end": "23:00", "days": [5, 6]},
     ]}
@@ -980,3 +981,15 @@ def test_stop_found_inside_its_station_area(client):
         stop = bus.get_stop("490013766G")
         assert bus.get_stop_name("490013766G") == "Clapham Common Station (Stop G)"
     assert stop["letter"] == "G" and stop["towards"] == "Aldwych" and stop["routes"] == ["139", "176"]
+
+
+def test_location_moves_from_weather_to_general():
+    old = {"weather": {"location": {"name": "Leeds", "region": "England", "country": "United Kingdom",
+                                    "lat": 53.79648, "lon": -1.54785}, "led": "off"}}
+    s = settings.normalize(old)
+    assert s["general"]["location"]["name"] == "Leeds" and "location" not in s["weather"]
+    assert s["weather"]["led"] == "off"
+    # Once moved, general wins; a broken one falls back to the default.
+    s = settings.normalize({"general": {"location": {"name": "York", "lat": 53.96, "lon": -1.08}}, **old})
+    assert s["general"]["location"] == {"name": "York", "region": "", "country": "", "lat": 53.96, "lon": -1.08}
+    assert settings.normalize({"general": {"location": {"name": "X", "lat": "a"}}})["general"]["location"]["name"] == "London"

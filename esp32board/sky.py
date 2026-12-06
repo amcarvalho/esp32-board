@@ -348,7 +348,7 @@ def get_sky(settings, now=None):
     """{"title", "items" (targets), "night": {"from", "to", "dark"},
     "verdict", "status", "hours", "details", "moon", "note"}."""
     now = now or clock.local_now()
-    sky, loc = settings["sky"], settings["weather"]["location"]
+    sky, loc = settings["sky"], settings["general"]["location"]
     lat, lon = loc["lat"], loc["lon"]
     out = {"title": "Sky tonight", "items": [], "place": loc["name"]}
     found = night(lat, lon, now, sky["until"])

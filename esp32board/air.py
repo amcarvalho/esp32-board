@@ -132,7 +132,7 @@ def get_air(settings, now=None):
     air quality index), which only the board's first firmware with this
     display draws."""
     now = now or clock.local_now()
-    loc = settings["weather"]["location"]
+    loc = settings["general"]["location"]
     out = {"title": loc["name"], "items": []}
     hourly = fetch(loc["lat"], loc["lon"])
     stamp = now.strftime("%Y-%m-%dT%H:00")

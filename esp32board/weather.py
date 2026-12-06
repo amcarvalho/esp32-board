@@ -184,7 +184,7 @@ def get_weather(settings):
     """[today, tomorrow] cards; the one to look at now has focus=True
     (today until switch_hour, then tomorrow)."""
     cfg = settings["weather"]
-    loc = cfg["location"]
+    loc = settings["general"]["location"]
     data = fetch_forecast(loc["lat"], loc["lon"])
     if not data or len(data.get("daily", {}).get("time", [])) < 2:
         return []

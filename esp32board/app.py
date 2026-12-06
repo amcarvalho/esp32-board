@@ -365,7 +365,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         note_max=notes.MAX_TEXT,
         note_from_max=notes.MAX_FROM,
         **_train_page(settings),
-        place=describe_location(settings["weather"]["location"]),
+        place=describe_location(settings["general"]["location"]),
         day_names=DAY_NAMES,
         max_windows=MAX_WINDOWS,
         screen_summary=screen_summary(settings),
@@ -430,7 +430,7 @@ def welcome(board_id):
     current = load_settings(board_id)
     board = boards.get(board_id)
     values = {"name": board["name"], "mode": current["mode"],
-              "location": describe_location(current["weather"]["location"]), "screen": current["general"]["screen"]}
+              "location": describe_location(current["general"]["location"]), "screen": current["general"]["screen"]}
     error = None
     if request.method == "POST":
         form = request.form
@@ -442,13 +442,13 @@ def welcome(board_id):
         if values["mode"] not in new["general"]["displays"]:
             new["general"]["displays"].append(values["mode"])
         new["general"]["screen"] = values["screen"]
-        if values["location"] and values["location"].lower() != describe_location(current["weather"]["location"]).lower():
+        if values["location"] and values["location"].lower() != describe_location(current["general"]["location"]).lower():
             try:
                 found = geocode(values["location"])
             except Exception:
                 found, error = None, "Couldn't look up that town right now; try again, or skip it."
             if found:
-                new["weather"]["location"] = found
+                new["general"]["location"] = found
             elif not error:
                 error = f"Couldn't find \"{values['location']}\". Try a nearby town or city."
         if not error:
@@ -484,7 +484,7 @@ def _map_centre(settings):
     stop = get_stop(settings["bus"]["stop_id"])
     if stop:
         return [stop["lat"], stop["lon"]]
-    loc = settings["weather"]["location"]
+    loc = settings["general"]["location"]
     return [loc["lat"], loc["lon"]]
 
 
@@ -799,7 +799,7 @@ def api_display():
     elif settings["mode"] == "weather":
         days = get_weather(settings)
         body["items"], body["led"] = days, weather_led(days, settings)
-        body["title"] = settings["weather"]["location"]["name"]
+        body["title"] = settings["general"]["location"]["name"]
     elif settings["mode"] == "sky":
         # "title", "place", "night", "verdict", "status", "hours",
         # "details", "moon", "note", "empty"; items are the targets.

@@ -277,7 +277,7 @@ changing anything on the settings page never needs a reflash.
   (24 or 12), `date` (show it), `brightness` (backlight %, 100, 50, 25
   or 10) and `face` ("digits" or "words"). The words face also gets `quip`
   (a line for the time of day, `clockface.quip`) and `sunrise`/`sunset`
-  ("HH:MM", computed in `clockface.sun_times` for the weather location; no
+  ("HH:MM", computed in `clockface.sun_times` for the board location; no
   outside call). The weather face gets `weather`: `{now, high, low, icon,
   summary, rain, night}` for today (`clockface.today_weather`, from the
   weather display's cached forecast; missing when there's none). Older
@@ -348,12 +348,13 @@ mode                         display showing
 general.screen               "always" | "schedule"
 general.windows[]            {start, end, days[0-6]}  (UK time, may cross midnight)
 general.wake_minutes         BOOT wake time
+general.location             {name, region, country, lat, lon}: weather, pollen, sky, clock (moved from weather.location by _migrate_location)
 general.displays[]           displays in the BOOT rotation
 general.rotate / rotate_every   auto-rotate on, and every how many seconds (5, 10, 15, 30, 60, 120, 300, 600)
 bus.stop_id / results / led_route / red_within / amber_within / theme ("dark" | "light", also for tube, train, weather)
 tube.layout (1|3) / lines[3] / led_slot
 train.crs / station / to_crs / to_station / platform ("" = whole station) / led ("next" | "off")
-weather.location {name, region, country, lat, lon} / switch_hour / rain_threshold / led
+weather.switch_hour / rain_threshold / led
 bins.collections[] {name, colour, every (weeks), next (a collection date)} / led ("colour" | "off")
 moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_off_wake / kick_off_before (minutes: 0, 5, 10, 15, 30) / event_day
 countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")

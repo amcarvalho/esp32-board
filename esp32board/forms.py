@@ -206,16 +206,16 @@ def _parse_form(form, current, allow_private=False):
 
     weather = s["weather"]
     place = form.get("location", "").strip()
-    if place and place.lower() != describe_location(weather["location"]).lower():
+    if place and place.lower() != describe_location(s["general"]["location"]).lower():
         try:
             found = geocode(place)
         except requests.RequestException:
             found = False
-            errors.append("Couldn't look up the weather location right now; try again.")
+            errors.append("Couldn't look up the board's location right now; try again.")
         if found is None:
             errors.append(f"Couldn't find a place called {place}.")
         elif found:
-            weather["location"] = found
+            s["general"]["location"] = found
     for key, label, lo, hi in (
         ("switch_hour", "The hour to switch to tomorrow", 0, 23),
         ("rain_threshold", "Umbrella rain chance", 0, 100),

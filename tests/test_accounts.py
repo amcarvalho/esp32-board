@@ -572,7 +572,7 @@ def test_first_run_page_looks_up_the_town(client):
         bad = client.post(PAGE + "/welcome", data={"mode": "weather", "screen": "schedule", "location": "Nowhereville"})
         assert bad.status_code == 400 and "Couldn&#39;t find" in bad.get_data(as_text=True)
         assert client.post(PAGE + "/welcome", data={"mode": "weather", "location": "Leeds"}).status_code == 302
-    assert settings.load_settings(BOARD)["weather"]["location"]["name"] == "Leeds"
+    assert settings.load_settings(BOARD)["general"]["location"]["name"] == "Leeds"
 
 
 def test_first_run_page_is_for_the_owner_only(client):

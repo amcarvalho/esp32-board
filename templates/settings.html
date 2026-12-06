@@ -248,12 +248,7 @@
         <section data-for="weather">
           <h2>🌤️ Weather</h2>
 {{ theme_picker("weather") }}
-          <p class="hint">Today and tomorrow side by side, with a tip on what to wear.</p>
-          <label class="field">
-            <span>Location</span>
-            <input type="text" name="location" value="{{ place }}" autocomplete="off" placeholder="e.g. London, or London, Ontario">
-          </label>
-          <p class="note" style="margin:-8px 0 14px">Add a region or country after a comma if the wrong place comes up.</p>
+          <p class="hint">Today and tomorrow side by side, with a tip on what to wear, for {{ place }} (the board's <a href="#location" class="to-location">location</a>, under General).</p>
           <div class="row">
             <label class="field">
               <span>Show tomorrow from</span>
@@ -282,7 +277,7 @@
         <section data-for="sky">
           <h2>🔭 Sky tonight</h2>
 {{ theme_picker("sky") }}
-          <p class="hint">For astrophotography at the weather location ({{ place }}): when it's dark tonight, whether the sky will be clear, the Moon, and the best targets in the part of the sky you can see.</p>
+          <p class="hint">For astrophotography at {{ place }} (the board's <a href="#location" class="to-location">location</a>, under General): when it's dark tonight, whether the sky will be clear, the Moon, and the best targets in the part of the sky you can see.</p>
           <input type="hidden" name="sky_shown" value="1">
           <span class="field-label">Directions you can see</span>
           <div class="days" role="group" aria-label="Directions you can see" style="margin:6px 0 10px">
@@ -339,7 +334,7 @@
         <section data-for="air">
           <h2>🌼 Pollen</h2>
 {{ theme_picker("air") }}
-          <p class="hint">Today's grass, tree and weed pollen for the weather location ({{ place }}). Pollen is forecast in Europe, in season.</p>
+          <p class="hint">Today's grass, tree and weed pollen for {{ place }} (the board's <a href="#location" class="to-location">location</a>, under General). Pollen is forecast in Europe, in season.</p>
           <label class="field">
             <span>LED</span>
             <select name="air_led">
@@ -480,7 +475,7 @@
             <select name="clock_face">
               <option value="digits" {% if s.clock.face == "digits" %}selected{% endif %}>Digits: big, with a bar for the minute</option>
               <option value="words" {% if s.clock.face == "words" %}selected{% endif %}>Words: "almost half past one", with the sun or moon</option>
-              <option value="weather" {% if s.clock.face == "weather" %}selected{% endif %}>Weather: the time with today's weather (from the Weather settings' place)</option>
+              <option value="weather" {% if s.clock.face == "weather" %}selected{% endif %}>Weather: the time with today's weather (at the board's location)</option>
             </select>
           </label>
           <label class="field">
@@ -695,6 +690,11 @@
             <span>Name</span>
             <input type="text" name="board_name" value="{{ board_name }}" maxlength="40" placeholder="e.g. Kitchen">
           </label>
+          <label class="field" id="location">
+            <span>Location</span>
+            <input type="text" name="location" value="{{ place }}" autocomplete="off" placeholder="e.g. London, or London, Ontario">
+          </label>
+          <p class="note" style="margin:-8px 0 14px">The town the board is in, for Weather, Pollen, Sky tonight and the clock's sun and weather. Add a region or country after a comma if the wrong place comes up.</p>
           <p class="note">Board ID <span class="mono">{{ board_code }}</span>{% if board_firmware %}, firmware <span class="mono">{{ board_firmware }}</span>{% endif %}. It updates itself when a new firmware is released. To move it to another Wi-Fi, hold its BOOT button for 10 seconds; hold it for 20 seconds to reset it completely (it becomes a new board that needs pairing).</p>
           {% if is_owner %}
             <label class="option" style="margin-top:12px">
@@ -953,6 +953,14 @@
           select(next.dataset.tab);
         });
       });
+      // "location" links in the display sections open General at the field.
+      document.querySelectorAll('a.to-location').forEach(a => a.addEventListener('click', e => {
+        e.preventDefault();
+        select('general');
+        const field = document.querySelector('#location input');
+        field.scrollIntoView({block: 'center'});
+        field.focus({preventScroll: true});
+      }));
       let start = 'config';
       try { start = sessionStorage.getItem('tab') || 'config'; } catch (e) {}
       if (new URLSearchParams(location.search).has('note')) start = 'note';  // just sent or removed one
