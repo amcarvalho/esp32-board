@@ -322,13 +322,14 @@ def _parse_form(form, current, allow_private=False, owner=True):
         if form.get("invest_remove") == "1":
             inv["key"] = inv["secret"] = ""
         elif new_key or new_secret:
-            if not (new_key and new_secret) and not (inv["key"] and inv["secret"]):
-                errors.append("Trading 212 needs both the API key and its secret.")
+            if not new_key and not inv["key"]:
+                errors.append("Add the Trading 212 API key too, not just its secret.")
             elif len(new_key) > 200 or len(new_secret) > 200:
                 errors.append("That doesn't look like a Trading 212 API key.")
             else:
+                # A new key without a secret is an older, key-only one.
                 if new_key:
-                    inv["key"] = secretbox.encrypt(new_key)
+                    inv["key"], inv["secret"] = secretbox.encrypt(new_key), ""
                 if new_secret:
                     inv["secret"] = secretbox.encrypt(new_secret)
         if invest_mod.ready(inv) and (new_key or new_secret or inv["env"] != current["invest"]["env"]):

@@ -303,7 +303,8 @@ changing anything on the settings page never needs a reflash.
   `up`) or `note`. Amounts are formatted on the server ("£1,234.56",
   "EUR 10.00": the fonts have no €) and "" when `invest.hide` is ticked.
   From Trading 212's public API (`/equity/account/summary`,
-  `/equity/positions`, HTTP Basic with the key and secret), cached 60 s
+  `/equity/positions`, HTTP Basic with the key and secret, or an older
+  key on its own as the `Authorization` header), cached 60 s
   per board, a rejected key for 5 min. "Today" is the change in realised +
   unrealised profit since the day's first look (`invest._BASE`, in
   memory). The key and secret are secretbox-encrypted, set only by the
@@ -404,7 +405,7 @@ bus.stop_id / results / led_route / red_within / amber_within / theme ("dark" | 
 tube.layout (1|3) / lines[3] / led_slot
 train.crs / station / to_crs / to_station / platform ("" = whole station) / whole_station (with a platform: show the station instead; BOOT hold toggles) / led ("next" | "off")
 weather.switch_hour / rain_threshold / led / second ({} or {name, region, country, lat, lon}) / showing ("home" | "second": BOOT hold toggles; the display sends "title" (the place) and "other" (what a hold switches to))
-invest.key / secret (secretbox-encrypted, owner only) / env ("live" | "demo") / hide / led ("today" | "off") / theme
+invest.key / secret ("" for an older key-only one; secretbox-encrypted, owner only) / env ("live" | "demo") / hide / led ("today" | "off") / theme
 bins.collections[] {name, colour, every (weeks), next (a collection date)} / led ("colour" | "off")
 moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_off_wake / kick_off_before (minutes: 0, 5, 10, 15, 30) / event_day
 countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")

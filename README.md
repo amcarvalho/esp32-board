@@ -232,7 +232,10 @@ public API, with a key only the board's owner can enter:
   the Account data and Portfolio permissions, so it can see your account
   but can't place orders or move money. If you can, limit it to your
   server's IP address.
-- Paste the key and its secret in the board's Investments settings. They
+- Paste the key and its secret in the board's Investments settings. An
+  older key that came without a secret (the "Authorization" string
+  Homepage's Trading 212 widget uses) works on its own: leave the secret
+  blank. They
   are checked with Trading 212, stored encrypted, never shown again (only
   the key's last 4 characters), never logged, and sent only to Trading
   212. People the board is shared with can't see or change them.

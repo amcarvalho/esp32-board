@@ -1,6 +1,10 @@
 """Investments: the value of a Trading 212 account (Invest or Stocks ISA)
 and its biggest holdings, from Trading 212's public API.
 
+Keys: a key with its secret (Trading 212's current keys: HTTP Basic auth),
+or a key on its own (older keys, as used by Homepage's Trading 212 widget:
+sent as the Authorization header).
+
 Security: the API key and secret are the owner's. They are entered on the
 settings page (owner only), stored encrypted with secretbox, never shown
 again (only their last 4 characters), never logged, and sent only to
@@ -45,7 +49,7 @@ class InvestError(Exception):
 
 
 def ready(cfg):
-    return bool(cfg.get("key") and cfg.get("secret"))
+    return bool(cfg.get("key"))
 
 
 def _fingerprint(cfg):
@@ -54,11 +58,13 @@ def _fingerprint(cfg):
 
 def _get(cfg, path):
     key, secret = secretbox.decrypt(cfg["key"]), secretbox.decrypt(cfg["secret"])
-    if not key or not secret:
+    if not key:
         raise InvestError("Add your Trading 212 API key on the settings page")
+    # Key + secret: HTTP Basic. A key on its own (older keys): the header itself.
+    headers, auth = (HEADERS, (key, secret)) if secret else ({**HEADERS, "Authorization": key}, None)
     try:
-        r = requests.get(HOSTS.get(cfg["env"], HOSTS["live"]) + path, headers=HEADERS,
-                         auth=(key, secret), timeout=8, allow_redirects=False)
+        r = requests.get(HOSTS.get(cfg["env"], HOSTS["live"]) + path, headers=headers,
+                         auth=auth, timeout=8, allow_redirects=False)
     except requests.RequestException as e:
         print(f"Trading 212: {type(e).__name__}")  # never the request (it has the key)
         raise InvestError("Can't reach Trading 212 just now") from None

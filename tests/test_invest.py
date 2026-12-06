@@ -16,6 +16,7 @@ from esp32board import accounts, boards, clock, forms, invest, secretbox, settin
 from test_settings import AUTH, BOARD, OWNER, PAGE, FakeTfl, _form, client, fresh, london, sign_in  # noqa: F401
 
 KEY, SECRET = "t212-key-abcd1234", "t212-secret-wxyz9876"
+LEGACY = "20554501ZxLegacyKeyOnly9q8w"
 
 SUMMARY = {"id": 1, "currency": "GBP", "totalValue": 11000,
            "cash": {"availableToTrade": 120.5, "inPies": 0, "reservedForOrders": 0},
@@ -44,9 +45,9 @@ class FakeT212:
     def __call__(self, url, headers=None, auth=None, timeout=None, allow_redirects=True, params=None):
         if "trading212" not in url:
             return FakeTfl()(url, params=params, timeout=timeout)
-        self.calls.append((url, auth))
+        self.calls.append((url, auth or headers.get("Authorization")))
         resp = mock.Mock()
-        ok = auth == (KEY, SECRET)
+        ok = auth == (KEY, SECRET) or (auth is None and headers.get("Authorization") == LEGACY)
         resp.status_code = self.status if ok else 401
         if url.endswith(invest.SUMMARY):
             resp.json.return_value = self.summary
@@ -106,9 +107,22 @@ def test_missing_permission_is_explained(client):
     assert resp.status_code == 400 and "Portfolio permissions" in resp.get_data(as_text=True)
 
 
-def test_key_needs_its_secret(client):
-    resp = client.post(PAGE, data=_invest_form(invest_key=KEY))
-    assert resp.status_code == 400 and "both the API key and its secret" in resp.get_data(as_text=True)
+def test_secret_needs_a_key(client):
+    resp = client.post(PAGE, data=_invest_form(invest_secret=SECRET))
+    assert resp.status_code == 400 and "not just its secret" in resp.get_data(as_text=True)
+
+
+def test_an_older_key_on_its_own(client):
+    _with_key()  # a key with a secret, replaced by a key-only one
+    fake = FakeT212()
+    with mock.patch.object(requests, "get", fake):
+        assert client.post(PAGE, data=_invest_form(invest_key=LEGACY)).status_code == 302
+        stored = settings.load_settings(BOARD)["invest"]
+        assert secretbox.decrypt(stored["key"]) == LEGACY and stored["secret"] == ""
+        invest._CACHE.clear()
+        body = invest.get_invest(BOARD, settings.load_settings(BOARD))
+    assert body["value"] == "£11,120.50"
+    assert all(cred == LEGACY for _, cred in fake.calls)  # the header itself, not Basic auth
 
 
 def test_blank_keeps_and_remove_deletes(client):
