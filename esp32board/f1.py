@@ -1,13 +1,17 @@
 """Formula 1: the next race weekend (every session in UK time, a countdown
 to the next one, "Live now" during it), or the last race's result for a
-couple of days after it, with the championship standings beside.
+couple of days after it, with the championship standings beside. During a
+race, the running order and the lap (sent as "live"), and the finishing
+order until the official result is in.
 
 Data: Jolpica (the keyless successor to the Ergast API), cached: the
 season calendar 12 hours (also looked up while the screen is off, at most
 that often, when the race-start moment is on), results and standings 30
-minutes."""
+minutes. The live order: ESPN's public scoreboard (no key), cached 30
+seconds, only asked from 5 minutes before a race start to 4 hours after."""
 
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -39,6 +43,11 @@ TEAMS = {
     "williams": ("#64C4FF", "WIL"), "rb": ("#6692FF", "RB"), "sauber": ("#52E252", "SAU"),
     "audi": ("#C0C0C0", "AUD"), "haas": ("#B6BABD", "HAA"), "cadillac": ("#D4AF37", "CAD"),
 }
+
+ESPN = "https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard"
+LIVE_TTL = 30
+LIVE_FROM, LIVE_UNTIL = timedelta(minutes=5), timedelta(hours=4)  # around the race start
+LIVE_ROWS = 20
 
 _CACHE = {}  # path -> {"timestamp", "data"}
 
@@ -148,6 +157,95 @@ def _result():
     return {"round": race.get("round", ""), "name": race.get("raceName", ""), "items": rows}
 
 
+# ================= LIVE RACE ORDER =================
+def _fold(s):
+    s = unicodedata.normalize("NFKD", s or "")
+    return "".join(c for c in s if not unicodedata.combining(c)).encode("ascii", "ignore").decode()
+
+
+def _drivers():
+    """Every driver in the standings: {surname folded and lower-case:
+    (code, team colour)}."""
+    data = _get("current/driverStandings.json", RESULTS_TTL)
+    try:
+        rows = data["StandingsTable"]["StandingsLists"][0]["DriverStandings"]
+    except (TypeError, KeyError, IndexError):
+        return {}
+    out = {}
+    for x in rows:
+        d = x.get("Driver", {})
+        team = (x.get("Constructors") or [{}])[-1]
+        colour = TEAMS.get(team.get("constructorId"), ("#9AA0A6",))[0]
+        if d.get("familyName"):
+            out[_fold(d["familyName"]).lower()] = (d.get("code") or "", colour)
+    return out
+
+
+def _espn():
+    hit = _CACHE.get(ESPN)
+    if hit and time.time() - hit["timestamp"] < LIVE_TTL:
+        return hit["data"]
+    try:
+        r = requests.get(ESPN, headers=HEADERS, timeout=8)
+        r.raise_for_status()
+        data = r.json()
+    except (requests.RequestException, ValueError) as e:
+        print(f"F1 live error: {e}")
+        return hit["data"] if hit else None
+    _CACHE[ESPN] = {"timestamp": time.time(), "data": data}
+    return data
+
+
+def live_order(race_start):
+    """ESPN's order for the race starting at `race_start`: {"state": "live"
+    | "finished", "lap", "rows": [{"pos", "code", "name", "colour"}]}, or
+    None before the start or without data."""
+    data = _espn()
+    try:
+        races = [c for e in data["events"] for c in e["competitions"]
+                 if (c.get("type") or {}).get("abbreviation") == "Race"]
+    except (TypeError, KeyError):
+        return None
+    for c in races:
+        try:
+            start = datetime.fromisoformat(c["date"].replace("Z", "+00:00"))
+        except (KeyError, ValueError, AttributeError):
+            continue
+        if abs(start - race_start) > timedelta(hours=3):
+            continue
+        state = (c.get("status") or {}).get("type", {}).get("state")
+        if state not in ("in", "post"):
+            return None
+        known = _drivers()
+        rows = []
+        for i, x in enumerate(sorted(c.get("competitors", []), key=lambda x: x.get("order") or 99)[:LIVE_ROWS]):
+            a = x.get("athlete") or {}
+            surname = _fold((a.get("shortName") or a.get("displayName") or "").split(". ")[-1])
+            code, colour = known.get(surname.lower(), ("", "#9AA0A6"))
+            rows.append({"pos": i + 1, "code": code or surname.replace(" ", "")[:3].upper(), "name": surname,
+                         "colour": colour})
+        if not rows:
+            return None
+        return {"state": "live" if state == "in" else "finished", "lap": int(c["status"].get("period") or 0),
+                "rows": rows}
+    return None
+
+
+def _live(races, now, result_round):
+    """The live block for a race on now (or just finished, until its
+    official result is in), or None."""
+    for r in races:
+        start = r["sessions"][-1]["start"]
+        if start - LIVE_FROM <= now < start + LIVE_UNTIL:
+            found = live_order(start)
+            if not found or (found["state"] == "finished" and result_round == r["round"]):
+                return None
+            name = r["name"].replace("Grand Prix", "GP")
+            found["title"] = f'{name} · ' + (f'Lap {found["lap"]}' if found["state"] == "live" else "Finished")
+            return found
+    return None
+
+
 def get_f1(settings, now=None):
     """{"layout": "weekend" | "result", "title", "items", "next", "standings",
     "standings_title", "note"} for the board."""
@@ -159,6 +257,10 @@ def get_f1(settings, now=None):
     if races is None:
         out["note"] = "Couldn't reach the F1 results just now"
         return out
+    live = _live(races, now, (_result() or {}).get("round") if any(
+        r["sessions"][-1]["start"] - LIVE_FROM <= now < r["sessions"][-1]["start"] + LIVE_UNTIL for r in races) else None)
+    if live:
+        out["live"] = live  # drawn in place of the rest by firmware 1.0.103 on; older boards ignore it
     upcoming = [r for r in races if r["sessions"][-1]["end"] > now]
     done = [r for r in races if r["sessions"][-1]["end"] <= now]
     just_raced = done and now - done[-1]["sessions"][-1]["end"] < RESULT_FOR

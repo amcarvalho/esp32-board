@@ -53,7 +53,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/countdown.py` | Countdown: days until the events entered on the settings page |
 | `esp32board/football.py` | Football: team search, next match / live score / result from ESPN's public API |
 | `esp32board/clockface.py` | The clock's faces: the words face's line for the time of day and sunrise/sunset; the weather face's today |
-| `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar |
+| `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar; the live running order from ESPN |
 | `esp32board/air.py` | Pollen (mode `air`): today's pollen from Open-Meteo, and the UK DAQI for the first firmware with this display |
 | `esp32board/sky.py` | Sky tonight: darkness, the cloud verdict, the Moon and targets in view (PyEphem, built-in catalogue) |
 | `esp32board/iss.py` | ISS passes: visible passes from CelesTrak's orbit (PyEphem), cloud for each, the pass moment |
@@ -252,7 +252,14 @@ changing anything on the settings page never needs a reflash.
   `standings` (`pos`, `code`, `points`, `colour`), `standings_title`,
   `note`; LED green while a session is on. Jolpica (keyless), calendar
   cached 12 h, results and standings 30 min; a result shows for 2 days
-  after a race, once Jolpica has that round.
+  after a race, once Jolpica has that round. From 5 minutes before a race
+  start to 4 hours after, also `live` (`title` "Abu Dhabi GP · Lap 31" or
+  "· Finished", `state` live | finished, `lap`, `rows`: up to 20 of `pos`,
+  `code`, `name` (ASCII), `colour`) from ESPN's scoreboard (no key,
+  cached 30 s; codes and team colours by surname from Jolpica's driver
+  standings), until Jolpica has the official result. Firmware from
+  1.0.103 draws it in place of the rest (two columns); older firmware
+  ignores it.
 - Pollen (`mode: "air"`, named Air quality at first): `items` empty;
   `title` (the weather place), `pollen` (Grass, Trees, Weeds: `name`,
   `level` 0-4, `word`; null where it isn't forecast), `level` (the day's

@@ -27,8 +27,12 @@ SEASON = {"MRData": {"RaceTable": {"Races": [
     race(23, "Abu Dhabi Grand Prix", "2026-12-06", 13, "2026-12-05"),
 ]}}}
 DRIVERS = {"MRData": {"StandingsTable": {"StandingsLists": [{"DriverStandings": [
-    {"position": "1", "points": "427", "Driver": {"code": "ANT"}, "Constructors": [{"constructorId": "mercedes"}]},
-    {"position": "2", "points": "316", "Driver": {"code": "VER"}, "Constructors": [{"constructorId": "red_bull"}]},
+    {"position": "1", "points": "427", "Driver": {"code": "ANT", "familyName": "Antonelli"},
+     "Constructors": [{"constructorId": "mercedes"}]},
+    {"position": "2", "points": "316", "Driver": {"code": "VER", "familyName": "Verstappen"},
+     "Constructors": [{"constructorId": "red_bull"}]},
+    {"position": "3", "points": "200", "Driver": {"code": "HUL", "familyName": "Hülkenberg"},
+     "Constructors": [{"constructorId": "audi"}]},
 ]}]}}}
 TEAMS = {"MRData": {"StandingsTable": {"StandingsLists": [{"ConstructorStandings": [
     {"position": "1", "points": "700", "Constructor": {"constructorId": "mercedes", "name": "Mercedes"}},
@@ -46,9 +50,18 @@ def results(rnd, name):
     ]}]}}}
 
 
+def espn(state="in", lap=31, order=("Verstappen", "Hülkenberg", "Antonelli", "Newbie")):
+    return {"events": [{"competitions": [
+        {"type": {"abbreviation": "Qual"}, "date": "2026-12-05T14:00Z", "status": {"type": {"state": "post"}}},
+        {"type": {"abbreviation": "Race"}, "date": "2026-12-06T13:00Z",
+         "status": {"period": lap, "type": {"state": state}},
+         "competitors": [{"order": i + 1, "athlete": {"shortName": f"X. {n}"}} for i, n in reversed(list(enumerate(order)))]},
+    ]}]}
+
+
 class FakeJolpica:
-    def __init__(self, last=(22, "Qatar Grand Prix"), fail=False):
-        self.last, self.fail, self.calls = last, fail, []
+    def __init__(self, last=(22, "Qatar Grand Prix"), fail=False, espn=None):
+        self.last, self.fail, self.calls, self.espn = last, fail, [], espn
 
     def __call__(self, url, params=None, headers=None, timeout=None):
         self.calls.append(url)
@@ -57,6 +70,9 @@ class FakeJolpica:
             resp.raise_for_status.side_effect = requests.HTTPError("503")
             return resp
         resp.raise_for_status.return_value = None
+        if url == f1.ESPN:
+            resp.json.return_value = self.espn or {"events": []}
+            return resp
         path = url[len(f1.BASE) + 1:]
         resp.json.return_value = {"current.json": SEASON, "current/driverStandings.json": DRIVERS,
                                   "current/constructorStandings.json": TEAMS,
@@ -153,3 +169,30 @@ def test_race_start_moment_turns_the_screen_on(client):
     body = display(at(6, 12, 56))
     assert (body["mode"], body["screen"]) == ("f1", "on")
     assert display(at(6, 15, 1))["screen"] == "off"
+
+
+def test_live_running_order_during_the_race():
+    fake = FakeJolpica(espn=espn())
+    found = get(at(6, 14), fake)
+    live = found["live"]
+    assert live["title"] == "Abu Dhabi GP · Lap 31" and live["state"] == "live"
+    assert [(r["pos"], r["code"], r["name"], r["colour"]) for r in live["rows"]] == [
+        (1, "VER", "Verstappen", "#3671C6"), (2, "HUL", "Hulkenberg", "#C0C0C0"),
+        (3, "ANT", "Antonelli", "#27F4D2"), (4, "NEW", "Newbie", "#9AA0A6")]   # not in the standings yet
+    assert found["layout"] == "weekend" and found["items"]                      # older firmware: as before
+    assert f1.f1_led(found) == "green"
+
+
+def test_finished_order_until_the_official_result():
+    found = get(at(6, 15, 30), FakeJolpica(espn=espn("post", 58)))
+    assert found["live"]["title"] == "Abu Dhabi GP · Finished" and found["live"]["state"] == "finished"
+    f1._CACHE.clear()
+    found = get(at(6, 15, 30), FakeJolpica(last=(23, "Abu Dhabi Grand Prix"), espn=espn("post", 58)))
+    assert "live" not in found and found["layout"] == "result"                   # the result is in
+
+
+def test_no_live_order_outside_the_race():
+    fake = FakeJolpica(espn=espn())
+    assert "live" not in get(at(5, 12), fake) and f1.ESPN not in fake.calls       # Saturday: not asked
+    assert "live" not in get(at(6, 13), FakeJolpica(espn=espn("pre")))            # not started
+    assert "live" not in get(at(6, 14), FakeJolpica(espn=None))                   # ESPN has nothing

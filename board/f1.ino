@@ -1,6 +1,7 @@
 // f1.ino: Formula 1. The next race weekend (each session, a countdown to
 // the next, "Live now" during one), or the last race's result, with the
-// championship standings on the right.
+// championship standings on the right. During a race ("live" from the
+// server): the whole running order in two columns, with the lap.
 // Part of the sketch; shared state is declared in board.ino.
 
 // =====================================================================
@@ -96,8 +97,32 @@ void drawF1Result(JsonArray rows) {
   }
 }
 
+// The running order: 1-10 on the left, 11-20 on the right.
+void drawF1Live(JsonArray rows) {
+  const uint16_t podium[] = {gfx->color565(255, 200, 0), gfx->color565(200, 205, 215), gfx->color565(205, 127, 50)};
+  const int colW = SCREEN_WIDTH / 2, top = F1_HEAD_H + 3;
+  int n = rows.size(), perCol = (n + 1) / 2;
+  if (perCol == 0) return;
+  int rowH = min(16, (BOTTOM_ROW_Y - top - 1) / perCol);
+  gfx->drawFastVLine(colW, top + 2, BOTTOM_ROW_Y - top - 5, B_LINE);
+  for (int i = 0; i < n; i++) {
+    JsonObject r = rows[i];
+    int x = i < perCol ? 0 : colW, y = top + (i % perCol) * rowH;
+    String pos = String((int)(r["pos"] | 0)), code = r["code"] | "", name = r["name"] | "";
+    gfx->setFont(FONT_PILL_SM);
+    drawTextCentredY(gfx, FONT_PILL_SM, pos, x + 20 - textWidth(gfx, pos), y, rowH,
+                     i < 3 && darkTheme ? podium[i] : B_DIM);
+    gfx->fillRect(x + 24, y + 2, 3, rowH - 4, hexColour(r["colour"] | ""));
+    drawTextCentredY(gfx, FONT_PILL_SM, code, x + 31, y, rowH, B_TEXT);
+    gfx->setFont(FONT_SMALL);
+    name = fitText(gfx, name, colW - 66 - 4);
+    drawTextCentredY(gfx, FONT_SMALL, name, x + 64, y, rowH, B_DIM);
+  }
+}
+
 void showF1(JsonObject doc) {
   String key;
+  serializeJson(doc["live"], key);
   serializeJson(doc["items"], key);
   serializeJson(doc["next"], key);
   serializeJson(doc["standings"], key);
@@ -106,7 +131,8 @@ void showF1(JsonObject doc) {
   f1Key = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
-  String title = doc["title"] | "Formula 1";
+  JsonObject live = doc["live"];
+  String title = live.isNull() ? String(doc["title"] | "Formula 1") : String(live["title"] | "Formula 1");
   gfx->setFont(FONT_TITLE);
   title = fitText(gfx, title, SCREEN_WIDTH - 20 - 48);
   gfx->fillRect(10, 7, 4, 12, f1Red());
@@ -114,6 +140,10 @@ void showF1(JsonObject doc) {
   gfx->drawFastHLine(10, F1_HEAD_H, SCREEN_WIDTH - 20, B_LINE);
   drawF1Car(SCREEN_WIDTH - 10 - 40, 4);
 
+  if (!live.isNull()) {
+    drawF1Live(live["rows"].as<JsonArray>());
+    return;
+  }
   String note = doc["note"] | "";
   JsonArray items = doc["items"].as<JsonArray>();
   if (items.size() == 0) {
