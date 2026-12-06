@@ -10,16 +10,19 @@ const int HIST_PAD = 10;
 
 // An hourglass, 12 x 18 px from (x, y): wooden ends, the glass, and sand
 // run mostly to the bottom.
-void drawHistoryIcon(int x, int y, uint16_t frame, uint16_t glass) {
+void drawHistoryIcon(int x, int y) {
+  uint16_t frame = darkTheme ? gfx->color565(215, 150, 70) : gfx->color565(160, 95, 30);
+  uint16_t glass = darkTheme ? gfx->color565(140, 200, 255) : gfx->color565(70, 140, 215);
+  uint16_t sand = darkTheme ? gfx->color565(255, 205, 70) : gfx->color565(235, 165, 20);
   gfx->fillRect(x, y, 12, 2, frame);
   gfx->fillRect(x, y + 16, 12, 2, frame);
   gfx->drawLine(x + 1, y + 2, x + 5, y + 9, glass);     // the glass: two cones
   gfx->drawLine(x + 10, y + 2, x + 6, y + 9, glass);
   gfx->drawLine(x + 5, y + 9, x + 1, y + 15, glass);
   gfx->drawLine(x + 6, y + 9, x + 10, y + 15, glass);
-  gfx->fillTriangle(x + 4, y + 5, x + 7, y + 5, x + 5, y + 8, frame);     // sand left at the top
-  gfx->drawFastVLine(x + 5, y + 9, 4, frame);                             // falling
-  gfx->fillTriangle(x + 2, y + 15, x + 9, y + 15, x + 5, y + 11, frame);  // the pile
+  gfx->fillTriangle(x + 3, y + 4, x + 8, y + 4, x + 5, y + 8, sand);      // sand left at the top
+  gfx->drawFastVLine(x + 5, y + 9, 4, sand);                              // falling
+  gfx->fillTriangle(x + 2, y + 15, x + 9, y + 15, x + 5, y + 11, sand);  // the pile
 }
 
 void showHistory(JsonArray items, const String &title, const String &note) {
@@ -44,7 +47,7 @@ void showHistory(JsonArray items, const String &title, const String &note) {
   int x = HIST_PAD + textWidth(gfx, year) + 8;
   gfx->setFont(FONT_SMALL);
   const int iconW = 12 + 8;  // the hourglass in the corner, and a gap before it
-  drawHistoryIcon(SCREEN_WIDTH - HIST_PAD - 12, (HIST_HEAD_H - 18) / 2 + 1, B_ROUTE, B_DIM);
+  drawHistoryIcon(SCREEN_WIDTH - HIST_PAD - 12, (HIST_HEAD_H - 18) / 2 + 1);
   int dateW = textWidth(gfx, title);
   drawTextCentredY(gfx, FONT_SMALL, title, SCREEN_WIDTH - HIST_PAD - iconW - dateW, 2, HIST_HEAD_H - 4, B_DIM);
   String a = fitText(gfx, ago, SCREEN_WIDTH - HIST_PAD - iconW - dateW - 10 - x);

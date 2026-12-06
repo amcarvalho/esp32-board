@@ -9,11 +9,16 @@ const int RID_HEAD_H = 24;
 const int RID_PAD = 12;
 
 // A speech bubble with a question mark, 20 x 18 px from (x, y).
-void drawRiddleIcon(int x, int y, uint16_t colour) {
-  gfx->fillRoundRect(x, y, 20, 14, 4, colour);
-  gfx->fillTriangle(x + 4, y + 13, x + 10, y + 13, x + 4, y + 18, colour);  // the tail
+void drawRiddleIcon(int x, int y) {
+  uint16_t bubble = darkTheme ? gfx->color565(150, 80, 240) : gfx->color565(130, 60, 220);
+  uint16_t mark = gfx->color565(255, 215, 50);
+  gfx->fillCircle(x - 7, y + 14, 1, gfx->color565(255, 120, 170));   // thought dots: pink,
+  gfx->fillCircle(x - 3, y + 10, 2, gfx->color565(255, 150, 50));    // orange
+  gfx->fillRoundRect(x, y, 20, 14, 4, bubble);
+  gfx->fillTriangle(x + 4, y + 13, x + 10, y + 13, x + 4, y + 18, bubble);  // the tail
+  gfx->drawFastHLine(x + 4, y + 1, 12, darkTheme ? gfx->color565(190, 140, 255) : gfx->color565(170, 120, 245));  // a shine
   gfx->setFont(FONT_PILL_SM);
-  drawTextCentredY(gfx, FONT_PILL_SM, "?", x + (20 - textWidth(gfx, "?")) / 2, y, 14, B_BG);
+  drawTextCentredY(gfx, FONT_PILL_SM, "?", x + (20 - textWidth(gfx, "?")) / 2, y, 14, mark);
 }
 
 void showRiddle(JsonArray items, const String &title, const String &hint) {
@@ -30,7 +35,7 @@ void showRiddle(JsonArray items, const String &title, const String &hint) {
   String head = title;
   head.toUpperCase();
   drawTextCentredY(gfx, FONT_PILL_SM, head, RID_PAD, 4, RID_HEAD_H - 8, accent);
-  drawRiddleIcon(SCREEN_WIDTH - RID_PAD - 20, 2, accent);
+  drawRiddleIcon(SCREEN_WIDTH - RID_PAD - 20, 2);
   gfx->drawFastHLine(RID_PAD, RID_HEAD_H, SCREEN_WIDTH - 2 * RID_PAD, B_LINE);
 
   // The answer card and the hint at the bottom; the riddle fills the rest.

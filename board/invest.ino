@@ -6,15 +6,19 @@
 
 // A small rising chart, 20 x 14 px centred on (cx, cy).
 void drawInvestIcon(int cx, int cy) {
-  gfx->drawFastVLine(cx - 10, cy - 7, 14, K_DIM);   // the axes
-  gfx->drawFastHLine(cx - 10, cy + 7, 20, K_DIM);
-  const int xs[] = {-8, -3, 1, 9}, ys[] = {4, -1, 2, -6};
+  gfx->drawFastVLine(cx - 10, cy - 7, 15, K_DIM);   // the axes
+  gfx->drawFastHLine(cx - 10, cy + 7, 21, K_DIM);
+  const uint16_t bars[] = {gfx->color565(40, 200, 200), gfx->color565(70, 140, 255), gfx->color565(170, 110, 255)};
   for (int i = 0; i < 3; i++) {
-    for (int t = 0; t < 2; t++) {  // two pixels thick
-      gfx->drawLine(cx + xs[i], cy + ys[i] + t, cx + xs[i + 1], cy + ys[i + 1] + t, K_GOOD);
-    }
+    int h = 4 + i * 3;
+    gfx->fillRect(cx - 7 + i * 6, cy + 7 - h, 4, h, bars[i]);
   }
-  gfx->fillTriangle(cx + 10, cy - 7, cx + 5, cy - 6, cx + 9, cy - 2, K_GOOD);  // the arrowhead
+  uint16_t up = darkTheme ? gfx->color565(60, 225, 110) : gfx->color565(0, 170, 70);
+  const int xs[] = {-9, -3, 1, 8}, ys[] = {1, -3, -1, -7};
+  for (int i = 0; i < 3; i++) {
+    for (int t = 0; t < 2; t++) gfx->drawLine(cx + xs[i], cy + ys[i] + t, cx + xs[i + 1], cy + ys[i + 1] + t, up);
+  }
+  gfx->fillTriangle(cx + 10, cy - 9, cx + 4, cy - 8, cx + 9, cy - 3, up);  // the arrowhead
 }
 
 uint16_t investColour(JsonVariant up) {

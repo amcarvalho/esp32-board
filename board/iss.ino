@@ -14,17 +14,22 @@ void drawArrow(int x, int y, int w, uint16_t c) {
 // A satellite, 30 x 16 px centred on (cx, cy): a body with an antenna and
 // a solar panel either side, the panels lined into cells.
 void drawIssIcon(int cx, int cy) {
-  uint16_t panel = skyRed ? K_DIM : (darkTheme ? gfx->color565(90, 130, 220) : gfx->color565(50, 90, 190));
-  uint16_t body = K_TEXT;
+  uint16_t panel = skyRed ? K_DIM : (darkTheme ? gfx->color565(40, 110, 235) : gfx->color565(30, 90, 210));
+  uint16_t cell = skyRed ? K_LINE : (darkTheme ? gfx->color565(140, 195, 255) : gfx->color565(150, 195, 250));
+  uint16_t body = skyRed ? K_TEXT : (darkTheme ? gfx->color565(225, 230, 240) : gfx->color565(140, 146, 158));
+  uint16_t gold = skyRed ? K_DIM : gfx->color565(255, 160, 40);
+  uint16_t light = skyRed ? K_TEXT : gfx->color565(255, 60, 60);
   gfx->drawFastHLine(cx - 6, cy, 13, body);                        // the arms
   for (int side : {-1, 1}) {
     int px = side < 0 ? cx - 15 : cx + 6;
     gfx->fillRect(px, cy - 3, 10, 7, panel);
-    for (int k = 3; k < 10; k += 3) gfx->drawFastVLine(px + k, cy - 3, 7, K_CARD);  // cells
+    for (int k = 3; k < 10; k += 3) gfx->drawFastVLine(px + k, cy - 3, 7, cell);  // cells
+    gfx->drawFastHLine(px, cy, 10, cell);
   }
   gfx->fillRoundRect(cx - 3, cy - 4, 7, 9, 2, body);              // the body
+  gfx->fillRect(cx - 2, cy - 1, 5, 3, gold);                       // a gold module
   gfx->drawFastVLine(cx, cy - 8, 4, body);                         // the antenna
-  gfx->fillCircle(cx, cy - 8, 1, body);
+  gfx->fillCircle(cx, cy - 8, 1, light);                           // its light
 }
 
 uint16_t issCloudColour(JsonObject p) {

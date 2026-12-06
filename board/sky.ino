@@ -46,14 +46,18 @@ uint16_t skyKindColour(const String &kind) {
 
 // A crescent Moon with a star, about 22 x 16 px, centred on (cx, cy).
 void drawSkyIcon(int cx, int cy) {
-  gfx->fillCircle(cx + 3, cy, 7, K_MOON);
+  uint16_t moon = skyRed ? K_MOON : (darkTheme ? gfx->color565(255, 210, 80) : gfx->color565(240, 170, 20));
+  uint16_t sparkle = skyRed ? K_TEXT : (darkTheme ? gfx->color565(130, 210, 255) : gfx->color565(40, 130, 230));
+  uint16_t pink = skyRed ? K_DIM : gfx->color565(255, 120, 180);
+  uint16_t gold = skyRed ? K_DIM : gfx->color565(255, 200, 60);
+  gfx->fillCircle(cx + 3, cy, 7, moon);
   gfx->fillCircle(cx + 7, cy - 3, 6, K_CARD);     // cut out: a crescent
-  uint16_t star = skyRed ? K_TEXT : K_DIM;
-  int sx = cx - 8, sy = cy - 4;
-  gfx->drawFastHLine(sx - 3, sy, 7, star);
-  gfx->drawFastVLine(sx, sy - 3, 7, star);
-  gfx->drawPixel(sx - 1, sy - 1, star); gfx->drawPixel(sx + 1, sy - 1, star);
-  gfx->drawPixel(sx - 1, sy + 1, star); gfx->drawPixel(sx + 1, sy + 1, star);
+  int sx = cx - 8, sy = cy - 4;                    // a four-point sparkle
+  gfx->drawFastHLine(sx - 3, sy, 7, sparkle);
+  gfx->drawFastVLine(sx, sy - 3, 7, sparkle);
+  gfx->fillRect(sx - 1, sy - 1, 3, 3, sparkle);
+  gfx->fillRect(cx - 4, cy + 4, 2, 2, gold);       // small stars
+  gfx->fillRect(cx - 13, cy + 3, 2, 2, pink);
 }
 
 void skyCard(int x) {
