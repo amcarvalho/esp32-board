@@ -24,9 +24,6 @@ API = "/api/20220120"
 
 BOARD_ROWS = 5      # departures-board layout: rows that fit on the screen
 PLATFORM_ROWS = 3   # platform layout: the next train and two after it
-# Boards showing the whole station instead of their platform (holding BOOT
-# swaps; not saved, forgotten when the screen goes off).
-whole_station = set()
 DETAIL_ROWS = 10    # most services LDBWS gives "with details" per call
 CRS_RE = re.compile(r"^[A-Z]{3}$")
 
@@ -156,15 +153,13 @@ def _same_platform(a, b):
 
 
 # ================= THE DISPLAY =================
-def toggle_view(board_id, settings):
-    """Holding BOOT on trains: platform <-> whole station. False when no
+def toggle_view(settings):
+    """Holding BOOT on trains: platform <-> whole station, in `settings`
+    (the caller saves them, so the settings page follows). False when no
     platform is chosen (nothing to swap)."""
     if not settings["train"]["platform"].strip():
         return False
-    if board_id in whole_station:
-        whole_station.discard(board_id)
-    else:
-        whole_station.add(board_id)
+    settings["train"]["whole_station"] = not settings["train"]["whole_station"]
     return True
 
 
@@ -174,7 +169,7 @@ def get_trains(settings, board_id=None):
     ("platform" layout: the first has its calling points); otherwise the
     next departures from the station ("board" layout)."""
     cfg = settings["train"]
-    platform = "" if board_id in whole_station else cfg["platform"].strip()
+    platform = "" if cfg["whole_station"] else cfg["platform"].strip()
     out = {"items": [], "layout": "platform" if platform else "board",
            # The chosen platform even when showing the whole station: the
            # board only offers the swap (holding BOOT) when there is one.

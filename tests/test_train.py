@@ -281,30 +281,34 @@ def test_old_settings_gain_train_defaults(client):
 
 
 def test_holding_boot_swaps_platform_and_whole_station(client):
-    rail.whole_station.clear()
     use_trains(platform="3")
     fake = FakeRail({("CLJ", 0): [svc("07:32", "London Waterloo", "3"), svc("07:33", "Epsom", "8")]})
 
     def hold():
-        return client.post("/api/board/hold?mode=train", headers=AUTH).get_json()["done"]
+        return client.post("/api/board/hold?mode=train", headers=AUTH).get_json()
 
-    def screen(on):
-        s = settings.load_settings(BOARD)
-        s["general"]["screen"] = "always" if on else "schedule"
-        s["general"]["windows"] = [] if not on else s["general"]["windows"]
-        settings.save_settings(BOARD, s)
-
-    screen(True)
-    assert hold()
+    reply = hold()
+    assert reply["done"] and reply["whole_station"] is True
     body = display(client, fake)
     assert body["layout"] == "board" and len(body["items"]) == 2 and body["platform"] == "3"
-    assert settings.load_settings(BOARD)["train"]["platform"] == "3"   # not saved
-    assert hold() and display(client, fake)["layout"] == "platform"    # and back
-    hold()
-    screen(False)
-    assert display(client, fake)["screen"] == "off"                    # forgotten when the screen goes off
-    screen(True)
-    assert display(client, fake)["layout"] == "platform"
+    saved = settings.load_settings(BOARD)["train"]
+    assert saved["platform"] == "3" and saved["whole_station"] is True      # saved: the settings page follows
+    assert 'name="train_whole_station" value="1" checked' in client.get(PAGE).get_data(as_text=True)
+    assert hold()["whole_station"] is False and display(client, fake)["layout"] == "platform"   # and back
+    assert settings.load_settings(BOARD)["train"]["whole_station"] is False
+
+
+def test_whole_station_from_the_settings_page(client):
+    use_trains(platform="3")
+    s = settings.load_settings(BOARD)
+    form = _form(mode="train", train_crs="CLJ", train_platform="3", train_whole_station="1")
+    with mock.patch.object(rail, "station_info", return_value={"crs": "CLJ", "name": "Clapham Junction"}):
+        client.post(PAGE, data=form)
+    assert settings.load_settings(BOARD)["train"]["whole_station"] is True
+    form.pop("train_whole_station")
+    with mock.patch.object(rail, "station_info", return_value={"crs": "CLJ", "name": "Clapham Junction"}):
+        client.post(PAGE, data=form)
+    assert settings.load_settings(BOARD)["train"]["whole_station"] is False
 
 
 def test_holding_boot_without_a_platform_does_nothing(client):

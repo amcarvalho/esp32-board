@@ -752,7 +752,6 @@ def api_display():
     if settings["mode"] != "football":
         football.reset_view(board_id)  # back on football: the matches first
     if not visible:  # a button wake still gets data
-        rail.whole_station.discard(board_id)  # back to the platform next time
         football.reset_view(board_id)  # and to the matches
         return jsonify(body)
     if settings["mode"] == "tube":
@@ -899,8 +898,8 @@ def api_hold():
     """Holding BOOT on a display (?mode=, the one the board shows): the next
     photo, the next clock face (saved: the settings page shows it), tube
     between 1 and 3 lines (saved too), the next event in history, trains
-    between the chosen platform and the whole station, or football's league
-    tables in turn (those two not saved). Other displays: nothing."""
+    between the chosen platform and the whole station (saved too), or
+    football's league tables in turn (not saved). Other displays: nothing."""
     mode = request.args.get("mode", "")
     settings = load_settings(g.board_id)
     if mode == "photo":
@@ -921,8 +920,10 @@ def api_hold():
         if not football.hold(g.board_id, settings):
             return jsonify({"mode": mode, "done": False})
     elif mode == "train":
-        if not rail.toggle_view(g.board_id, settings):
+        if not rail.toggle_view(settings):
             return jsonify({"mode": mode, "done": False})
+        save_settings(g.board_id, settings)
+        return jsonify({"mode": mode, "whole_station": settings["train"]["whole_station"], "done": True})
     else:
         return jsonify({"mode": mode, "done": False})
     return jsonify({"mode": mode, "done": True})

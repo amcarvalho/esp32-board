@@ -204,6 +204,9 @@ DEFAULT_SETTINGS = {
         # "" shows the station's departures; a platform ("3") shows that
         # platform's indicator: the next train, where it calls, then two more.
         "platform": "",
+        # With a platform chosen: show the whole station instead (holding
+        # BOOT on the board switches, and saves it here).
+        "whole_station": False,
         # "next": the LED shows the next train (green on time, amber late,
         # red cancelled). "off": LED off.
         "led": "next",

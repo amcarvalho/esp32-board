@@ -234,6 +234,7 @@
                 {% if s.train.platform and s.train.platform not in train_platforms %}<option value="{{ s.train.platform }}" selected>Platform {{ s.train.platform }} only: platform indicator</option>{% endif %}
               </select>
             </label>
+          <label class="option" id="train-whole-station" style="margin:-6px 0 12px" {% if not s.train.platform %}hidden{% endif %}><input type="checkbox" name="train_whole_station" value="1" {% if s.train.whole_station %}checked{% endif %}> Show the whole station for now (holding BOOT on the board switches between the two)</label>
           <p class="note" id="train-platform-note" style="margin:-8px 0 14px">{% if train_info and not train_info.platforms_shown %}This station doesn't publish platforms in advance, so one platform's indicator may stay empty. {% endif %}Platforms listed are the ones used in the next two hours.</p>
           <label class="field">
             <span>LED</span>
@@ -998,6 +999,9 @@
       const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
       const platformSelect = document.getElementById('train-platform');
       const platformNote = document.getElementById('train-platform-note');
+      const wholeStation = document.getElementById('train-whole-station');
+      const showWhole = () => { wholeStation.hidden = !platformSelect.value; };
+      platformSelect.addEventListener('change', showWhole);
 
       function fillPlatforms(crs) {
         if (!crs) return;
@@ -1007,6 +1011,7 @@
           platformSelect.innerHTML = '<option value="">All platforms: departures board</option>' +
             info.platforms.map(p => '<option value="' + esc(p) + '">Platform ' + esc(p) + ' only: platform indicator</option>').join('');
           platformSelect.value = info.platforms.includes(keep) ? keep : '';
+          showWhole();
           platformNote.textContent = (info.platforms_shown ? '' : "This station doesn't publish platforms in advance, so one platform's indicator may stay empty. ") +
             (info.platforms.length ? 'Platforms listed are the ones used in the next two hours.' : 'No departures with a platform in the next two hours.');
         });

@@ -137,6 +137,8 @@ def _parse_form(form, current, allow_private=False):
         errors.append("A platform is a short number or letter, like 3 or 10A.")
     else:
         train["platform"] = platform.upper()
+    if "train_platform" in form:
+        train["whole_station"] = bool(train["platform"]) and form.get("train_whole_station") == "1"
     led = form.get("train_led", train["led"])
     if led in ("next", "off"):
         train["led"] = led
