@@ -193,6 +193,15 @@ def duration(seconds):
     return f"{h}h {m:02d}m" if h else f"{m}m"
 
 
+def pace(seconds, metres):
+    """Average pace from total time and distance: "5:14 /km", or "-"."""
+    if metres < 10 or seconds <= 0:
+        return "-"
+    per_km = round(seconds / (metres / 1000))
+    m, s = divmod(per_km, 60)
+    return f"{m}:{s:02d} /km"
+
+
 def periods(today):
     """(label, first day) for this week (from Monday), month and year."""
     return [("This week", today - timedelta(days=today.weekday())),
@@ -202,7 +211,7 @@ def periods(today):
 
 def get_running(board_id, settings, now=None):
     """For the board: {"title", "unit", "items": [{"label", "distance",
-    "time"}], "note"}."""
+    "time", "pace", "runs"}], "note"}."""
     now = now or clock.local_now()
     cfg = settings["running"]
     out = {"title": "Garmin Connect", "unit": "km", "items": []}
@@ -218,6 +227,7 @@ def get_running(board_id, settings, now=None):
         return out
     for label, first in spans:
         chosen = [r for r in runs if first <= r["date"] <= today]
-        out["items"].append({"label": label, "distance": km(sum(r["distance"] for r in chosen)),
-                             "time": duration(sum(r["time"] for r in chosen))})
+        metres, seconds = sum(r["distance"] for r in chosen), sum(r["time"] for r in chosen)
+        out["items"].append({"label": label, "distance": km(metres), "time": duration(seconds),
+                             "pace": pace(seconds, metres), "runs": len(chosen)})
     return out

@@ -81,7 +81,7 @@ MODES = {
     "running": {
         "name": "Running",
         "icon": "🏃",
-        "desc": "Your Garmin runs: distance and time this week, this month and this year",
+        "desc": "Your Garmin runs: distance, time, pace and count this week, this month and this year",
     },
     "history": {
         "name": "This day in history",

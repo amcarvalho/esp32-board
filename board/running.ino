@@ -1,6 +1,6 @@
-// running.ino: Running: the owner's Garmin runs as distance and moving
-// time this week, this month and this year, in three cards. The server
-// does the sums and sends text. Same palette as Sky tonight (sky.ino).
+// running.ino: Running: the owner's Garmin runs as distance, moving time,
+// average pace and number of runs this week, this month and this year, in
+// three cards. The server does the sums and sends text. Same palette as Sky tonight (sky.ino).
 // Part of the board sketch; shared state is declared in board.ino.
 
 const int R_CARD_W = 100, R_GAP = 5;
@@ -34,21 +34,29 @@ void drawRunningCard(int x, JsonObject p, const String &unit) {
   const uint8_t *font = FONT_TEMP;
   gfx->setFont(font);
   if (textWidth(gfx, dist) > R_CARD_W - 10) { font = FONT_NOTE_L; gfx->setFont(font); }
-  drawTextCentredY(gfx, font, dist, cx - textWidth(gfx, dist) / 2, y + 38, 30, accent);
+  drawTextCentredY(gfx, font, dist, cx - textWidth(gfx, dist) / 2, y + 33, 30, accent);
   gfx->setFont(FONT_MED);
-  drawTextCentredY(gfx, FONT_MED, unit, cx - textWidth(gfx, unit) / 2, y + 70, 16, K_DIM);
+  drawTextCentredY(gfx, FONT_MED, unit, cx - textWidth(gfx, unit) / 2, y + 63, 16, K_DIM);
 
-  gfx->drawFastHLine(x + 12, y + 96, R_CARD_W - 24, K_LINE);
+  gfx->drawFastHLine(x + 10, y + 86, R_CARD_W - 20, K_LINE);
 
-  // The moving time.
-  String t = p["time"] | "0m";
-  gfx->setFont(FONT_NOTE_M);
-  const uint8_t *tf = textWidth(gfx, t) > R_CARD_W - 10 ? FONT_NOTE_S : FONT_NOTE_M;
-  gfx->setFont(tf);
-  drawTextCentredY(gfx, tf, t, cx - textWidth(gfx, t) / 2, y + 104, 20, K_TEXT);
+  // Moving time, average pace and the number of runs. Older servers send
+  // no pace or runs: just the time then.
+  int ry = y + 92;
+  drawRunningRow(x, ry, "Time", p["time"] | "0m");
+  if (!p["pace"].isNull()) drawRunningRow(x, ry + 18, "Pace", p["pace"] | "-");
+  if (!p["runs"].isNull()) drawRunningRow(x, ry + 36, "Runs", String((int)(p["runs"] | 0)));
+}
+
+// "Time        1h 05m": a dim label on the left, the value on the right.
+void drawRunningRow(int x, int y, const String &label, const String &value) {
+  const int x0 = x + 9, w = R_CARD_W - 18;
   gfx->setFont(FONT_SMALL);
-  String sub = "moving time";
-  drawTextCentredY(gfx, FONT_SMALL, sub, cx - textWidth(gfx, sub) / 2, y + 126, 14, K_DIM);
+  drawTextCentredY(gfx, FONT_SMALL, label, x0, y, 16, K_DIM);
+  int lw = textWidth(gfx, label);
+  gfx->setFont(FONT_PILL_SM);
+  String v = fitText(gfx, value, w - lw - 4);
+  drawTextCentredY(gfx, FONT_PILL_SM, v, x0 + w - textWidth(gfx, v), y, 16, K_TEXT);
 }
 
 void showRunning(JsonObject doc) {

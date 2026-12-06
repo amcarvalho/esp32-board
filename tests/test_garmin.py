@@ -158,9 +158,9 @@ def test_week_month_and_year(client):
         body = client.get("/api/board/display", headers=AUTH).get_json()
     assert body["mode"] == "running" and body["title"] == "Garmin Connect" and body["unit"] == "km"
     assert body["items"] == [
-        {"label": "This week", "distance": "5.2", "time": "27m"},          # Monday only
-        {"label": "This month", "distance": "36.3", "time": "3h 17m"},     # November
-        {"label": "This year", "distance": "44.3", "time": "4h 03m"},      # no moving time: the duration
+        {"label": "This week", "distance": "5.2", "time": "27m", "pace": "5:12 /km", "runs": 1},   # Monday only
+        {"label": "This month", "distance": "36.3", "time": "3h 17m", "pace": "5:26 /km", "runs": 3},
+        {"label": "This year", "distance": "44.3", "time": "4h 03m", "pace": "5:29 /km", "runs": 4},  # no moving time: the duration
     ]
     assert fake.gets[0]["activityType"] == "running"
     assert (fake.gets[0]["startDate"], fake.gets[0]["endDate"]) == ("2026-01-01", "2026-11-30")
@@ -227,3 +227,5 @@ def test_formats():
     assert garmin.km(5230) == "5.2" and garmin.km(523400) == "523" and garmin.km(1204000) == "1,204"
     assert garmin.duration(42 * 60) == "42m" and garmin.duration(65 * 60) == "1h 05m"
     assert garmin.duration(123 * 3600 + 59) == "123h" and garmin.duration(0) == "0m"
+    assert garmin.pace(27 * 60, 5200) == "5:12 /km" and garmin.pace(0, 0) == "-"
+    assert garmin.pace(3599, 10000) == "6:00 /km"  # 359.9 s rounds up to the minute

@@ -56,7 +56,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar; the live running order from ESPN |
 | `esp32board/air.py` | Pollen (mode `air`): today's pollen from Open-Meteo, and the UK DAQI for the first firmware with this display |
 | `esp32board/sky.py` | Sky tonight: darkness, the cloud verdict, the Moon and targets in view (PyEphem, built-in catalogue) |
-| `esp32board/garmin.py` | Running: the owner's Garmin runs, as distance and moving time this week, month and year |
+| `esp32board/garmin.py` | Running: the owner's Garmin runs, as distance, moving time, average pace and count this week, month and year |
 | `esp32board/invest.py` | Investments: a Trading 212 account's value, return, today's change and biggest holdings |
 | `esp32board/iss.py` | ISS passes: visible passes from CelesTrak's orbit (PyEphem), cloud for each, the pass moment |
 | `esp32board/riddle.py` | Riddle of the day: the built-in riddles (300+), one a day, BOOT-hold reveals and skips, no repeats per board |
@@ -323,7 +323,8 @@ changing anything on the settings page never needs a reflash.
 - Running (`mode: "running"`): `title` ("Garmin Connect"), `unit` ("km"),
   items (this week from Monday, this month, this year: `label`,
   `distance` ("12.4", "523", "1,204"), `time` (moving time: "42m",
-  "1h 05m", "123h")), or `note` (no key, or Garmin's error) with no items.
+  "1h 05m", "123h"), `pace` (total time over total distance: "5:14 /km",
+  "-" with no distance), `runs` (a number)), or `note` (no key, or Garmin's error) with no items.
   From Garmin Connect's Personal API: the key is exchanged for a JWT
   (`POST /personalapitoken-service/personal-api/personal-api-key/token`,
   `Authorization: ApiKey <key>`, plain-text reply, up to 24 h, kept in
