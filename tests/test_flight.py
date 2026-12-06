@@ -97,7 +97,7 @@ def test_search_lists_flights_to_that_airport_by_time(client):
     assert [(f["number"], f["departs"], f["arrives"]) for f in body["flights"]] == [
         ("U28162", "06:40", "09:15"), ("TP1336", "10:30", "13:05"),
         ("TP1338", "18:20", "20:55")]
-    assert body["flights"][0]["status"] == "In the air" and body["flights"][1]["label"] == "TP 1336"
+    assert body["flights"][0]["status"] == "Departed" and body["flights"][1]["label"] == "TP 1336"
     assert len(fake.calls) == 2 and "/flights/airports/iata/OPO/2026-12-01T00:00/2026-12-01T11:59" in fake.calls[0]
     with mock.patch.object(requests, "get", fake):
         client.get(PAGE + "/flight/search?from=OPO&to=LGW&day=1")

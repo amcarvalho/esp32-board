@@ -182,7 +182,9 @@ def search(dep, arr, day, now=None):
                           "airline": str((f.get("airline") or {}).get("name") or ""),
                           "departs": _local_hm(leg_dep.get("scheduledTime")),
                           "arrives": _local_hm(leg_arr.get("scheduledTime")),
-                          "status": STATUS.get(f.get("status"), ("", ""))[0],
+                          # A departures board only knows the flight left.
+                          "status": "Departed" if f.get("status") in ("Departed", "EnRoute", "Approaching")
+                          else STATUS.get(f.get("status"), ("", ""))[0],
                           "_at": sched or datetime.max.replace(tzinfo=timezone.utc)})
     found.sort(key=lambda f: f["_at"])
     for f in found:
