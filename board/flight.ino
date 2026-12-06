@@ -43,11 +43,8 @@ void drawFlightTime(int x, int y, JsonObject t, bool right) {
 }
 
 void showFlight(JsonObject doc) {
-  String key;
-  for (const char *k : {"number", "airline", "status", "kind", "from", "to", "dep", "arr", "progress", "countdown",
-                        "info", "note"}) {
-    serializeJson(doc[k], key);
-  }
+  String key = jsonKey(doc, {"number", "airline", "status", "kind", "from", "to", "dep", "arr", "progress",
+                             "countdown", "info", "note"});
   String title = doc["title"] | "Flight";
   if (title != weatherTitle) {
     weatherTitle = title;  // the bottom row: "Flight TP1336 · Update in 9s"

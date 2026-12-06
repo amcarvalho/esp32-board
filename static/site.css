@@ -146,11 +146,12 @@ button.small:disabled { opacity: .5; cursor: default; }
 
 /* Tabs (without JavaScript, everything simply shows in one page). */
 .tabs {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 16px;
+  /* One row: each tab as wide as its label, sharing the spare room. */
+  display: flex; gap: 4px; margin: 0 0 16px;
   background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 4px;
 }
 .tabs button {
-  width: 100%; padding: 9px 6px; border-radius: 9px; font-size: .9rem;
+  flex: 1 0 auto; width: auto; padding: 9px 5px; border-radius: 9px; font-size: .9rem; white-space: nowrap;
   background: transparent; color: var(--dim);
 }
 .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
@@ -158,7 +159,12 @@ button.small:disabled { opacity: .5; cursor: default; }
 .tabs button[aria-selected="true"]:hover { color: #fff; }
 .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 html:not(.js) .tabs { display: none; }
-@media (max-width: 440px) { .tabs { grid-template-columns: repeat(2, 1fr); } }  /* phones: 2 × 2 */
+/* Phones: two full rows, three tabs then two. */
+@media (max-width: 520px) {
+  .tabs { display: grid; grid-template-columns: repeat(6, 1fr); }
+  .tabs button { grid-column: span 2; padding: 9px 4px; }
+  .tabs button:nth-child(n+4) { grid-column: span 3; }
+}
 html.js .tab-panel:not(.active) { display: none; }
 html.js #settings-form.no-save > button[type=submit] { display: none; }
 .tab-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff00aa; vertical-align: middle; margin-left: 3px; }

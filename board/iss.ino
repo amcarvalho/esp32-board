@@ -38,8 +38,7 @@ uint16_t issCloudColour(JsonObject p) {
 }
 
 void showIss(JsonObject doc) {
-  String key;
-  for (const char *k : {"items", "next", "note", "red"}) serializeJson(doc[k], key);
+  String key = jsonKey(doc, {"items", "next", "note", "red"});
   bool red = doc["red"] | false;
   if (red != skyRed) {
     skyRed = red;

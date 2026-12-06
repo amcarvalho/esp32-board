@@ -494,6 +494,19 @@ void drawTextCentredY(Arduino_GFX *g, const uint8_t *font, const String &s,
   g->print(s);
 }
 
+// What a display was last drawn from: these fields of the reply, as JSON,
+// one after another. (ArduinoJson 7's serializeJson() replaces a String's
+// content rather than adding to it, so each goes through its own String.)
+String jsonKey(JsonObject doc, std::initializer_list<const char *> fields) {
+  String key, part;
+  for (const char *f : fields) {
+    serializeJson(doc[f], part);
+    key += part;
+    key += '\x1f';
+  }
+  return key;
+}
+
 // s shortened with "..." so it fits in maxW pixels (current font).
 String fitText(Arduino_GFX *g, const String &s, int maxW) {
   if (textWidth(g, s) <= maxW) return s;

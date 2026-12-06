@@ -114,6 +114,9 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   RAM canvas (what screenshots upload). Small scrolling canvases flush to
   `tft` directly and must go through `flushSub()` to be copied into `gfx`.
   `strip.show()` is the LED strip, not the screen.
+- **Build a screen's redraw key with `jsonKey(doc, {...})`,** never
+  repeated `serializeJson(x, key)`: ArduinoJson 7 replaces the String's
+  content, so only the last field counted and screens stopped updating.
 - **U8g2 fonts** put the cursor at the baseline and need `setTextSize(1)`;
   `_tr` fonts are ASCII only, so use `_tf` for `°` or `·`.
 - Memory: about 200 KB is free after the screen buffers. Avoid more

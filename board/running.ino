@@ -60,8 +60,7 @@ void drawRunningRow(int x, int y, const String &label, const String &value) {
 }
 
 void showRunning(JsonObject doc) {
-  String key;
-  for (const char *k : {"items", "unit", "note"}) serializeJson(doc[k], key);
+  String key = jsonKey(doc, {"items", "unit", "note"});
   String title = doc["title"] | "Garmin Connect";
   if (title != weatherTitle) {
     weatherTitle = title;  // the bottom row: "Garmin Connect · Update in 9s"

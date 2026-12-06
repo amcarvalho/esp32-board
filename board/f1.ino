@@ -182,13 +182,8 @@ void drawF1Live(JsonArray rows) {
 }
 
 void showF1(JsonObject doc) {
-  String key;
-  serializeJson(doc["live"], key);
-  serializeJson(doc["items"], key);
-  serializeJson(doc["next"], key);
-  serializeJson(doc["standings"], key);
-  serializeJson(doc["champion"], key);
-  key += String(doc["title"] | "") + String(doc["note"] | "");
+  String key = jsonKey(doc, {"live", "items", "next", "standings", "champion", "title", "note", "layout",
+                             "standings_title"});
   if (key == f1Key) return;  // already on screen
   f1Key = key;
 

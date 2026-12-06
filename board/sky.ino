@@ -79,10 +79,7 @@ void drawMoonPhase(int cx, int cy, int r, int illumination, bool waxing) {
 }
 
 void showSky(JsonObject doc) {
-  String key;
-  for (const char *k : {"night", "verdict", "status", "hours", "moon", "details", "note", "items", "empty", "red"}) {
-    serializeJson(doc[k], key);
-  }
+  String key = jsonKey(doc, {"night", "verdict", "status", "hours", "moon", "details", "note", "items", "empty", "red"});
   bool red = doc["red"] | false;
   if (red != skyRed) {
     skyRed = red;

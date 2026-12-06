@@ -38,11 +38,8 @@ void drawInvestRow(int x0, int y, int w, const String &label, const String &amou
 }
 
 void showInvest(JsonObject doc) {
-  String key;
-  for (const char *k : {"value", "return", "return_pct", "up", "today", "today_pct", "today_up", "today_label",
-                        "cash", "hidden", "items", "note", "count"}) {
-    serializeJson(doc[k], key);
-  }
+  String key = jsonKey(doc, {"value", "return", "return_pct", "up", "today", "today_pct", "today_up", "today_label",
+                             "cash", "hidden", "items", "note", "count"});
   String title = doc["title"] | "Trading 212";
   if (title != weatherTitle) {
     weatherTitle = title;  // the bottom row: "Trading 212 · Update in 9s"
