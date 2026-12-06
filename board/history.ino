@@ -8,6 +8,20 @@
 const int HIST_HEAD_H = 32;
 const int HIST_PAD = 10;
 
+// An hourglass, 12 x 18 px from (x, y): wooden ends, the glass, and sand
+// run mostly to the bottom.
+void drawHistoryIcon(int x, int y, uint16_t frame, uint16_t glass) {
+  gfx->fillRect(x, y, 12, 2, frame);
+  gfx->fillRect(x, y + 16, 12, 2, frame);
+  gfx->drawLine(x + 1, y + 2, x + 5, y + 9, glass);     // the glass: two cones
+  gfx->drawLine(x + 10, y + 2, x + 6, y + 9, glass);
+  gfx->drawLine(x + 5, y + 9, x + 1, y + 15, glass);
+  gfx->drawLine(x + 6, y + 9, x + 10, y + 15, glass);
+  gfx->fillTriangle(x + 4, y + 5, x + 7, y + 5, x + 5, y + 8, frame);     // sand left at the top
+  gfx->drawFastVLine(x + 5, y + 9, 4, frame);                             // falling
+  gfx->fillTriangle(x + 2, y + 15, x + 9, y + 15, x + 5, y + 11, frame);  // the pile
+}
+
 void showHistory(JsonArray items, const String &title, const String &note) {
   String key = title + "|" + note;
   for (JsonObject e : items) key += "|" + String(e["year"] | "") + String(e["text"] | "");
@@ -24,14 +38,16 @@ void showHistory(JsonArray items, const String &title, const String &note) {
   String ago = e["ago"] | "";
   String text = e["text"] | "";
 
-  // Head: 1914 · 112 years ago ............ 5 December
+  // Head: 1914 · 112 years ago ............ 5 December, an hourglass
   drawTextCentredY(gfx, FONT_HUGE, year, HIST_PAD, 2, HIST_HEAD_H - 4, B_ROUTE);
   gfx->setFont(FONT_HUGE);
   int x = HIST_PAD + textWidth(gfx, year) + 8;
   gfx->setFont(FONT_SMALL);
+  const int iconW = 12 + 8;  // the hourglass in the corner, and a gap before it
+  drawHistoryIcon(SCREEN_WIDTH - HIST_PAD - 12, (HIST_HEAD_H - 18) / 2 + 1, B_ROUTE, B_DIM);
   int dateW = textWidth(gfx, title);
-  drawTextCentredY(gfx, FONT_SMALL, title, SCREEN_WIDTH - HIST_PAD - dateW, 2, HIST_HEAD_H - 4, B_DIM);
-  String a = fitText(gfx, ago, SCREEN_WIDTH - HIST_PAD - dateW - 10 - x);
+  drawTextCentredY(gfx, FONT_SMALL, title, SCREEN_WIDTH - HIST_PAD - iconW - dateW, 2, HIST_HEAD_H - 4, B_DIM);
+  String a = fitText(gfx, ago, SCREEN_WIDTH - HIST_PAD - iconW - dateW - 10 - x);
   drawTextCentredY(gfx, FONT_SMALL, a, x, 2, HIST_HEAD_H - 4, B_DIM);
   gfx->drawFastHLine(HIST_PAD, HIST_HEAD_H, SCREEN_WIDTH - 2 * HIST_PAD, B_LINE);
 
