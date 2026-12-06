@@ -56,7 +56,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar |
 | `esp32board/air.py` | Pollen (mode `air`): today's pollen from Open-Meteo, and the UK DAQI for the first firmware with this display |
 | `esp32board/sky.py` | Sky tonight: darkness, the cloud verdict, the Moon and targets in view (PyEphem, built-in catalogue) |
-| `esp32board/riddle.py` | Riddle of the day: the built-in riddles, one a day, BOOT-hold reveals and skips |
+| `esp32board/riddle.py` | Riddle of the day: the built-in riddles (300+), one a day, BOOT-hold reveals and skips, no repeats per board |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
 | `esp32board/rail.py` | Train display: National Rail departures (LDBWS via the Rail Data Marketplace), platform filter, LED, station search |
@@ -265,8 +265,10 @@ changing anything on the settings page never needs a reflash.
   overhead ticked; cached 10 min. Clouds: Open-Meteo's hourly forecast,
   cached 30 min. LED green for 2+ clear hours, amber for 1, red otherwise.
 - Riddle (`mode: "riddle"`): one item (`text`, and `answer` once BOOT was
-  held), `title`, `hint`. Built in (`riddle.RIDDLES`), the same each day for
-  everyone; `riddle.hold` reveals, then skips (per board, for the day).
+  held), `title`, `hint`. Built in (`riddle.RIDDLES`). Each board steps
+  through one fixed shuffle (`riddle.ORDER`), one a day and one per skip, so
+  none repeats until all have shown; where it is is saved in `boards.riddle`.
+  `riddle.hold` reveals (in memory), then skips.
 - This day in history (`mode: "history"`) sends one item (`year`, `text`,
   `ago`: "68 years ago"), `title` (the date, "5 December"), `position`
   ("3 of 17") and `note` when there's nothing. The events are Wikipedia's

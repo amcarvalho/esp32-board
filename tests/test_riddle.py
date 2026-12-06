@@ -3,7 +3,7 @@ held again for another."""
 import os
 import sys
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -17,11 +17,27 @@ DAY = datetime(2026, 12, 5, 9, tzinfo=clock.LOCAL_TZ)
 
 
 def test_riddles_are_distinct():
-    assert len(riddle.RIDDLES) >= 50
-    assert not [a for a, n in Counter(a for _, a in riddle.RIDDLES).items() if n > 1]
+    assert len(riddle.RIDDLES) >= 300
+    assert not [a for a, n in Counter(a.lower() for _, a in riddle.RIDDLES).items() if n > 1]
+    assert not [q for q, n in Counter(q for q, _ in riddle.RIDDLES).items() if n > 1]
+    assert max(len(q) for q, _ in riddle.RIDDLES) <= 110 and max(len(a) for _, a in riddle.RIDDLES) <= 28
 
 
-def test_same_riddle_all_day_a_new_one_tomorrow():
+def test_no_repeats_until_all_shown_and_kept_over_a_restart(client):
+    riddle._STATE.clear()
+    seen = []
+    for day in range(40):
+        now = DAY + timedelta(days=day)
+        for _ in range(4):                       # three skips a day
+            seen.append(riddle.get_riddle(BOARD, now)["items"][0]["text"])
+            riddle.hold(BOARD, now)              # the answer
+            riddle.hold(BOARD, now)              # the next one
+        if day == 20:
+            riddle._STATE.clear()                # the server restarts
+    assert len(seen) == 160 and len(set(seen)) == 160
+
+
+def test_same_riddle_all_day_a_new_one_tomorrow(fresh):
     riddle._STATE.clear()
     a = riddle.get_riddle("B", DAY)
     assert a == riddle.get_riddle("B", DAY.replace(hour=22)) and "answer" not in a["items"][0]

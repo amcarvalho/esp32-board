@@ -56,7 +56,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   version, run the tests.
 - **One gunicorn worker only** (threads are fine): state such as the
   current photo, caches, the latest screenshot, the board's last
-  check-in, dismissed moments, auto-rotate positions, the last football scores sent and riddle answers shown live in memory. Shared dicts are mutated in place; keep it
+  check-in, dismissed moments, auto-rotate positions, the last football scores sent and whether a riddle's answer is showing live in memory. Shared dicts are mutated in place; keep it
   that way.
 - **No outside calls while the screen is off** (exceptions: favourite
   teams' fixtures and, with the F1 race moment ticked, the F1 calendar, each

@@ -1,13 +1,16 @@
-"""Riddle of the day: a classic riddle (the same for everyone each day),
-its answer hidden until BOOT is held on the display; holding again moves
-on to another riddle. No outside calls: the riddles are below.
+"""Riddle of the day: a classic riddle, its answer hidden until BOOT is
+held on the display; holding again moves on to the next one. No outside
+calls: the riddles (over 300) are below.
 
-State (one gunicorn worker): per board, today's skips and whether the
-answer is showing."""
+Each board goes through them in one fixed shuffled order, a step a day
+and a step per riddle skipped, so none repeats until all have been shown.
+Where it has got to is saved with the board (boards.riddle); whether the
+answer is showing lives in memory (one gunicorn worker)."""
 
+import json
 import random
 
-from . import clock
+from . import clock, db
 
 RIDDLES = [
     ("What has keys but can't open a single lock?", "A piano"),
@@ -70,23 +73,316 @@ RIDDLES = [
     ("What can be cracked, made, told and played?", "A joke"),
     ("What gets sharper the more you use it?", "Your brain"),
     ("What goes all the way round the garden without moving?", "A fence"),
+    ("What has a face and two hands but no arms or legs?", "A watch"),
+    ("What has words but never speaks?", "A letter"),
+    ("What can run but never gets tired, and has a bed but never sleeps?", "A stream"),
+    ("What has a bark but no bite?", "A tree"),
+    ("What has roots that nobody sees, and is taller than trees?", "A mountain"),
+    ("What has a heart that doesn't beat?", "An artichoke"),
+    ("What goes up and down but never moves?", "A staircase"),
+    ("What can you serve but never eat?", "A tennis ball"),
+    ("What is always hungry, must be fed, and dies if you give it water?", "Fire"),
+    ("I have branches but no fruit, trunk or leaves. What am I?", "A bank"),
+    ("What kind of tree can you carry in your hand?", "A palm"),
+    ("What is lighter than a feather, yet the strongest person can't hold it for long?", "Breath"),
+    ("What has a lid but no pot, and holds water when you cry?", "An eye"),
+    ("What has two banks but no money?", "A canal"),
+    ("What has a shell but isn't an egg, and carries its house on its back?", "A snail"),
+    ("What has many rings but no fingers?", "A tree stump"),
+    ("What has a tongue but can't taste, and laces but no ribbons?", "A shoe"),
+    ("What can you open but never close?", "An opportunity"),
+    ("What is so delicate that even saying its name makes it vanish?", "A secret"),
+    ("What is yours, but you never see it except in a reflection?", "Your face"),
+    ("What do you call a bear with no teeth?", "A gummy bear"),
+    ("What has to be taken before you can get it?", "A photograph"),
+    ("What goes in hard and comes out soft, and is never the same?", "Chewing gum"),
+    ("What has a bow but can't tie a knot?", "A violin"),
+    ("What can point in every direction but can't reach anywhere by itself?", "A signpost"),
+    ("What has stripes but no colour, and you scan it at the till?", "A barcode"),
+    ("What has four legs in the morning, two at noon and three in the evening?", "A person"),
+    ("What is at the end of a rainbow?", "The letter W"),
+    ("What starts with E, ends with E, but usually contains only one letter?", "An envelope"),
+    ("What has hundreds of ears but can't hear a thing?", "A cornfield"),
+    ("What jumps when it walks and sits when it stands?", "A kangaroo"),
+    ("What has a back but no front, and four legs?", "A chair"),
+    ("What has a hood but no head, and a boot but no feet?", "A car"),
+    ("What has many needles but never sews?", "A pine tree"),
+    ("What has a crown but isn't a king, and scales but isn't a fish?", "A pineapple"),
+    ("What lives in winter, dies in summer and grows with its root upwards?", "An icicle"),
+    ("What has a single eye and a long tail and flies through the night sky?", "A comet"),
+    ("What has no beginning, end or middle?", "A doughnut"),
+    ("What has three feet but can't walk?", "A yardstick"),
+    ("What has a neck and two arms but no hands?", "A shirt"),
+    ("What gets dirtier the more you wash with it?", "Bath water"),
+    ("What kind of room has no walls?", "Elbow room"),
+    ("What always runs but never walks, and is often heard but never seen?", "A tap"),
+    ("What do you get if you throw a white hat into the Red Sea?", "A wet hat"),
+    ("What is the longest word in the English language?", "Smiles"),
+    ("What has six faces but never wears make-up?", "A dice"),
+    ("What has a crest but no bird, and breaks but never shatters?", "A wave"),
+    ("What has teeth but no mouth and cuts wood?", "A saw"),
+    ("What has lots of buttons but no shirt?", "A remote control"),
+    ("What is never used until it is broken?", "A piggy bank"),
+    ("What can't talk but will reply when spoken to?", "An echo"),
+    ("What starts out tall but gets shorter the longer it stands?", "A pencil"),
+    ("What can you make that no one, not even you, can see?", "Noise"),
+    ("What is bought by the yard but worn by the foot?", "Carpet"),
+    ("What goes round and round the wood but never goes into the wood?", "Bark"),
+    ("What is it that given one, you'll have either two or none?", "A choice"),
+    ("What has many feathers but can't fly?", "A pillow"),
+    ("What has wings but cannot fly, and still goes round and round?", "A windmill"),
+    ("What has a lock but no key, and is on top of your head?", "Hair"),
+    ("What is something you will never see again?", "Yesterday"),
+    ("What can you never eat for breakfast?", "Dinner"),
+    ("What has a big mouth but can't talk, and is filled with letters?", "A postbox"),
+    ("What rises when it's warm and doesn't need wings?", "Bread dough"),
+    ("What can you see in the middle of March and April that you can't see at the beginning or end of either?", "The letter R"),
+    ("What two things can you never eat for lunch?", "Breakfast and dinner"),
+    ("What gets broken without being held?", "A record"),
+    ("What has a ring but never gets married?", "A doorbell"),
+    ("What gets passed from person to person but never moves?", "A rumour"),
+    ("What has a key but no door, and a lock but no house?", "A padlock"),
+    ("What do you get when you cross a snowman with a vampire?", "Frostbite"),
+    ("What sleeps by day and flies by night but has no feathers?", "A bat"),
+    ("What has a mane but isn't a horse, and roars but isn't thunder?", "A lion"),
+    ("What shows up once in a minute, twice in a moment, but never in a thousand years?", "The letter M"),
+    ("What is the beginning of eternity and the end of time and space?", "The letter E"),
+    ("What has a heel but no foot?", "A loaf of bread"),
+    ("What has golden hair and stands in a corner?", "A broom"),
+    ("What has keys that open no locks, and a pedal but no bicycle?", "An organ"),
+    ("What's the one thing that goes up and down at the same time?", "A seesaw"),
+    ("What has a bell but never rings, and is found in a garden?", "A bluebell"),
+    ("What runs around a field without moving?", "A hedge"),
+    ("What goes in the water black and comes out red?", "A lobster"),
+    ("What has lots of pockets but no money, and is played with a cue?", "A snooker table"),
+    ("What has a top but no bottom, and spins on its point?", "A spinning top"),
+    ("What can't be seen, can't be felt, can't be heard and can't be smelt, yet lies behind stars and under hills?", "Darkness"),
+    ("What has a neck but no head, and arms but no hands, and is hung up at night?", "A coat"),
+    ("What is in seasons, seconds, centuries and minutes but not in decades, years or days?", "The letter N"),
+    ("What is lighter when full than empty?", "A balloon"),
+    ("What gets harder to catch the faster you run?", "Your breath"),
+    ("What has many leaves but isn't a tree?", "A notebook"),
+    ("What has a long tail, travels the world and is tied to a child?", "A kite"),
+    ("What has lots of spots but isn't ill?", "A leopard"),
+    ("What fruit is always sad?", "A blueberry"),
+    ("What can you hold without ever touching it?", "A conversation"),
+    ("What has four eyes but can't see?", "Mississippi"),
+    ("What has a horn and a trunk but isn't a car?", "An elephant"),
+    ("What has stripes and no colour, and lives in Africa?", "A zebra"),
+    ("What begins with a P, ends with an E and has thousands of letters?", "A post office"),
+    ("What is always behind you no matter where you go?", "Your back"),
+    ("What do you call a deer with no eyes?", "No idea"),
+    ("What has a lot of heads, but no brains, and is found on a stalk?", "A sunflower"),
+    ("What has a body full of glass and can tell the temperature?", "A thermometer"),
+    ("What turns everything around but never moves?", "A mirror image"),
+    ("What has a frame but no picture, and lenses but no camera?", "Glasses"),
+    ("What has wheels and a nose but no face?", "An aeroplane"),
+    ("What is a cat's favourite colour?", "Purr-ple"),
+    ("What is taken from a mine, shut up in a wooden case and never released, yet used by everyone?", "Pencil lead"),
+    ("What two keys can't open any door?", "A monkey and a donkey"),
+    ("What runs all day and never gets anywhere?", "A treadmill"),
+    ("What has no legs but dances, no lungs but breathes?", "A flame"),
+    ("What goes up a hill and down a hill but always stays in the same place?", "A path"),
+    ("What's black and white and read all over?", "A newspaper"),
+    ("What has a thousand needles but can't stitch?", "A hedgehog"),
+    ("What kind of dog keeps the best time?", "A watchdog"),
+    ("What can run, whistle and hiss but has no legs?", "A kettle"),
+    ("What is it that the more you have of it, the less you see?", "Fog"),
+    ("What has a long neck, a face, and wears a hat but has no head?", "A lamp"),
+    ("What do you call a sleeping dinosaur?", "A dino-snore"),
+    ("What can fill a whole house but you can't touch it?", "Music"),
+    ("What has a big head and a skinny body and lights up the dark?", "A match"),
+    ("What has a big mouth, rows of teeth, and lives in the sea?", "A shark"),
+    ("What has a horn but no sound and is found at the shoe shop?", "A shoehorn"),
+    ("What do you call a fish with no eyes?", "A fsh"),
+    ("What do you call a man with a spade on his head?", "Doug"),
+    ("What is the strongest creature in the sea?", "A mussel"),
+    ("Why did the bicycle fall over?", "It was two-tired"),
+    ("What has four legs and goes boo?", "A cow with a cold"),
+    ("What does a cloud wear under its raincoat?", "Thunderwear"),
+    ("Why can't a nose be twelve inches long?", "Then it'd be a foot"),
+    ("What kind of key opens a banana?", "A mon-key"),
+    ("What do you call a dog that does magic?", "A Labracadabrador"),
+    ("Which word becomes shorter when you add two letters to it?", "Short"),
+    ("What word has five letters, and when you remove two, one remains?", "Stone"),
+    ("What English word has three consecutive double letters?", "Bookkeeper"),
+    ("What is in the middle of nowhere?", "The letter H"),
+    ("What word is pronounced the same if you take away four of its five letters?", "Queue"),
+    ("Which letter of the alphabet has the most water?", "The C"),
+    ("How many months have 30 days?", "Eleven"),
+    ("A man was outside in the rain with no umbrella or hat, but not a single hair got wet. Why?", "He was bald"),
+    ("If an electric train is heading north, which way does its smoke go?", "There is no smoke"),
+    ("What's the only number spelled with letters in alphabetical order?", "Forty"),
+    ("What's half of two plus two?", "Three"),
+    ("If two's company and three's a crowd, what are four and five?", "Nine"),
+    ("A rooster lays an egg on a sloping roof. Which way does it roll?", "Roosters don't lay eggs"),
+    ("How many birthdays does the average person have?", "One"),
+    ("Before Mount Everest was discovered, what was the highest mountain in the world?", "Still Everest"),
+    ("What can you hold in one hand but not both?", "Your other hand"),
+    ("I am an odd number. Take away a letter and I become even. What am I?", "Seven"),
+    ("How far can a fox run into a wood?", "Halfway"),
+    ("What weighs more, a kilo of feathers or a kilo of bricks?", "They weigh the same"),
+    ("If you have me, you want to share me. If you share me, you haven't got me. What am I?", "A secret kept"),
+    ("How many sides does a circle have?", "Two, inside and out"),
+    ("A girl fell off a twenty-foot ladder but wasn't hurt. How?", "From the bottom rung"),
+    ("What is the best way to make a fire with two sticks?", "Make sure one is a match"),
+    ("What did the ocean say to the beach?", "Nothing, it just waved"),
+    ("What has no life but can die?", "A battery"),
+    ("Which side of a cat has the most fur?", "The outside"),
+    ("How do you make the number one disappear?", "Add a G and it's gone"),
+    ("What has a head like a cat, feet like a cat, a tail like a cat, but isn't a cat?", "A kitten"),
+    ("A jeweller sells watches. What does a jailer do?", "Watches cells"),
+    ("What do an island and the letter T have in common?", "Both are in water"),
+    ("What has one eye and a red face, and stops traffic?", "A traffic light"),
+    ("What has a tail but no body, and you put it on a letter before it's posted?", "A postcode"),
+    ("What has wheels but you can't ride it, and you push it round the supermarket?", "A trolley"),
+    ("What has a long neck and spots, and eats from the tops of trees?", "A giraffe"),
+    ("What has eight arms but no hands, and lives in the sea?", "An octopus"),
+    ("What has scales but can't weigh anything?", "A fish"),
+    ("What has a beak but can't sing, and is used to pour?", "A jug"),
+    ("What has its heart in its head?", "A lettuce"),
+    ("What runs on a track but isn't a runner, and stops at every station?", "A train"),
+    ("What has rungs but isn't a phone?", "A ladder"),
+    ("What has a tip but no money, and draws lines?", "A pen"),
+    ("What has lots of rooms but no doors, and bees live in it?", "A honeycomb"),
+    ("What wears a shell but isn't a tortoise, and lives on a beach?", "A crab"),
+    ("What has a mouth that is always open, but it never eats or talks, and you post things in it?", "A letterbox"),
+    ("What is often returned but never borrowed?", "Thanks"),
+    ("What can you lose but never find, and must be kept to be on time?", "Time"),
+    ("What can't you see that's always before you, unless you turn round?", "Your nose"),
+    ("What always ends everything?", "The letter G"),
+    ("What has a head and a foot, both at the same end?", "A mattress"),
+    ("What flies all day but never goes anywhere?", "A flag"),
+    ("What kind of coat can only be put on when it's wet?", "A coat of paint"),
+    ("What do you call a three-footed aardvark?", "A yardvark"),
+    ("What do you call a pig that does karate?", "A pork chop"),
+    ("What do you call cheese that isn't yours?", "Nacho cheese"),
+    ("What do you call a fake noodle?", "An impasta"),
+    ("What do you call an alligator in a vest?", "An investigator"),
+    ("What do you call a sleeping bull?", "A bulldozer"),
+    ("What do you call a cow with no legs?", "Ground beef"),
+    ("What did one wall say to the other?", "Meet you at the corner"),
+    ("What did the big flower say to the little flower?", "Hi, bud"),
+    ("What did one hat say to the other?", "Stay here, I'll go on ahead"),
+    ("Why did the scarecrow win an award?", "Outstanding in his field"),
+    ("Why are fish so clever?", "They live in schools"),
+    ("Why did the tomato blush?", "It saw the salad dressing"),
+    ("Why can't you trust atoms?", "They make up everything"),
+    ("Why did the golfer bring two pairs of trousers?", "In case of a hole in one"),
+    ("Why don't skeletons fight each other?", "They don't have the guts"),
+    ("Why did the cookie go to the doctor?", "It felt crummy"),
+    ("Why did the maths book look sad?", "It had too many problems"),
+    ("Why do bees have sticky hair?", "They use honeycombs"),
+    ("Why was the broom late?", "It over-swept"),
+    ("What has a horn and gives milk, and says moo?", "A cow"),
+    ("What has feathers, can't fly, and is the biggest bird?", "An ostrich"),
+    ("What wakes you up every morning on a farm?", "A rooster"),
+    ("What has a hump and walks across the desert?", "A camel"),
+    ("What has black and white fur and eats bamboo?", "A panda"),
+    ("What has wings, a stinger, and makes honey?", "A bee"),
+    ("What spins a web but isn't on the internet?", "A spider"),
+    ("What has a shell, swims in the sea and lives for over a hundred years?", "A turtle"),
+    ("What has a blowhole but isn't a kettle?", "A whale"),
+    ("What carries its baby on its back and hangs upside down?", "A sloth"),
+    ("What changes colour but isn't a traffic light?", "A chameleon"),
+    ("What is made of water, but if you put it into water it will die?", "An ice cube"),
+    ("What is white, falls in winter and isn't rain?", "Snow"),
+    ("What hangs in the sky in seven colours after the rain?", "A rainbow"),
+    ("What rumbles in the sky but never eats?", "Thunder"),
+    ("What flashes but has no camera?", "Lightning"),
+    ("What blows but has no mouth?", "The wind"),
+    ("What falls but never gets hurt?", "Night"),
+    ("What has a ring around it and is a planet?", "Saturn"),
+    ("What shines at night and has phases?", "The moon"),
+    ("What is a star that sits in the daytime sky?", "The sun"),
+    ("What crosses a river but never gets wet?", "A bridge"),
+    ("What has a roof, walls and no doors, and dogs sleep in it?", "A kennel"),
+    ("What stands on one leg with its heart in its head?", "A cabbage"),
+    ("What vegetable needs a plumber?", "A leek"),
+    ("What vegetable is cool, but not that cool?", "A radish"),
+    ("What fruit do twins love?", "Pears"),
+    ("What has seeds on the outside?", "A strawberry"),
+    ("What has a peel and is yellow and curved?", "A banana"),
+    ("What is orange and sounds like a parrot?", "A carrot"),
+    ("What goes in a toaster and pops back out?", "Toast"),
+    ("What has a crust, a cheese topping and is cut in triangles?", "A pizza"),
+    ("What gets eaten before it's made?", "Breakfast cereal"),
+    ("What kind of cup doesn't hold water?", "A cupcake"),
+    ("What is the most hardworking part of the eye?", "The pupil"),
+    ("What has a face but no eyes, and gets dialled?", "A sundial"),
+    ("What has bristles but isn't a beard, and cleans your teeth?", "A toothbrush"),
+    ("What has two blades but isn't a fan, and cuts paper?", "Scissors"),
+    ("What has a point and a head and you hit it with a hammer?", "A nail"),
+    ("What is the only thing that always goes down a well?", "A bucket"),
+    ("What has many stories but is not a library, and has lifts?", "A skyscraper"),
+    ("What goes through a door but never goes in and never comes out?", "A keyhole"),
+    ("What has a hood and is worn in the rain?", "An anorak"),
+    ("What has a sole but no spirit?", "A slipper"),
+    ("What has a waist but no hips?", "An hourglass"),
+    ("What has a crown but rules nothing, and is in your mouth?", "A tooth"),
+    ("What has a bridge but no river?", "A nose"),
+    ("What has four strings and is small and Hawaiian?", "A ukulele"),
+    ("What has a beat but no heart?", "A drum"),
+    ("What has many pipes but no plumbing?", "A church organ"),
+    ("What has a lens and a flash and makes pictures?", "A camera"),
+    ("What do you read that has no words?", "A face"),
+    ("What has a shade but no tree?", "A lampshade"),
+    ("What has a wheel but isn't a car, and you steer a ship with it?", "A helm"),
+    ("How can a man go eight days without sleep?", "He sleeps at night"),
+    ("A cowboy rode into town on Friday, stayed three days and left on Friday. How?", "His horse was Friday"),
+    ("What tastes sweet, is made by bees and is sticky?", "Honey"),
+    ("What has a hundred limbs but cannot walk?", "A bush"),
+    ("Who makes it, has no need of it; who buys it, has no use for it; who uses it can neither see nor feel it?", "A coffin"),
+    ("I can be long or short, grown or bought, painted or left bare. What am I?", "Fingernails"),
+    ("I'm found in socks, scarves and mittens, and often in the paws of playful kittens. What am I?", "Yarn"),
+    ("I go round in circles and keep your clothes clean. What am I?", "A washing machine"),
+    ("I come out at night without being called, and am lost in the day without being stolen. What am I?", "The stars"),
 ]
 
-_STATE = {}  # board id -> {"day": date ordinal, "skips": n, "answer": bool}
+# One fixed shuffle; each board walks through it a step a day (and a step
+# per riddle skipped), so none comes back until it has shown them all.
+ORDER = list(range(len(RIDDLES)))
+random.Random(1).shuffle(ORDER)
+
+_STATE = {}  # board id -> {"pos": place in ORDER, "day": date ordinal, "answer": bool}
+
+
+def _load(board_id):
+    try:
+        with db.connect() as conn:
+            row = conn.execute("SELECT riddle FROM boards WHERE id = ?", (board_id,)).fetchone()
+        saved = json.loads(row["riddle"]) if row and row["riddle"] else {}
+        return {"pos": int(saved["pos"]), "day": int(saved["day"])}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _save(board_id, st):
+    with db.connect() as conn:
+        conn.execute("UPDATE boards SET riddle = ? WHERE id = ?",
+                     (json.dumps({"pos": st["pos"], "day": st["day"]}), board_id))
 
 
 def _board(board_id, now):
-    st = _STATE.setdefault(board_id, {"day": 0, "skips": 0, "answer": False})
-    if st["day"] != now.date().toordinal():
-        st.update(day=now.date().toordinal(), skips=0, answer=False)  # a new day: a new riddle
+    today = now.date().toordinal()
+    st = _STATE.get(board_id)
+    if st is None:
+        saved = _load(board_id)
+        # A board's first riddle: the day's, the same for everyone.
+        st = dict(saved or {"pos": today - 1, "day": today - 1}, answer=False)
+        _STATE[board_id] = st
+    if st["day"] != today:
+        st.update(pos=st["pos"] + 1, day=today, answer=False)  # a new day: the next riddle
+        _save(board_id, st)
     return st
 
 
 def hold(board_id, now=None):
-    """Holding BOOT: the answer; holding again, another riddle."""
+    """Holding BOOT: the answer; holding again, the next riddle."""
     st = _board(board_id, now or clock.local_now())
     if st["answer"]:
-        st.update(skips=st["skips"] + 1, answer=False)
+        st.update(pos=st["pos"] + 1, answer=False)
+        _save(board_id, st)
     else:
         st["answer"] = True
 
@@ -95,9 +391,7 @@ def get_riddle(board_id, now=None):
     """{"items": [{"text", "answer" (once revealed)}], "title", "hint"}."""
     now = now or clock.local_now()
     st = _board(board_id, now)
-    order = list(range(len(RIDDLES)))
-    random.Random(now.year).shuffle(order)  # a different riddle each day, none twice in a row
-    q, a = RIDDLES[order[(now.timetuple().tm_yday - 1 + st["skips"]) % len(order)]]
+    q, a = RIDDLES[ORDER[st["pos"] % len(ORDER)]]
     item = {"text": q}
     if st["answer"]:
         item["answer"] = a
