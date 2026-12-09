@@ -45,8 +45,7 @@ TABLE_ROWS = 7  # rows for firmware 1.0.101, the team's in the middle where it c
 FULL_ROWS = 20  # the whole table in two columns (a longer league: 20 around the team)
 
 _CACHE = {}  # url -> {"timestamp", "data"}
-_VIEW = {}  # board id -> 0 (the matches), STATS or 1.. (a team's league table); not saved
-STATS = -1
+_VIEW = {}  # board id -> 0 (the matches), -1.. (a playing match's stats: -1 the first) or 1.. (a team's league table); not saved
 _LOGOS = {}  # (team id, size, theme) -> {"timestamp", "pixels"}
 _SCORES = {}  # board id -> {match id: {"home", "away", "seen"}}: the score last sent, for goal flashes
 GOAL_FRESH = 120  # seconds: a score seen longer ago than this (another display was on) doesn't flash
@@ -372,10 +371,11 @@ def table_leagues(settings):
 
 
 def hold(board_id, settings, stats=False):
-    """Holding BOOT: the match's stats (boards that can show them, while a
-    team is playing or just finished), then each league table, then back
-    to the matches. False when there's nothing else to show."""
-    order = ([STATS] if stats and _playing(settings) else []) + list(range(1, len(table_leagues(settings)) + 1))
+    """Holding BOOT: each playing (or just finished) match's stats (boards
+    that can show them), then each league table, then back to the
+    matches. False when there's nothing else to show."""
+    playing = len(_playing(settings)) if stats else 0
+    order = [-1 - i for i in range(playing)] + list(range(1, len(table_leagues(settings)) + 1))
     if not order:
         return False
     order.append(0)
@@ -420,8 +420,8 @@ def get_table(board_id, settings):
     "table": {"rows", "team"}}), the match's stats ({"layout": "stats"},
     see get_stats), or None while it shows the matches."""
     view = _VIEW.get(board_id, 0)
-    if view == STATS:
-        found = get_stats(settings)
+    if view < 0:
+        found = get_stats(settings, -view - 1)
         if found is None:
             _VIEW.pop(board_id, None)  # the match is over: back to the matches
         return found
@@ -459,10 +459,10 @@ GOAL_SHORT = {"own-goal": "og", "penalty---scored": "pen"}
 
 
 def _playing(settings):
-    """The favourite team's match on now or just finished, as sent to the
-    board (the first, with two), else None."""
+    """The favourite teams' matches on now or just finished, as sent to the
+    board (the one on top first)."""
     found = get_football(settings)
-    return next((m for m in found["items"] if m["status"] in ("live", "result") and m.get("id")), None)
+    return [m for m in found["items"] if m["status"] in ("live", "result") and m.get("id")]
 
 
 def _number(v):
@@ -518,18 +518,22 @@ def match_stats(event_id, home_id):
     return rows, goals
 
 
-def get_stats(settings):
-    """The playing match's stats ({"layout": "stats", "items": [],
-    "title", "stats": {"home", "away" (as in the match), "clock",
-    "status", "rows", "goals"}}), a note if ESPN has none yet, or None
-    when no team is playing."""
-    m = _playing(settings)
-    if m is None:
+def get_stats(settings, which=0):
+    """A playing match's stats (`which`: 0 the one on top, 1 the other)
+    ({"layout": "stats", "items": [], "title", "page" ("1/2" with two),
+    "stats": {"home", "away" (as in the match), "clock", "status", "rows",
+    "goals"}}), a note if ESPN has none yet, or None when that match isn't
+    playing."""
+    playing = _playing(settings)
+    if which >= len(playing):
         return None
+    m = playing[which]
     out = {"layout": "stats", "items": [], "title": m["comp"] or "Match stats",
            "stats": {"home": {k: m["home"].get(k, "") for k in ("abbr", "name", "colour", "score")},
                      "away": {k: m["away"].get(k, "") for k in ("abbr", "name", "colour", "score")},
                      "clock": m.get("clock", ""), "status": m["status"], "rows": [], "goals": {"home": [], "away": []}}}
+    if len(playing) > 1:
+        out["page"] = f"{which + 1}/{len(playing)}"
     found = match_stats(m["id"], m["home"]["id"])
     if found is None:
         out["note"] = "No stats for this match yet"

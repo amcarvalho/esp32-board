@@ -87,7 +87,9 @@ class FakeEspn:
             tid = path.split("/")[2]
             resp.json.return_value = {"events": (FIXTURES if params else RESULTS).get(tid, [])}
         elif path == "all/summary":
-            resp.json.return_value = {"header": self.summary or {}, **self.extra}
+            summary = self.summary.get(params["event"]) if isinstance(self.summary, dict) and "id" not in self.summary \
+                else self.summary
+            resp.json.return_value = {"header": summary or {}, **self.extra}
         elif path.startswith("all/teams/"):
             tid = path.split("/")[2]
             t = {"359": ARS, "1929": SLB}.get(tid)
@@ -389,3 +391,39 @@ def test_stats_without_a_boxscore_say_so():
     with mock.patch.object(clock, "local_now", return_value=SAT_1200), mock.patch.object(requests, "get", FakeEspn()):
         football._CACHE.clear()
         assert football.get_stats(s) is None
+
+
+def test_two_matches_on_at_once_each_get_their_stats(client, monkeypatch):
+    football._VIEW.clear()
+    benfica = event("4", "2026-12-06T16:30Z", SLB, TOT, "in", league="Liga Portugal", hs=1, as_=1)
+    monkeypatch.setitem(FIXTURES, "1929", [benfica])
+    s = settings.load_settings(BOARD)
+    s["mode"], s["football"]["teams"] = "football", [ARS, SLB]
+    s["moments"]["match_day"] = s["moments"]["kick_off"] = False
+    s["general"]["windows"] = [{"start": "00:00", "end": "23:59", "days": list(range(7))}]
+    settings.save_settings(BOARD, s)
+    espn = FakeEspn({"1": live(hs=0, as_=2), "4": benfica}, extra=STATS)
+
+    def show():
+        with mock.patch.object(clock, "local_now", return_value=SUN_1700), mock.patch.object(requests, "get", espn):
+            return client.get("/api/board/display", headers=AUTH).get_json()
+
+    def hold():
+        with mock.patch.object(clock, "local_now", return_value=SUN_1700), mock.patch.object(requests, "get", espn):
+            return client.post("/api/board/hold?mode=football&stats=1", headers=AUTH).get_json()["done"]
+
+    assert show()["layout"] == "two"
+    assert hold()
+    body = show()
+    assert body["layout"] == "stats" and body["page"] == "1/2" and body["stats"]["away"]["abbr"] == "ARS"
+    assert hold()
+    body = show()
+    assert body["layout"] == "stats" and body["page"] == "2/2" and body["stats"]["home"]["abbr"] == "SLB"
+    assert body["title"] == "Liga Portugal"
+    assert hold() and show()["layout"] == "table"                   # Premier League
+    assert hold() and show()["layout"] == "table"                   # Primeira Liga
+    assert hold() and show()["layout"] == "two"                     # the matches again
+    football._VIEW[BOARD] = -2
+    monkeypatch.setitem(FIXTURES, "1929", [])                       # Benfica's match drops off
+    football._CACHE.clear()
+    assert show()["layout"] == "one" and BOARD not in football._VIEW

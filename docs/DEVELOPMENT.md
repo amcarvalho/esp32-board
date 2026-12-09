@@ -238,8 +238,9 @@ changing anything on the settings page never needs a reflash.
   matches on are sent. Data is ESPN's unofficial site API (no key), cached:
   team lists a day, fixtures 30 min, results 15 min, a live match 30 s,
   logos a week. Holding BOOT (`/api/board/hold?mode=football`) steps
-  through the match's stats (only with `&stats=1`, which firmware from
-  1.0.118 sends, and only while a team is playing or just finished), the
+  through each match's stats (only with `&stats=1`, which firmware from
+  1.0.118 sends, and only while a team is playing or just finished; the
+  match on top first, `page` "1/2" when both teams are playing), the
   favourite teams' leagues (`football.table_leagues`, once each) and back.
   On the stats the reply has `layout: "stats"`, `items: []`, `title` (the
   competition) and `stats` (`home` / `away`: `abbr`, `name`, `colour`,
@@ -420,7 +421,7 @@ changing anything on the settings page never needs a reflash.
 | `POST /api/board/mode/next` | Board (BOOT press) | Clears the note if there is one; otherwise the next display in the rotation (after the one auto-rotate shows), which becomes the display showing |
 | `POST /api/board/rotate` | Board (BOOT double-click) | Auto-rotate on or off (saved); returns `{"rotate", "every"}` |
 | `GET /api/board/football/logo/<id>.rgb565?size=&theme=` | Board | A club logo as raw RGB565 (ESPN's PNG, shrunk, on the theme's background; cached a week) |
-| `POST /api/board/hold?mode=` | Board (BOOT hold) | On the display shown: photo, the next photo; clock, the next face (saved); tube, 1 or 3 lines (saved, `layout` in the reply); history, the next event (skips kept in memory for the day); riddle, the answer then another riddle; train, the chosen platform or the whole station (saved as `train.whole_station`, `whole_station` in the reply); weather, home or the second place (saved as `weather.showing`, `showing` in the reply; nothing without a second place); football, the match's stats (with `&stats=1`, while a team is playing) then the next league table (in memory). Others: nothing |
+| `POST /api/board/hold?mode=` | Board (BOOT hold) | On the display shown: photo, the next photo; clock, the next face (saved); tube, 1 or 3 lines (saved, `layout` in the reply); history, the next event (skips kept in memory for the day); riddle, the answer then another riddle; train, the chosen platform or the whole station (saved as `train.whole_station`, `whole_station` in the reply); weather, home or the second place (saved as `weather.showing`, `showing` in the reply; nothing without a second place); football, each playing match's stats (with `&stats=1`) then the next league table (in memory). Others: nothing |
 | `POST /api/board/photo/next` | Board (BOOT hold, firmware before 1.0.87) | Skip to another photo |
 | `GET /api/board/photo/<id>.rgb565` | Board | The photo cropped to 320×155, raw RGB565 little-endian, row by row |
 | `POST /api/board/preview` | Board | Upload the screen: 320×170 raw RGB565 little-endian, header `X-Screen: on/off` |
