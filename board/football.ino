@@ -145,7 +145,7 @@ uint16_t clubColour(const String &hex) {
 
 // A match's stats: the badges and score on top (the minute or FT under
 // it), then a row for each stat (home on the left, away on the right, a
-// bar for each in its club colour, longest for whoever has more), and the
+// bar for each in its club colour, its length that side's share), and the
 // goals along the bottom.
 void showFootballStats(JsonObject doc) {
   String key = jsonKey(doc, {"stats", "note", "title"});
@@ -186,13 +186,14 @@ void showFootballStats(JsonObject doc) {
   for (int i = 0; i < n; i++) {
     JsonArray r = rows[i];
     int y = top + i * rowH;
-    int hv = r[3] | 0, av = r[4] | 0, most = max(hv, av);
+    int hv = r[3] | 0, av = r[4] | 0, total = hv + av;
     centredText(FONT_SMALL, r[0] | "", cx, y, rowH, B_DIM, labelW);
     // Bars grow outwards from the label.
     int hx = cx - labelW / 2 - 4, ax = cx + labelW / 2 + 4, by = y + rowH / 2 - 3;
     gfx->fillRoundRect(hx - barW, by, barW, 6, 3, B_LINE);
     gfx->fillRoundRect(ax, by, barW, 6, 3, B_LINE);
-    int hw = most ? barW * hv / most : 0, aw = most ? barW * av / most : 0;
+    // Each bar is that side's share of the total: 57/43 looks like 57/43.
+    int hw = total ? barW * hv / total : 0, aw = total ? barW * av / total : 0;
     if (hw > 0) gfx->fillRoundRect(hx - hw, by, max(hw, 6), 6, 3, hc);
     if (aw > 0) gfx->fillRoundRect(ax, by, max(aw, 6), 6, 3, ac);
     gfx->setFont(FONT_PILL_SM);
