@@ -279,6 +279,7 @@ void fetchAndDisplay() {
   else if (mode == MODE_PAIR) showPair(doc["pair"]);
   else if (mode == MODE_NOTE) showNote(doc["message"]);
   else if (mode == MODE_FOOTBALL && String(doc["layout"] | "") == "table") showFootballTable(doc.as<JsonObject>());
+  else if (mode == MODE_FOOTBALL && String(doc["layout"] | "") == "stats") showFootballStats(doc.as<JsonObject>());
   else if (mode == MODE_FOOTBALL) showFootball(items, doc["layout"] | "one", doc["note"] | "",
                                                 doc["logo_size"] | 0);
   else if (mode == MODE_COUNTDOWN) showCountdown(items, doc["note"] | "");

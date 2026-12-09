@@ -352,6 +352,8 @@ String countdownKey;            // what's on screen, to redraw only on change
 // ---- football ----
 String footballKey;             // what's on screen, to redraw only on change
 bool footballTable = false;     // a league table is showing (holding BOOT: the next one)
+bool footballStats = false;     // a match's stats are showing (holding BOOT: the league table)
+bool footballLive = false;      // a match on the screen is on or just finished (holding BOOT: its stats)
 
 // ---- history ----
 String historyKey;              // what's on screen, to redraw only on change
@@ -773,7 +775,10 @@ void longPress(unsigned long now) {
   else if (currentMode == MODE_CLOCK) { mode = "clock"; status = "Next clock face..."; }
   else if (currentMode == MODE_TUBE) { mode = "tube"; status = tubeLayout == 1 ? "3 lines..." : "1 line..."; }
   else if (currentMode == MODE_HISTORY) { mode = "history"; status = "Next event..."; }
-  else if (currentMode == MODE_FOOTBALL) { mode = "football"; status = footballTable ? "Next table..." : "League table..."; }
+  else if (currentMode == MODE_FOOTBALL) {
+    mode = "football";
+    status = footballTable ? "Next table..." : (footballLive && !footballStats) ? "Match stats..." : "League table...";
+  }
   else if (currentMode == MODE_RIDDLE) { mode = "riddle"; status = riddleRevealed ? "Another riddle..." : "The answer..."; }
   else if (currentMode == MODE_WEATHER && weatherOther.length()) { mode = "weather"; status = other.c_str(); }
   else if (currentMode == MODE_TRAIN && trainPlatform.length()) { mode = "train"; status = trainPlatformLayout ? "Whole station..." : "Your platform..."; }
@@ -783,7 +788,8 @@ void longPress(unsigned long now) {
   Serial.println(mode);
   drawBottomStatus(status);
   String ignored;
-  if (!httpRequest(serverRoot + "/api/board/hold?mode=" + mode, true, ignored)) {
+  // stats=1: this firmware can show a match's stats (football).
+  if (!httpRequest(serverRoot + "/api/board/hold?mode=" + mode + "&stats=1", true, ignored)) {
     drawBottomStatus("Couldn't reach the server");
     delay(1500);
   }

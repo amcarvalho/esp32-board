@@ -45,8 +45,8 @@ RESULTS = {"359": [event("0", "2026-12-02T20:15Z", ARS, TOT, "post", hs=1, as_=1
 
 
 class FakeEspn:
-    def __init__(self, summary=None, fail=False):
-        self.summary, self.fail, self.calls = summary, fail, []
+    def __init__(self, summary=None, fail=False, extra=None):
+        self.summary, self.fail, self.calls, self.extra = summary, fail, [], extra or {}
 
     def __call__(self, url, params=None, headers=None, timeout=None):
         self.calls.append(url)
@@ -87,7 +87,7 @@ class FakeEspn:
             tid = path.split("/")[2]
             resp.json.return_value = {"events": (FIXTURES if params else RESULTS).get(tid, [])}
         elif path == "all/summary":
-            resp.json.return_value = {"header": self.summary or {}}
+            resp.json.return_value = {"header": self.summary or {}, **self.extra}
         elif path.startswith("all/teams/"):
             tid = path.split("/")[2]
             t = {"359": ARS, "1929": SLB}.get(tid)
@@ -316,3 +316,76 @@ def test_holding_boot_steps_through_the_league_tables(client):
 
 def test_no_tables_without_teams(client):
     assert not client.post("/api/board/hold?mode=football", headers=AUTH).get_json()["done"]
+
+
+def box(tid, side, **stats):
+    return {"team": {"id": tid}, "homeAway": side,
+            "statistics": [{"name": k, "displayValue": str(v)} for k, v in stats.items()]}
+
+
+STATS = {"boxscore": {"teams": [
+    box("367", "home", possessionPct=38.6, totalShots=5, shotsOnTarget=1, wonCorners=2, foulsCommitted=9,
+        yellowCards=2, redCards=0, saves=3),
+    box("359", "away", possessionPct=61.4, totalShots=14, shotsOnTarget=6, wonCorners=7, foulsCommitted=4,
+        yellowCards=0, redCards=0)]},
+    "keyEvents": [
+        {"scoringPlay": False, "type": {"type": "yellow-card"}, "team": {"id": "367"}},
+        {"scoringPlay": True, "type": {"type": "goal"}, "clock": {"displayValue": "12'"}, "team": {"id": "359"},
+         "participants": [{"athlete": {"displayName": "Bukayo Saka"}}, {"athlete": {"displayName": "Martin Odegaard"}}]},
+        {"scoringPlay": True, "type": {"type": "own-goal"}, "clock": {"displayValue": "27'"}, "team": {"id": "359"},
+         "participants": [{"athlete": {"displayName": "Cristian Romero"}}]}]}
+
+
+def test_holding_boot_on_a_live_match_shows_its_stats_first(client):
+    football._VIEW.clear()
+    s = settings.load_settings(BOARD)
+    s["mode"], s["football"]["teams"] = "football", [ARS]
+    s["moments"]["match_day"] = s["moments"]["kick_off"] = False
+    s["general"]["windows"] = [{"start": "00:00", "end": "23:59", "days": list(range(7))}]
+    settings.save_settings(BOARD, s)
+    espn = FakeEspn(live(hs=0, as_=2), extra=STATS)
+
+    def show():
+        with mock.patch.object(clock, "local_now", return_value=SUN_1700), mock.patch.object(requests, "get", espn):
+            return client.get("/api/board/display", headers=AUTH).get_json()
+
+    def hold(q="&stats=1"):
+        with mock.patch.object(clock, "local_now", return_value=SUN_1700), mock.patch.object(requests, "get", espn):
+            return client.post(f"/api/board/hold?mode=football{q}", headers=AUTH).get_json()["done"]
+
+    assert show()["items"][0]["status"] == "live"
+    assert hold()
+    body = show()
+    st = body["stats"]
+    assert body["layout"] == "stats" and body["items"] == [] and body["title"] == "Premier League"
+    assert st["home"]["abbr"] == "TOT" and st["away"]["score"] == "2" and st["clock"] == "30'" and st["status"] == "live"
+    assert st["rows"][0] == ["Possession", "39%", "61%", 39, 61]
+    assert [r[0] for r in st["rows"]] == ["Possession", "Shots", "On target", "Corners", "Fouls", "Yellow cards"]  # no reds: no row
+    assert st["rows"][1] == ["Shots", "5", "14", 5, 14]
+    assert st["goals"] == {"home": [], "away": ["Saka 12'", "Romero 27' (og)"]}   # an own goal counts for the other side
+    assert body["led"] != "off"                                     # the match's LED carries on
+    assert hold() and show()["layout"] == "table"                   # then the league table
+    assert hold() and show()["layout"] == "one"                     # then the match again
+    football._VIEW.clear()
+    assert hold("") and show()["layout"] == "table"                 # older firmware: tables only
+
+
+def test_no_stats_before_the_match(client):
+    football._VIEW.clear()
+    s = settings.load_settings(BOARD)
+    s["mode"], s["football"]["teams"] = "football", [ARS]
+    settings.save_settings(BOARD, s)
+    with mock.patch.object(clock, "local_now", return_value=SAT_1200), mock.patch.object(requests, "get", FakeEspn()):
+        assert client.post("/api/board/hold?mode=football&stats=1", headers=AUTH).get_json()["done"]
+    assert football._VIEW[BOARD] == 1                               # straight to the table
+
+
+def test_stats_without_a_boxscore_say_so():
+    s = settings.normalize({"football": {"teams": [ARS]}})
+    with mock.patch.object(clock, "local_now", return_value=SUN_1700), \
+            mock.patch.object(requests, "get", FakeEspn(live())):
+        found = football.get_stats(s)
+    assert found["note"] == "No stats for this match yet" and found["stats"]["rows"] == []
+    with mock.patch.object(clock, "local_now", return_value=SAT_1200), mock.patch.object(requests, "get", FakeEspn()):
+        football._CACHE.clear()
+        assert football.get_stats(s) is None

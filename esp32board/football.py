@@ -1,7 +1,8 @@
 """Football: one or two favourite teams. The display shows a team's match
 while it's on (live score), its result for a while after the final
 whistle, and otherwise its next match. Holding BOOT steps through the
-league table of each favourite team's league, then back to the matches.
+match's stats (while a team is playing or just finished), the league
+table of each favourite team's league, then back to the matches.
 
 Data: ESPN's public site API (no key). Unofficial, so every call is
 cached and a failure falls back to the last good answer."""
@@ -44,7 +45,8 @@ TABLE_ROWS = 7  # rows for firmware 1.0.101, the team's in the middle where it c
 FULL_ROWS = 20  # the whole table in two columns (a longer league: 20 around the team)
 
 _CACHE = {}  # url -> {"timestamp", "data"}
-_VIEW = {}  # board id -> 0 (the matches) or 1.. (a team's league table); not saved
+_VIEW = {}  # board id -> 0 (the matches), STATS or 1.. (a team's league table); not saved
+STATS = -1
 _LOGOS = {}  # (team id, size, theme) -> {"timestamp", "pixels"}
 _SCORES = {}  # board id -> {match id: {"home", "away", "seen"}}: the score last sent, for goal flashes
 GOAL_FRESH = 120  # seconds: a score seen longer ago than this (another display was on) doesn't flash
@@ -369,13 +371,16 @@ def table_leagues(settings):
     return out
 
 
-def hold(board_id, settings):
-    """Holding BOOT: the next league table, then back to the matches.
-    False when there's no table to show."""
-    n = len(table_leagues(settings))
-    if not n:
+def hold(board_id, settings, stats=False):
+    """Holding BOOT: the match's stats (boards that can show them, while a
+    team is playing or just finished), then each league table, then back
+    to the matches. False when there's nothing else to show."""
+    order = ([STATS] if stats and _playing(settings) else []) + list(range(1, len(table_leagues(settings)) + 1))
+    if not order:
         return False
-    _VIEW[board_id] = (_VIEW.get(board_id, 0) + 1) % (n + 1)
+    order.append(0)
+    at = _VIEW.get(board_id, 0)
+    _VIEW[board_id] = order[(order.index(at) + 1) % len(order)] if at in order else order[0]
     return True
 
 
@@ -412,8 +417,14 @@ def standings(slug, team_id):
 
 def get_table(board_id, settings):
     """The league table the board is on ({"layout": "table", "title",
-    "table": {"rows", "team"}}), or None while it shows the matches."""
+    "table": {"rows", "team"}}), the match's stats ({"layout": "stats"},
+    see get_stats), or None while it shows the matches."""
     view = _VIEW.get(board_id, 0)
+    if view == STATS:
+        found = get_stats(settings)
+        if found is None:
+            _VIEW.pop(board_id, None)  # the match is over: back to the matches
+        return found
     leagues = table_leagues(settings)
     if not view or view > len(leagues):
         _VIEW.pop(board_id, None)
@@ -435,6 +446,95 @@ def get_table(board_id, settings):
                     # The whole table, for two columns: [id, rank, name, played, points, zone].
                     "all": [[r["id"], r["rank"], r["name"], r["played"], r["points"], r["zone"]]
                             for r in rows[full:full + FULL_ROWS]]}
+    return out
+
+
+# ================= MATCH STATS =================
+# (ESPN name, label, show it when both are 0) in the order they're shown.
+STAT_ROWS = (("possessionPct", "Possession", True), ("totalShots", "Shots", True),
+             ("shotsOnTarget", "On target", True), ("wonCorners", "Corners", True),
+             ("foulsCommitted", "Fouls", True), ("yellowCards", "Yellow cards", True),
+             ("redCards", "Red cards", False))
+GOAL_SHORT = {"own-goal": "og", "penalty---scored": "pen"}
+
+
+def _playing(settings):
+    """The favourite team's match on now or just finished, as sent to the
+    board (the first, with two), else None."""
+    found = get_football(settings)
+    return next((m for m in found["items"] if m["status"] in ("live", "result") and m.get("id")), None)
+
+
+def _number(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _surname(name):
+    name = _ascii(name)
+    return name.split()[-1] if name else ""
+
+
+def match_stats(event_id, home_id):
+    """From the match's summary (the one the live score comes from):
+    ([[label, home, away, home value, away value]], {"home": [goal],
+    "away": [goal]}) with goals like "Barry 19'"; None without stats."""
+    data = _get("all/summary", LIVE_TTL, {"event": event_id})
+    try:
+        teams = data["boxscore"]["teams"]
+        by_side = {}
+        for t in teams:
+            side = t.get("homeAway") or ("home" if str(t["team"]["id"]) == home_id else "away")
+            by_side[side] = {s["name"]: s.get("displayValue") for s in t.get("statistics") or []}
+        home, away = by_side["home"], by_side["away"]
+    except (KeyError, TypeError, AttributeError):
+        return None
+    rows = []
+    for name, label, always in STAT_ROWS:
+        h, a = _number(home.get(name)), _number(away.get(name))
+        if h is None or a is None or (not always and h == a == 0):
+            continue
+        if name == "possessionPct":
+            h = round(h)
+            a = 100 - h
+            rows.append([label, f"{h}%", f"{a}%", h, a])
+        else:
+            rows.append([label, str(int(h)), str(int(a)), int(h), int(a)])
+    if not rows:
+        return None
+    goals = {"home": [], "away": []}
+    for k in data.get("keyEvents") or []:
+        if not k.get("scoringPlay"):
+            continue
+        kind = (k.get("type") or {}).get("type") or ""
+        who = (k.get("participants") or [{}])[0].get("athlete", {}).get("displayName", "")
+        team = str((k.get("team") or {}).get("id") or "")
+        side = "home" if team == home_id else "away"  # an own goal: the team it counts for
+        minute = (k.get("clock") or {}).get("displayValue") or ""
+        extra = f" ({GOAL_SHORT[kind]})" if kind in GOAL_SHORT else ""
+        goals[side].append(f"{_surname(who)} {minute}{extra}".strip())
+    return rows, goals
+
+
+def get_stats(settings):
+    """The playing match's stats ({"layout": "stats", "items": [],
+    "title", "stats": {"home", "away" (as in the match), "clock",
+    "status", "rows", "goals"}}), a note if ESPN has none yet, or None
+    when no team is playing."""
+    m = _playing(settings)
+    if m is None:
+        return None
+    out = {"layout": "stats", "items": [], "title": m["comp"] or "Match stats",
+           "stats": {"home": {k: m["home"].get(k, "") for k in ("abbr", "name", "colour", "score")},
+                     "away": {k: m["away"].get(k, "") for k in ("abbr", "name", "colour", "score")},
+                     "clock": m.get("clock", ""), "status": m["status"], "rows": [], "goals": {"home": [], "away": []}}}
+    found = match_stats(m["id"], m["home"]["id"])
+    if found is None:
+        out["note"] = "No stats for this match yet"
+    else:
+        out["stats"]["rows"], out["stats"]["goals"] = found
     return out
 
 

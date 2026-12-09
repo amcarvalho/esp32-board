@@ -1,6 +1,7 @@
 // football.ino: Football: a favourite team's next match, or its live
 // score / result. One match fills the screen; two share it in rows.
-// Holding BOOT shows each favourite team's league table in turn.
+// Holding BOOT shows the match's stats while it's on (or just finished),
+// then each favourite team's league table in turn.
 // Part of the board sketch; shared state is declared in board.ino.
 
 // =====================================================================
@@ -109,9 +110,14 @@ void showFootball(JsonArray items, const String &layout, const String &note, int
            String(m["clock"] | "") + String(m["last"] | "") + String(m["home"]["abbr"] | "") +
            String(m["home"]["score"] | "") + String(m["away"]["abbr"] | "") + String(m["away"]["score"] | "");
   }
+  footballLive = false;
+  for (JsonObject m : items) {
+    String st = m["status"] | "";
+    if (st == "live" || st == "result") footballLive = true;
+  }
   if (key == footballKey) return;  // already on screen
   footballKey = key;
-  footballTable = false;
+  footballTable = footballStats = false;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   if (items.size() == 0) {
@@ -127,6 +133,87 @@ void showFootball(JsonArray items, const String &layout, const String &note, int
   }
 }
 
+// A club's colour, unless it would vanish into the background (black on
+// dark, white on light): then a grey.
+uint16_t clubColour(const String &hex) {
+  uint16_t club = hexColour(hex, B_LINE);
+  int r8 = ((club >> 11) & 31) * 255 / 31, g8 = ((club >> 5) & 63) * 255 / 63, b8 = (club & 31) * 255 / 31;
+  int lum = (r8 * 299 + g8 * 587 + b8 * 114) / 1000;
+  if (darkTheme ? lum < 45 : lum > 215) club = darkTheme ? gfx->color565(70, 74, 84) : gfx->color565(200, 204, 212);
+  return club;
+}
+
+// A match's stats: the badges and score on top (the minute or FT under
+// it), then a row for each stat (home on the left, away on the right, a
+// bar for each in its club colour, longest for whoever has more), and the
+// goals along the bottom.
+void showFootballStats(JsonObject doc) {
+  String key = jsonKey(doc, {"stats", "note", "title"});
+  footballStats = true;
+  footballTable = false;
+  footballLive = true;
+  if (key == footballKey) return;
+  footballKey = key;
+
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
+  JsonObject st = doc["stats"];
+  JsonObject home = st["home"], away = st["away"];
+  bool live = String(st["status"] | "") == "live";
+
+  // Top: badges at the sides, the score between, the minute under it.
+  drawBadge(34, 4, 56, 24, home, FONT_PILL);
+  drawBadge(SCREEN_WIDTH - 34, 4, 56, 24, away, FONT_PILL);
+  String score = String(home["score"] | "") + " - " + String(away["score"] | "");
+  centredText(FONT_HUGE, score, SCREEN_WIDTH / 2, 0, 26, live ? B_DUE : B_TEXT, 120);
+  String clk = st["clock"] | "";
+  if (live && clk != "LIVE") clk = "LIVE " + clk;
+  centredText(FONT_PILL_SM, clk, SCREEN_WIDTH / 2, 25, 11, live ? gfx->color565(230, 50, 50) : B_DIM, 120);
+  gfx->drawFastHLine(4, 38, SCREEN_WIDTH - 8, B_LINE);
+
+  JsonArray rows = st["rows"].as<JsonArray>();
+  if (rows.isNull() || rows.size() == 0) {
+    centredText(FONT_MED, doc["note"] | "No stats yet", SCREEN_WIDTH / 2, 80, 20, B_DIM, SCREEN_WIDTH - 20);
+    return;
+  }
+
+  // The goals, if any, take the last line.
+  JsonArray hg = st["goals"]["home"].as<JsonArray>(), ag = st["goals"]["away"].as<JsonArray>();
+  bool goals = hg.size() + ag.size() > 0;
+  const int top = 41, bottom = goals ? BOTTOM_ROW_Y - 17 : BOTTOM_ROW_Y - 2;
+  int n = rows.size(), rowH = min(16, (bottom - top) / n);
+  uint16_t hc = clubColour(home["colour"] | ""), ac = clubColour(away["colour"] | "");
+  const int barW = 84, labelW = 64, cx = SCREEN_WIDTH / 2;
+  for (int i = 0; i < n; i++) {
+    JsonArray r = rows[i];
+    int y = top + i * rowH;
+    int hv = r[3] | 0, av = r[4] | 0, most = max(hv, av);
+    centredText(FONT_SMALL, r[0] | "", cx, y, rowH, B_DIM, labelW);
+    // Bars grow outwards from the label.
+    int hx = cx - labelW / 2 - 4, ax = cx + labelW / 2 + 4, by = y + rowH / 2 - 3;
+    gfx->fillRoundRect(hx - barW, by, barW, 6, 3, B_LINE);
+    gfx->fillRoundRect(ax, by, barW, 6, 3, B_LINE);
+    int hw = most ? barW * hv / most : 0, aw = most ? barW * av / most : 0;
+    if (hw > 0) gfx->fillRoundRect(hx - hw, by, max(hw, 6), 6, 3, hc);
+    if (aw > 0) gfx->fillRoundRect(ax, by, max(aw, 6), 6, 3, ac);
+    gfx->setFont(FONT_PILL_SM);
+    String hs = r[1] | "", as = r[2] | "";
+    drawTextCentredY(gfx, FONT_PILL_SM, hs, 6, y, rowH, hv >= av ? B_TEXT : B_DIM);
+    drawTextCentredY(gfx, FONT_PILL_SM, as, SCREEN_WIDTH - 6 - textWidth(gfx, as), y, rowH, av >= hv ? B_TEXT : B_DIM);
+  }
+  if (goals) {
+    auto joined = [](JsonArray a) {
+      String s;
+      for (JsonVariant g : a) { if (s.length()) s += ", "; s += g.as<const char *>(); }
+      return s;
+    };
+    gfx->drawFastHLine(4, BOTTOM_ROW_Y - 16, SCREEN_WIDTH - 8, B_LINE);
+    gfx->setFont(FONT_SMALL);
+    String h = fitText(gfx, joined(hg), cx - 12), a = fitText(gfx, joined(ag), cx - 12);
+    drawTextCentredY(gfx, FONT_SMALL, h, 6, BOTTOM_ROW_Y - 15, 14, B_TEXT);
+    drawTextCentredY(gfx, FONT_SMALL, a, SCREEN_WIDTH - 6 - textWidth(gfx, a), BOTTOM_ROW_Y - 15, 14, B_TEXT);
+  }
+}
+
 // A league table: the whole of it in two columns (top half left, bottom
 // half right: rank, name, matches played, points), the team's row in its
 // club colour, a coloured mark for the European / relegation places. "1/2"
@@ -136,6 +223,7 @@ void showFootballTable(JsonObject doc) {
   serializeJson(doc["table"]["all"], key);
   key += String(doc["title"] | "") + String(doc["page"] | "") + String(doc["note"] | "");
   footballTable = true;
+  footballStats = false;
   if (key == footballKey) return;
   footballKey = key;
 
@@ -170,13 +258,8 @@ void showFootballTable(JsonObject doc) {
   }
   gfx->drawFastVLine(colW, headH + 3, BOTTOM_ROW_Y - headH - 5, B_LINE);
 
-  // The club's colour, unless it would vanish into the background (black
-  // on dark, white on light): then a grey.
   String me = doc["table"]["team"] | "";
-  uint16_t club = hexColour(doc["table"]["colour"] | "", B_LINE);
-  int r8 = ((club >> 11) & 31) * 255 / 31, g8 = ((club >> 5) & 63) * 255 / 63, b8 = (club & 31) * 255 / 31;
-  int lum = (r8 * 299 + g8 * 587 + b8 * 114) / 1000;
-  if (darkTheme ? lum < 45 : lum > 215) club = darkTheme ? gfx->color565(70, 74, 84) : gfx->color565(200, 204, 212);
+  uint16_t club = clubColour(doc["table"]["colour"] | "");
 
   int n = rows.size(), perCol = (n + 1) / 2;
   int rowH = min(16, (BOTTOM_ROW_Y - headH - 3) / perCol);

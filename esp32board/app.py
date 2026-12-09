@@ -858,8 +858,9 @@ def api_display():
             body["goal"] = scored  # the LEDs flash the scorer's colour
         table = football.get_table(board_id, settings)
         if table:
-            # BOOT held: a league table ("layout": "table") in place of the
-            # matches; the LED and goal flashes carry on.
+            # BOOT held: the match's stats ("layout": "stats") or a league
+            # table ("layout": "table") in place of the matches; the LED
+            # and goal flashes carry on.
             for k in ("note", "logo_size"):
                 body.pop(k, None)
             body.update(table)
@@ -1009,7 +1010,8 @@ def api_hold():
     between 1 and 3 lines (saved too), the next event in history, trains
     between the chosen platform and the whole station (saved too), weather
     between the board's place and the second place (saved too), or
-    football's league tables in turn (not saved). Other displays: nothing."""
+    football's match stats (`stats=1`: firmware that can show them) and
+    league tables in turn (not saved). Other displays: nothing."""
     mode = request.args.get("mode", "")
     settings = load_settings(g.board_id)
     if mode == "photo":
@@ -1027,7 +1029,7 @@ def api_hold():
     elif mode == "riddle":
         riddle.hold(g.board_id)
     elif mode == "football":
-        if not football.hold(g.board_id, settings):
+        if not football.hold(g.board_id, settings, stats=request.args.get("stats") == "1"):
             return jsonify({"mode": mode, "done": False})
     elif mode == "weather":
         if not weather.toggle_place(settings):
