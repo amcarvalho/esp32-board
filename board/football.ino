@@ -133,13 +133,15 @@ void showFootball(JsonArray items, const String &layout, const String &note, int
   }
 }
 
-// A club's colour, unless it would vanish into the background (black on
-// dark, white on light): then a grey.
+// A club's colour, made lighter (dark screen) or darker (light screen) if
+// it would vanish into the background: Porto's dark blue becomes a
+// lighter blue, black a mid grey.
 uint16_t clubColour(const String &hex) {
-  uint16_t club = hexColour(hex, B_LINE);
+  uint16_t club = hexColour(hex, gfx->color565(128, 128, 128));
   int r8 = ((club >> 11) & 31) * 255 / 31, g8 = ((club >> 5) & 63) * 255 / 63, b8 = (club & 31) * 255 / 31;
   int lum = (r8 * 299 + g8 * 587 + b8 * 114) / 1000;
-  if (darkTheme ? lum < 45 : lum > 215) club = darkTheme ? gfx->color565(70, 74, 84) : gfx->color565(200, 204, 212);
+  if (darkTheme && lum < 60) club = gfx->color565((r8 + 255) / 2, (g8 + 255) / 2, (b8 + 255) / 2);
+  else if (!darkTheme && lum > 200) club = gfx->color565(r8 / 2, g8 / 2, b8 / 2);
   return club;
 }
 
@@ -190,11 +192,13 @@ void showFootballStats(JsonObject doc) {
     centredText(FONT_SMALL, r[0] | "", cx, y, rowH, B_DIM, labelW);
     // Bars grow outwards from the label.
     int hx = cx - labelW / 2 - 4, ax = cx + labelW / 2 + 4, by = y + rowH / 2 - 3;
-    gfx->fillRoundRect(hx - barW, by, barW, 6, 3, B_LINE);
-    gfx->fillRoundRect(ax, by, barW, 6, 3, B_LINE);
+    // No track behind the bars (a grey one passed for a full bar); a tick
+    // by the label marks where each starts.
+    gfx->drawFastVLine(hx, by - 1, 8, B_LINE);
+    gfx->drawFastVLine(ax - 1, by - 1, 8, B_LINE);
     // Each bar is that side's share of the total: 57/43 looks like 57/43.
     int hw = total ? barW * hv / total : 0, aw = total ? barW * av / total : 0;
-    if (hw > 0) gfx->fillRoundRect(hx - hw, by, max(hw, 6), 6, 3, hc);
+    if (hw > 0) gfx->fillRoundRect(hx - max(hw, 6), by, max(hw, 6), 6, 3, hc);
     if (aw > 0) gfx->fillRoundRect(ax, by, max(aw, 6), 6, 3, ac);
     gfx->setFont(FONT_PILL_SM);
     String hs = r[1] | "", as = r[2] | "";
