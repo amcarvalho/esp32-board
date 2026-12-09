@@ -295,7 +295,8 @@ changing anything on the settings page never needs a reflash.
   overhead ticked; cached 10 min. Clouds: Open-Meteo's hourly forecast,
   cached 30 min. LED green for 2+ clear hours, amber for 1, red otherwise.
 - ISS passes (`mode: "iss"`): items are up to 4 visible passes, the next
-  first (`day` Today | Tonight | Tomorrow | Mon.., `time`, `end`, `from`,
+  first (`day` Today | Tonight | Tomorrow | Mon.., `date` "Wed 9 Dec"
+  (the next pass shows `day` while it's a word, else `date`), `time`, `end`, `from`,
   `to` (compass), `alt` (°), `mag` ("-3.4" or ""), `cloud` (% at the peak's
   hour, or null), `clear` (below Sky tonight's `clear_below`, or null));
   `next` (`in` "In 12 min" | "Now", `status` now | soon | later), `place`,

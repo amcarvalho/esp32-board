@@ -4,13 +4,6 @@
 // as Sky tonight (sky.ino), night vision included.
 // Part of the board sketch; shared state is declared in board.ino.
 
-// An arrow pointing right, centred on (x, y).
-void drawArrow(int x, int y, int w, uint16_t c) {
-  gfx->drawFastHLine(x - w / 2, y, w - 4, c);
-  gfx->drawFastHLine(x - w / 2, y + 1, w - 4, c);
-  gfx->fillTriangle(x + w / 2, y, x + w / 2 - 6, y - 4, x + w / 2 - 6, y + 5, c);
-}
-
 // A satellite, 30 x 16 px centred on (cx, cy): a body with an antenna and
 // a solar panel either side, the panels lined into cells.
 void drawIssIcon(int cx, int cy) {
@@ -71,44 +64,46 @@ void showIss(JsonObject doc) {
     }
   } else {
     JsonObject p = items[0];
+    // "Tonight" or "Tomorrow" when it's that close, else the date ("Fri 11 Dec").
+    // The server's day is a weekday name further out; older servers send no date.
     String day = p["day"] | "";
-    gfx->setFont(FONT_SMALL);
-    drawTextCentredY(gfx, FONT_SMALL, day, x + K_CARD_W - K_PAD - 2 - textWidth(gfx, day), y + 4, 16, K_DIM);
+    String date = p["date"] | "";
+    if (!date.length() || !date.startsWith(day)) date = day;
+    gfx->setFont(FONT_NOTE_S);
+    drawTextCentredY(gfx, FONT_NOTE_S, fitText(gfx, date, innerW - 2), x0 + 2, y + 24, 18, K_TEXT);
 
+    // Then the time, big, with when it ends beside it.
     String t = p["time"] | "";
     gfx->setFont(FONT_TEMP);
-    drawTextCentredY(gfx, FONT_TEMP, t, x0 + 2, y + 22, 28, K_TEXT);
-    String end = "to " + String((const char *)(p["end"] | ""));
-    gfx->setFont(FONT_TEMP);
     int tw = textWidth(gfx, t);
+    drawTextCentredY(gfx, FONT_TEMP, t, x0 + 2, y + 44, 30, K_TEXT);
+    String end = "to " + String((const char *)(p["end"] | ""));
     gfx->setFont(FONT_SMALL);
-    drawTextCentredY(gfx, FONT_SMALL, end, x0 + 2 + tw + 8, y + 32, 16, K_DIM);
+    drawTextCentredY(gfx, FONT_SMALL, end, x0 + 2 + tw + 8, y + 56, 16, K_DIM);
 
+    // How long until it starts.
     String status = doc["next"]["status"] | "later";
-    String when = doc["next"]["in"] | "";
+    String in = doc["next"]["in"] | "";
     uint16_t wc = status == "now" ? K_GOOD : status == "soon" ? K_WARN : K_DIM;
-    gfx->setFont(FONT_ROW);
-    drawTextCentredY(gfx, FONT_ROW, fitText(gfx, when, innerW - 2), x0 + 2, y + 52, 18, wc);
+    gfx->setFont(FONT_PILL_SM);
+    drawTextCentredY(gfx, FONT_PILL_SM, fitText(gfx, in, innerW - 2), x0 + 2, y + 76, 16, wc);
 
-    // Where it comes from and goes.
-    String from = p["from"] | "", to = p["to"] | "";
-    gfx->setFont(FONT_BIG);
-    int fw = textWidth(gfx, from);
-    drawTextCentredY(gfx, FONT_BIG, from, x0 + 2, y + 74, 22, K_TEXT);
-    drawArrow(x0 + 2 + fw + 22, y + 85, 26, K_DIM);
-    drawTextCentredY(gfx, FONT_BIG, to, x0 + 2 + fw + 40, y + 74, 22, K_TEXT);
+    gfx->drawFastHLine(x0 + 2, y + 98, innerW - 4, K_LINE);
 
+    // The details, quietly: where it crosses, how high and bright; then the sky.
     String mag = p["mag"] | "";
-    String detail = "Up to " + String((int)(p["alt"] | 0)) + "\xC2\xB0";
+    String detail = String((const char *)(p["from"] | "")) + " to " + String((const char *)(p["to"] | "")) +
+                    "  \xC2\xB7  up to " + String((int)(p["alt"] | 0)) + "\xC2\xB0";
     if (mag.length()) detail += "  \xC2\xB7  mag " + mag;
     gfx->setFont(FONT_SMALL);
-    drawTextCentredY(gfx, FONT_SMALL, fitText(gfx, detail, innerW - 2), x0 + 2, y + 102, 14, K_DIM);
+    if (textWidth(gfx, detail) > innerW - 2 && mag.length()) detail = detail.substring(0, detail.lastIndexOf("  \xC2\xB7  mag"));
+    drawTextCentredY(gfx, FONT_SMALL, fitText(gfx, detail, innerW - 2), x0 + 2, y + 104, 14, K_DIM);
 
     String cloud;
     if (p["clear"].isNull()) cloud = "No cloud forecast yet";
     else cloud = String((p["clear"] | false) ? "Clear" : "Cloudy") + " (" + String((int)(p["cloud"] | 0)) + "% cloud)";
-    gfx->setFont(FONT_PILL_SM);
-    drawTextCentredY(gfx, FONT_PILL_SM, fitText(gfx, cloud, innerW - 2), x0 + 2, y + 122, 16, issCloudColour(p));
+    gfx->setFont(FONT_SMALL);
+    drawTextCentredY(gfx, FONT_SMALL, fitText(gfx, cloud, innerW - 2), x0 + 2, y + 122, 14, issCloudColour(p));
   }
 
   // Right: the passes after it.

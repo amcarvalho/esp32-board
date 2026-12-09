@@ -154,7 +154,7 @@ def _until(p, now):
 
 
 def get_iss(settings, now=None):
-    """{"title", "items": [{"day", "time", "end", "from", "to", "alt",
+    """{"title", "items": [{"day", "date" ("Wed 9 Dec"), "time", "end", "from", "to", "alt",
     "mag", "cloud", "clear"}] (the next first), "next": {"in", "status"
     ("now" | "soon" | "later")}, "red"}, or "note" without passes."""
     now = now or clock.local_now()
@@ -170,7 +170,8 @@ def get_iss(settings, now=None):
     hourly = sky.fetch_forecast(loc["lat"], loc["lon"])
     for p in found[:SHOWN]:
         cloud = cloud_at(hourly, p["peak"])
-        out["items"].append({"day": _day(p["start"], now), "time": f"{p['start']:%H:%M}", "end": f"{p['end']:%H:%M}",
+        out["items"].append({"day": _day(p["start"], now), "date": f"{p['start']:%a} {p['start'].day} {p['start']:%b}",
+                             "time": f"{p['start']:%H:%M}", "end": f"{p['end']:%H:%M}",
                              "from": p["from"], "to": p["to"], "alt": p["alt"],
                              "mag": f"{p['mag']:.1f}" if p["mag"] is not None else "",
                              "cloud": round(cloud) if cloud is not None else None,

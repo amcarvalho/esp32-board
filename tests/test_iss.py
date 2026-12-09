@@ -64,6 +64,7 @@ def test_the_display_lists_passes_with_cloud():
     found = get()
     first = found["items"][0]
     assert first["day"] == "Today" and first["time"] == "07:12" and first["from"] == "W" and first["to"] == "E"
+    assert first["date"] == f"{EARLY:%a} {EARLY.day} {EARLY:%b}"
     assert first["clear"] is True and first["cloud"] == 10 and first["mag"].startswith("-3")
     assert found["next"]["in"] in ("In 1h 12m", "In 1h 13m") and found["next"]["status"] == "later" and 1 <= len(found["items"]) <= iss.SHOWN
     assert get(cloud=80)["items"][0]["clear"] is False
