@@ -27,6 +27,7 @@ RACE_TTL = 15 * 60
 RETRY = 60                      # after a failed call, seconds before the next try
 RESULT_DAYS = 2                 # a result shows on the day and this many after
 SHOWN = 5                       # rows in a result or the standings
+LOOK_BACK = 3                   # stages to go back for the overall standings
 UPCOMING = 4                    # races after the next one
 
 GRAND_TOURS = {"Giro d'Italia": "#FF4FA0", "Tour de France": "#FFD500", "Vuelta a Espana": "#FF0000"}  # leader's jersey
@@ -397,8 +398,7 @@ def _clean_rows(body):
 
 def standings(raw, done, total, ttl):
     """The overall standings after stage `done` (one of `stages`), from the
-    race's page or the stage page its table links to; else the leader
-    alone, from the leadership table."""
+    race's page or the stage page its table links to; [] if not in yet."""
     n = done["n"]
     after = re.compile(rf"general classification after (?:the )?(?:stage {n}\b" +
                        (r"|prologue" if n == "P" else r"") + (r"|final" if n == total else "") + ")", re.I)
@@ -411,6 +411,11 @@ def standings(raw, done, total, ttl):
             final = _final_table(text)
             if final:
                 return final
+    return []
+
+
+def _leader(raw, n):
+    """The overall leader after stage `n`, alone, from the leadership table."""
     for _, grid in _tables(_clean(raw)):
         head = [c.lower() for c in grid[0]] if grid else []
         col = next((i for i, c in enumerate(head) if c.startswith("general")), None)
@@ -440,11 +445,12 @@ def _final_table(raw):
 
 def look_up(race, today):
     """What the race's page says: {"stages", "done" (the last stage with a
-    winner), "standings", "result" (rows, once it's over), "from", "to",
-    "km"}."""
+    winner), "standings" and "after" (the stage they're after: an earlier
+    one until the latest are in), "result" (rows, once it's over),
+    "from", "to", "km"}."""
     near = race["start"] <= today <= race["end"] + timedelta(days=RESULT_DAYS)
     ttl = RACE_TTL if near else CALENDAR_TTL
-    out = {"stages": [], "done": None, "standings": [], "result": [], "from": "", "to": race.get("where", ""),
+    out = {"stages": [], "done": None, "standings": [], "after": None, "result": [], "from": "", "to": race.get("where", ""),
            "km": race.get("km", "")}
     podium = [{"gap": "", **r} for r in race["podium"]]
     if race.get("worlds") or race.get("whole"):
@@ -465,10 +471,16 @@ def look_up(race, today):
     done = next((s for s in reversed(riding) if s["winner"] and s["date"] <= today), None)
     out["done"] = done
     if done:
-        out["standings"] = standings(raw, done, total, ttl)
+        # The winner often goes in before the standings: the last ones until then.
+        for s in reversed(riding[:riding.index(done) + 1][-LOOK_BACK:]):
+            out["standings"], out["after"] = standings(raw, s, total, ttl), s
+            if out["standings"]:
+                break
+        else:
+            out["standings"], out["after"] = _leader(raw, done["n"]), done
     if race["end"] <= today and (not riding or done is riding[-1] or len(podium) == 3):
         # Only now: during the race the infobox can hold the leaders so far.
-        full = out["standings"] if done and riding and done is riding[-1] else []
+        full = out["standings"] if done and out["after"] is riding[-1] else []
         out["result"] = full if len(full) >= 3 else podium or _box_podium(box) or full
     return out
 
@@ -537,7 +549,7 @@ def get_cycling(settings, now=None):
     """{"layout": "next" | "race" | "result", "title", "items", ...}:
     next: "race" ({"name", "type", "when", "dates", "info"}), items the
     races after it; race: "stage", "last", "colour" (the leader's jersey),
-    items the overall standings; result: items the top five. All but next
+    items the overall standings ("items_title"); result: items the top five. All but next
     have "upcoming" (the next races); "also" another race on, "note" when
     there's nothing to show."""
     today = (now or clock.local_now()).date()
@@ -618,7 +630,9 @@ def _current(out, race, found, today):
         return
     out.update(layout="race", title=_short(race["name"]), colour=_jersey(race), items=_rows(found["standings"]),
                stage=_stage(coming, found["stages"], today), rest=not todays)
-    done = found["done"]
+    done, after = found["done"], found["after"]
+    if out["items"]:
+        out["items_title"] = "Overall after " + ("prologue" if after["n"] == "P" else f'stage {after["n"]}')
     if done and done is not coming:
         what = "Prologue" if done["n"] == "P" else f'Stage {done["n"]}'
         out["last"] = f'{what}: {_surname(done["winner"]["name"])}'

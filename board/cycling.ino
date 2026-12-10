@@ -73,9 +73,9 @@ void drawRaceList(JsonArray races, const char *title) {
 }
 
 // On the right during a race: the overall standings.
-void drawOverall(JsonArray rows, uint16_t jersey) {
+void drawOverall(JsonArray rows, const String &title, uint16_t jersey) {
   const int x = CY_SPLIT + 8, right = SCREEN_WIDTH - 10;
-  cyText(FONT_SMALL, "Overall", x, CY_HEAD_H + 4, 12, B_DIM, right - x);
+  cyText(FONT_SMALL, title, x, CY_HEAD_H + 4, 12, B_DIM, right - x);
   int y = CY_HEAD_H + 20, i = 0;
   for (JsonObject r : rows) {
     String gap = i ? String(r["gap"] | "") : String("");  // the leader's is a total time
@@ -173,7 +173,7 @@ void drawRaceResult(JsonObject doc) {
 }
 
 void showCycling(JsonObject doc) {
-  String key = jsonKey(doc, {"layout", "title", "items", "race", "stage", "last", "rest", "upcoming", "also", "colour", "note"});
+  String key = jsonKey(doc, {"layout", "title", "items", "items_title", "race", "stage", "last", "rest", "upcoming", "also", "colour", "note"});
   if (key == cyclingKey) return;  // already on screen
   cyclingKey = key;
 
@@ -193,7 +193,7 @@ void showCycling(JsonObject doc) {
   JsonArray items = doc["items"].as<JsonArray>(), upcoming = doc["upcoming"].as<JsonArray>();
   if (layout == "race") {
     drawStage(doc);
-    if (items.size()) drawOverall(items, accent);
+    if (items.size()) drawOverall(items, doc["items_title"] | "Overall", accent);
     else drawRaceList(upcoming, "Coming up");
   } else if (layout == "result") {
     drawRaceResult(doc);

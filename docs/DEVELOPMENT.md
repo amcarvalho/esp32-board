@@ -267,8 +267,9 @@ changing anything on the settings page never needs a reflash.
   race on today): `stage` (`title`, `of`, `when`, `from`, `to`, `km`,
   `kind` flat | hilly | mountain | itt | ttt, `label`, `winner`; on a
   rest day tomorrow's, with `rest` true), `last` ("Stage 5: Kooij"),
-  items the overall top five (`pos`, `name`, `country`, `gap`), empty
-  before the first stage ends; "result" (the day of a race and two
+  items the overall top five (`pos`, `name`, `country`, `gap`)
+  under `items_title` ("Overall after stage 5": the last standings in,
+  which can be a stage behind the winner), empty before the first ones; "result" (the day of a race and two
   after): items the top five. Also `upcoming` (as the items of "next"),
   `also` (another race on or just won), `colour` (the leader's jersey, a
   stage race only: the LED too) or `note`. Text is ASCII. Data:

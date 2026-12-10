@@ -281,7 +281,14 @@ def test_a_stage_day_with_the_overall_standings():
 def test_todays_winner_once_it_is_in():
     found = at(7, 6, FakeWiki(pages(done=3)), hour=18)
     assert found["stage"]["winner"] == "Kooij" and "last" not in found
-    assert found["items"] == [{"pos": 1, "name": "Vingegaard", "country": "", "gap": ""}]  # no standings yet: the leader
+    # Today's standings aren't in yet: the last ones, saying so.
+    assert len(found["items"]) == 3 and found["items_title"] == "Overall after stage 2"
+    new = SUBPAGE + SUBPAGE.split("{{cyclingresult end}}")[1].replace("Stage 2", "Stage 3") + "{{cyclingresult end}}"
+    found = at(7, 6, FakeWiki(pages(done=3, **{"2026 Tour de France, Stage 1 to Stage 11": new})), hour=18)
+    assert found["items_title"] == "Overall after stage 3" and len(found["items"]) == 3
+    none = at(7, 6, FakeWiki(pages(done=3, **{"2026 Tour de France, Stage 1 to Stage 11": ""})), hour=18)
+    assert none["items"] == [{"pos": 1, "name": "Vingegaard", "country": "", "gap": ""}]   # none at all: the leader
+    assert none["items_title"] == "Overall after stage 3"
 
 
 def test_first_day_team_time_trial_and_struck_out_text():
@@ -305,6 +312,13 @@ def test_infobox_leaders_are_not_the_result_until_the_last_stage():
     found = at(7, 8, FakeWiki(pages(done=4)), hour=20)
     assert found["layout"] == "result" and [r["name"] for r in found["items"]] == ["Vingegaard", "Pogacar", "del Toro"]
     assert found["colour"] == "#FFD500"
+    # Won, but no final standings or podium yet: the race, not stage 2's standings as the result.
+    bare = tour(4)
+    for rider in ("Jonas Vingegaard", "Tadej Pogačar", "Isaac del Toro"):
+        bare = bare.replace(f"= [[{rider}]]", "=", 1)
+    found = at(7, 8, FakeWiki(pages(**{"2026 Tour de France": bare})), hour=18)
+    assert found["layout"] == "race" and found["items_title"] == "Overall after stage 2"
+    assert found["stage"]["winner"] == "van der Poel"
 
 
 def test_worlds_time_trial_and_road_race():
