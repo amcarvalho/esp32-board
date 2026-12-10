@@ -220,6 +220,7 @@ void fetchAndDisplay() {
   else if (modeName == "countdown") mode = MODE_COUNTDOWN;
   else if (modeName == "history") mode = MODE_HISTORY;
   else if (modeName == "clock") mode = MODE_CLOCK;
+  else if (modeName == "cycling") mode = MODE_CYCLING;
   else if (modeName == "f1") mode = MODE_F1;
   else if (modeName == "riddle") mode = MODE_RIDDLE;
 
@@ -256,6 +257,7 @@ void fetchAndDisplay() {
     countdownKey = "";
     historyKey = "";
     clockKey = "";
+    cyclingKey = "";
     f1Key = "";
     riddleKey = "";
   }
@@ -284,6 +286,7 @@ void fetchAndDisplay() {
                                                 doc["logo_size"] | 0);
   else if (mode == MODE_COUNTDOWN) showCountdown(items, doc["note"] | "");
   else if (mode == MODE_HISTORY) showHistory(items, doc["title"] | "", doc["note"] | "");
+  else if (mode == MODE_CYCLING) showCycling(doc.as<JsonObject>());
   else if (mode == MODE_F1) showF1(doc.as<JsonObject>());
   else if (mode == MODE_RIDDLE) showRiddle(items, doc["title"] | "", doc["hint"] | "");
   else if (mode == MODE_CLOCK) showClock(doc["hours"] | 24, doc["date"] | true, doc["face"] | "digits",

@@ -217,7 +217,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_F1, MODE_INVEST, MODE_RUNNING, MODE_FLIGHT, MODE_HISTORY, MODE_RIDDLE, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_CYCLING, MODE_F1, MODE_INVEST, MODE_RUNNING, MODE_FLIGHT, MODE_HISTORY, MODE_RIDDLE, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -357,6 +357,9 @@ bool footballLive = false;      // a match on the screen is on or just finished 
 
 // ---- history ----
 String historyKey;              // what's on screen, to redraw only on change
+
+// ---- cycling ----
+String cyclingKey;              // what's on screen, to redraw only on change
 
 // ---- F1 ----
 String f1Key;                   // what's on screen, to redraw only on change

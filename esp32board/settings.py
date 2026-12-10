@@ -68,6 +68,11 @@ MODES = {
         "icon": "⚽",
         "desc": "Your teams' next match, or the live score while they play",
     },
+    "cycling": {
+        "name": "Cycling",
+        "icon": "🚴",
+        "desc": "Road cycling's WorldTour: the next race, today's stage and the standings, or the result",
+    },
     "f1": {
         "name": "Formula 1",
         "icon": "🏎️",
@@ -147,8 +152,8 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "f1", "invest", "running", "history",
-          "riddle", "clock")
+THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "cycling", "f1", "invest", "running",
+          "history", "riddle", "clock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -280,6 +285,11 @@ DEFAULT_SETTINGS = {
         # "result": while a team plays, green winning, amber drawing, red
         # losing. "off": LED off.
         "led": "result",
+        "theme": "dark",
+    },
+    "cycling": {
+        # "jersey": LED in the leader's jersey colour during a stage race. "off".
+        "led": "jersey",
         "theme": "dark",
     },
     "f1": {
@@ -419,6 +429,8 @@ def normalize(saved):
             settings["invest"]["led"] = "today"
         if settings["air"]["led"] not in ("air", "off"):
             settings["air"]["led"] = "air"
+        if settings["cycling"]["led"] not in ("jersey", "off"):
+            settings["cycling"]["led"] = "jersey"
         if settings["f1"]["standings"] not in ("drivers", "teams"):
             settings["f1"]["standings"] = "drivers"
         if settings["general"]["rotate_every"] not in ROTATE_EVERY:

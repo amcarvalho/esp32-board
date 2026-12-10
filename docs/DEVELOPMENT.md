@@ -53,6 +53,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/countdown.py` | Countdown: days until the events entered on the settings page |
 | `esp32board/football.py` | Football: team search, next match / live score / result from ESPN's public API |
 | `esp32board/clockface.py` | The clock's faces: the words face's line for the time of day and sunrise/sunset; the weather face's today |
+| `esp32board/cycling.py` | Road cycling from Wikipedia's wikitext: the WorldTour calendar and the Worlds, stages, overall standings, results |
 | `esp32board/f1.py` | Formula 1 from Jolpica: the next weekend's sessions and countdown, the last result, standings; the race-start moment's calendar; the live running order from ESPN |
 | `esp32board/air.py` | Pollen (mode `air`): today's pollen from Open-Meteo, and the UK DAQI for the first firmware with this display |
 | `esp32board/sky.py` | Sky tonight: darkness, the cloud verdict, the Moon and targets in view (PyEphem, built-in catalogue) |
@@ -72,7 +73,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `f1.ino` · `invest.ino` · `running.ino` · `flight.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `cycling.ino` · `f1.ino` · `invest.ino` · `running.ino` · `flight.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -162,7 +163,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | f1 | invest | running | flight | history | riddle | clock | photo | pair | note",
+  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | cycling | f1 | invest | running | flight | history | riddle | clock | photo | pair | note",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -260,6 +261,26 @@ changing anything on the settings page never needs a reflash.
   30 min. The view is in memory (`football._VIEW`) and goes back to the
   matches when the screen goes off or another display shows. Old firmware
   never sends the hold, so never gets a table.
+- Cycling (`mode: "cycling"`): `layout`, `title`, and:
+  "next": `race` (`name`, `type`, `when` "in 40 days", `dates`, `info`),
+  items the four races after it (`name`, `dates`, `big`); "race" (a stage
+  race on today): `stage` (`title`, `of`, `when`, `from`, `to`, `km`,
+  `kind` flat | hilly | mountain | itt | ttt, `label`, `winner`; on a
+  rest day tomorrow's, with `rest` true), `last` ("Stage 5: Kooij"),
+  items the overall top five (`pos`, `name`, `country`, `gap`), empty
+  before the first stage ends; "result" (the day of a race and two
+  after): items the top five. Also `upcoming` (as the items of "next"),
+  `also` (another race on or just won), `colour` (the leader's jersey, a
+  stage race only: the LED too) or `note`. Text is ASCII. Data:
+  Wikipedia's wikitext (`index.php?action=raw`, keyless): "<year> UCI
+  World Tour" (the calendar and podiums), each race's page (infobox,
+  stage table, `{{cyclingresult}}` boxes; a Grand Tour's standings are on
+  the stage page its table links to) and "<year> UCI Road World
+  Championships" (`cycling.WORLDS` has the dates until that page
+  exists). Cached 6 h, or 15 min for a race that's on or just finished; a
+  failed call waits a minute. During a race the infobox can hold the
+  leaders so far, so it only counts as the result once the last stage has
+  a winner. Overlaps: Grand Tour, then Monument or Worlds, then the rest.
 - Formula 1 (`mode: "f1"`): `layout` "weekend" (items: `day`, `label`,
   `time`, `state` done | next | live | later; `next`: `{label, when}`) or
   "result" (items: `pos`, `code`, `team`, `colour`, `gap`), `title`,
@@ -469,6 +490,7 @@ moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_
 countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)
+cycling.led ("jersey" | "off")
 f1.standings ("drivers" | "teams")
 moments.f1_race (the race-start moment, off by default) / iss_pass / iss_night (both off by default)
 iss.min_alt (10, 20, 30, 40) / led ("pass" | "off") / theme

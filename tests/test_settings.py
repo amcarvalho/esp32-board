@@ -236,6 +236,7 @@ def test_next_mode_cycles(client):
     assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "bins"}
     assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "countdown"}
     assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "football"}
+    assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "cycling"}
     assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "f1"}
     assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "history"}
     assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": "riddle"}
@@ -784,7 +785,7 @@ def copy_settings():
 
 
 def test_all_displays_in_rotation_by_default(client):
-    assert settings.load_settings(BOARD)["general"]["displays"] == ["bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "f1", "history", "riddle", "clock", "photo"]
+    assert settings.load_settings(BOARD)["general"]["displays"] == ["bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "cycling", "f1", "history", "riddle", "clock", "photo"]
 
 
 def test_button_rotates_only_through_ticked_displays(client):

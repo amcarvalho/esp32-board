@@ -193,6 +193,9 @@ def _parse_form(form, current, allow_private=False, owner=True):
     if interval.isdigit() and int(interval) in history.INTERVALS:
         s["history"]["interval"] = int(interval)
 
+    if form.get("cycling_led") in ("jersey", "off"):
+        s["cycling"]["led"] = form["cycling_led"]
+
     if form.get("f1_standings") in ("drivers", "teams"):
         s["f1"]["standings"] = form["f1_standings"]
 

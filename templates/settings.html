@@ -571,6 +571,20 @@
           <p class="note">Only the clock dims the screen; the other displays stay at full brightness.</p>
         </section>
 
+        <section data-for="cycling">
+          <h2>🚴 Cycling</h2>
+{{ theme_picker("cycling") }}
+          <p class="note" style="margin-top:0">The men's UCI WorldTour and the World Championships. Between races: the next one with a countdown, and the ones after it. During a stage race: today's stage and the overall standings. For two days after a race: its result.</p>
+          <label class="field">
+            <span>LED</span>
+            <select name="cycling_led">
+              <option value="jersey" {% if s.cycling.led == "jersey" %}selected{% endif %}>The leader's jersey colour during a stage race</option>
+              <option value="off" {% if s.cycling.led == "off" %}selected{% endif %}>Off</option>
+            </select>
+          </label>
+          <p class="note">From Wikipedia, so results arrive when its editors add them: usually soon after the finish, sometimes later.</p>
+        </section>
+
         <section data-for="f1">
           <h2>🏎️ Formula 1</h2>
 {{ theme_picker("f1") }}
