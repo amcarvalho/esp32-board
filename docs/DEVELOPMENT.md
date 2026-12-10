@@ -385,7 +385,7 @@ changing anything on the settings page never needs a reflash.
   `countdown`, `info` (height and speed, else the aircraft), or `note`.
   AeroDataBox (`AERODATABOX`, `AERODATABOX_VIA`): the airport's departures
   in two 12-hour halves (`/flights/airports/iata/...`, cached 30 min,
-  shared), the flight by number and date (`/flights/number/...`,
+  shared; tried twice, and a timeout is forgotten after 15 s), the flight by number and date (`/flights/number/...`,
   `withLocation`), cached per board 10 min near take-off, landing and in
   the air, else 30 min. Stops itself an hour after landing, 3 h after a
   cancellation, or two days after the date. Theme dark. LED blue in the

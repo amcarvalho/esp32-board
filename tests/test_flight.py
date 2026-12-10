@@ -266,3 +266,39 @@ def test_old_flight_is_dropped(client):
 
 def test_span():
     assert flight.span(5) == "5m" and flight.span(65) == "1h 05m" and flight.span(60 * 50) == "2d 2h"
+
+
+def test_a_search_that_times_out_is_tried_again(client):
+    ok = FakeADB()
+    fails = {"left": 1, "calls": 0}
+
+    def flaky(url, **kw):
+        if "aerodatabox" in url:
+            fails["calls"] += 1
+            if fails["left"]:
+                fails["left"] -= 1
+                raise requests.ReadTimeout("slow")
+        return ok(url, **kw)
+
+    url = f"{PAGE}/flight/search?from=OPO&to=LGW&day=1"
+    with mock.patch.object(requests, "get", flaky):
+        assert client.get(url).get_json()["flights"]        # the second try answered
+        flight._SEARCH.clear()
+        fails.update(left=2, calls=0)
+        assert "Can't reach" in client.get(url).get_json()["error"] and fails["calls"] == 2
+        client.get(url)
+        assert fails["calls"] == 2                          # not hammered...
+        for hit in flight._SEARCH.values():
+            hit["timestamp"] -= flight.HICCUP_RETRY + 1
+        assert client.get(url).get_json()["flights"]        # ...but soon tried again
+
+
+def test_a_refused_search_waits_longer(client):
+    adb = FakeADB(code=429)
+    url = f"{PAGE}/flight/search?from=OPO&to=LGW&day=1"
+    with mock.patch.object(requests, "get", adb):
+        assert "limit" in client.get(url).get_json()["error"]
+        for hit in flight._SEARCH.values():
+            hit["timestamp"] -= flight.HICCUP_RETRY + 1
+        client.get(url)
+    assert len(adb.calls) == 1

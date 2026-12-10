@@ -37,6 +37,7 @@ CACHE_SEARCH = 30 * 60
 STATUS_NEAR = 10 * 60
 STATUS_FAR = 30 * 60
 ERROR_RETRY = 5 * 60
+HICCUP_RETRY = 15               # a search that timed out or got a server error: soon again
 DONE_AFTER_LANDING = 60 * 60
 DONE_AFTER_CANCEL = 3 * 3600
 NUMBER = re.compile(r"^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$")
@@ -44,12 +45,17 @@ AIRPORT = re.compile(r"^[A-Z]{3}$")
 # Per person, for the search (each costs API units).
 SEARCHES = (20, 3600)
 
-_SEARCH = {}   # (dep, from, to) -> {"timestamp", "flights" | "error"}
+_SEARCH = {}   # (dep, from, to) -> {"timestamp", "for" (seconds kept), "flights" | "error"}
 _STATUS = {}   # board_id -> {"timestamp", "key", "flight" | "error"}
 
 
 class FlightError(Exception):
-    """A problem to show on the page or the board."""
+    """A problem to show on the page or the board. `hiccup`: likely to
+    work if tried again (no answer, or a server error)."""
+
+    def __init__(self, text, hiccup=False):
+        super().__init__(text)
+        self.hiccup = hiccup
 
 
 def ready():
@@ -69,13 +75,18 @@ def _headers():
     return h
 
 
-def _get(path, params):
+def _get(path, params, tries=1):
+    """The reply's JSON (None if empty). `tries` above 1 only where nobody's
+    board is waiting for the answer."""
     base = GATEWAYS.get(os.getenv("AERODATABOX_VIA", "rapidapi"), GATEWAYS["rapidapi"])
-    try:
-        r = requests.get(base + path, params=params, headers=_headers(), timeout=10, allow_redirects=False)
-    except requests.RequestException as e:
-        print(f"AeroDataBox: {type(e).__name__}")  # never the request (it has the key)
-        raise FlightError("Can't reach the flight data service just now") from None
+    for left in reversed(range(tries)):
+        try:
+            r = requests.get(base + path, params=params, headers=_headers(), timeout=10, allow_redirects=False)
+            break
+        except requests.RequestException as e:
+            print(f"AeroDataBox: {type(e).__name__}")  # never the request (it has the key)
+            if not left:
+                raise FlightError("Can't reach the flight data service just now", hiccup=True) from None
     if r.status_code == 204:
         return None
     if r.status_code in (401, 403):
@@ -85,7 +96,7 @@ def _get(path, params):
         raise FlightError("The flight data service's limit is used up for now")
     if r.status_code != 200:
         print(f"AeroDataBox: HTTP {r.status_code} for {path.split('/')[1]}")
-        raise FlightError("The flight data service isn't answering just now")
+        raise FlightError("The flight data service isn't answering just now", hiccup=r.status_code >= 500)
     try:
         return r.json()
     except ValueError:
@@ -145,7 +156,7 @@ def windows(day, now):
 def _airport_flights(dep, frm, to):
     key = (dep, frm, to)
     hit = _SEARCH.get(key)
-    if hit and time.time() - hit["timestamp"] < (CACHE_SEARCH if "flights" in hit else ERROR_RETRY):
+    if hit and time.time() - hit["timestamp"] < hit["for"]:
         if "error" in hit:
             raise FlightError(hit["error"])
         return hit["flights"]
@@ -153,12 +164,12 @@ def _airport_flights(dep, frm, to):
         body = _get(f"/flights/airports/iata/{dep}/{frm}/{to}",
                     {"direction": "Departure", "withLeg": "true", "withCancelled": "true",
                      "withCodeshared": "false", "withCargo": "false", "withPrivate": "false",
-                     "withLocation": "false"})
+                     "withLocation": "false"}, tries=2)
     except FlightError as e:
-        _SEARCH[key] = {"timestamp": time.time(), "error": str(e)}
+        _SEARCH[key] = {"timestamp": time.time(), "for": HICCUP_RETRY if e.hiccup else ERROR_RETRY, "error": str(e)}
         raise
     flights = (body.get("departures") if isinstance(body, dict) else None) or []
-    _SEARCH[key] = {"timestamp": time.time(), "flights": flights}
+    _SEARCH[key] = {"timestamp": time.time(), "for": CACHE_SEARCH, "flights": flights}
     return flights
 
 
