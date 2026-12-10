@@ -1,0 +1,25 @@
+<input type="hidden" name="clock_shown" value="1">
+<p class="note" style="margin-top:0">The time in big digits, for a bedroom or the night. To have it show by itself at night, add a moment in General → Schedule.</p>
+<label class="field">
+  <span>Face</span>
+  <select name="clock_face">
+    <option value="digits" {% if s.clock.face == "digits" %}selected{% endif %}>Digits: big, with a bar for the minute</option>
+    <option value="words" {% if s.clock.face == "words" %}selected{% endif %}>Words: "almost half past one", with the sun or moon</option>
+    <option value="weather" {% if s.clock.face == "weather" %}selected{% endif %}>Weather: the time with today's weather (at the board's location)</option>
+  </select>
+</label>
+<label class="field">
+  <span>Hours (digits)</span>
+  <select name="clock_hours">
+    <option value="24" {% if s.clock.hours == 24 %}selected{% endif %}>24-hour (21:30)</option>
+    <option value="12" {% if s.clock.hours == 12 %}selected{% endif %}>12-hour (9:30 pm)</option>
+  </select>
+</label>
+<label class="field">
+  <span>Brightness</span>
+  <select name="clock_brightness">
+    {% for b in clock_brightness %}<option value="{{ b }}" {% if s.clock.brightness == b %}selected{% endif %}>{{ "Full" if b == 100 else b ~ "%" }}</option>{% endfor %}
+  </select>
+</label>
+<label class="option" style="margin-top:8px"><input type="checkbox" name="clock_date" value="1" {% if s.clock.date %}checked{% endif %}> Show the date</label>
+<p class="note">Only the clock dims the screen; the other displays stay at full brightness.</p>

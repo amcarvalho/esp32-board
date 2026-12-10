@@ -482,7 +482,7 @@ def test_form_saves_and_loads_windows(client):
         html = client.get(PAGE).get_data(as_text=True)
     g = settings.load_settings(BOARD)["general"]
     assert g == {"screen": "schedule", "wake_minutes": 10, "displays": [m for m in settings.MODES if m not in ("invest", "running")], "known_displays": list(settings.MODES), "offline_email": True,
-                 "rotate": False, "rotate_every": 5, "location": settings.DEFAULT_SETTINGS["general"]["location"], "windows": [
+                 "order": list(settings.MODES), "rotate": False, "rotate_every": 5, "location": settings.DEFAULT_SETTINGS["general"]["location"], "windows": [
         {"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]},
         {"start": "21:30", "end": "23:00", "days": [5, 6]},
     ]}
@@ -827,6 +827,60 @@ def test_form_rotation_errors(client, ticked, message):
     with mock.patch.object(requests, "get", FakeTfl()):
         resp = client.post(PAGE, data=form)
     assert resp.status_code == 400 and message in resp.get_data(as_text=True)
+
+
+def _shuffled():
+    order = list(settings.MODES)
+    order.remove("photo")
+    return ["photo"] + order[::-1]
+
+
+def test_the_display_order_can_be_changed(client):
+    order = _shuffled()
+    ticked = ["bus", "clock", "photo"]
+    form = MultiDict(list(_form(mode="photo", displays_shown="1").items())
+                     + [("display_order", m) for m in order] + [("displays", m) for m in ticked])
+    with mock.patch.object(requests, "get", FakeTfl()):
+        assert client.post(PAGE, data=form).status_code == 302
+        html = client.get(PAGE).get_data(as_text=True)
+    g = settings.load_settings(BOARD)["general"]
+    assert g["order"] == order and g["displays"] == ["photo", "clock", "bus"]
+    import re
+    assert re.findall(r'name="display_order" value="(\w+)"', html) == order     # unticked ones keep their place too
+    for mode in ("clock", "bus", "photo"):
+        assert client.post("/api/board/mode/next", headers=AUTH).get_json() == {"mode": mode}
+    # A page opened before this was added sends no order: it stays.
+    form = MultiDict(list(_form(mode="photo", displays_shown="1").items()) + [("displays", m) for m in ("bus", "photo")])
+    with mock.patch.object(requests, "get", FakeTfl()):
+        client.post(PAGE, data=form)
+    g = settings.load_settings(BOARD)["general"]
+    assert g["order"] == order and g["displays"] == ["photo", "bus"]
+
+
+def test_the_order_is_always_complete():
+    modes = list(settings.MODES)
+    assert settings.full_order([]) == modes
+    assert settings.full_order(["nope", 3, None, "bus", "bus"]) == modes
+    order = _shuffled()
+    assert settings.full_order(order) == order
+    # A display added later goes after its neighbour, wherever that is now.
+    old = [m for m in order if m != "cycling"]
+    s = settings.normalize({"general": {"order": old, "displays": [m for m in old if m not in ("invest", "running")],
+                                        "known_displays": [m for m in modes if m != "cycling"]}})["general"]
+    assert s["order"].index("cycling") == s["order"].index("football") + 1
+    assert s["displays"].index("cycling") == s["displays"].index("football") + 1
+    assert settings.normalize({"general": {"order": "bus"}})["general"]["order"] == modes
+
+
+def test_every_display_has_its_settings_under_its_card(client):
+    with mock.patch.object(requests, "get", FakeTfl()):
+        html = client.get(PAGE).get_data(as_text=True)
+    cards = html.split('<div class="disp" data-display="')[1:]
+    assert [c.split('"')[0] for c in cards] == list(settings.MODES)
+    for mode, card in zip(settings.MODES, cards):
+        assert f'<details class="disp-settings" data-for="{mode}">' in card     # folded
+        assert (f'name="{mode}_theme"' in card) == (mode in settings.THEMED)
+    assert 'name="stop_id"' in cards[0] and 'name="cycling_led"' in cards[list(settings.MODES).index("cycling")]
 
 
 # ---------- favicon ----------

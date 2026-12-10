@@ -477,7 +477,8 @@ general.screen               "always" | "schedule"
 general.windows[]            {start, end, days[0-6]}  (UK time, may cross midnight)
 general.wake_minutes         BOOT wake time
 general.location             {name, region, country, lat, lon}: weather, pollen, sky, clock (moved from weather.location by _migrate_location)
-general.displays[]           displays in the BOOT rotation
+general.order[]              every display, in the board's order (dragged on the settings page); full_order() adds a new display after its neighbour in MODES
+general.displays[]           displays in the BOOT rotation, in that order
 general.known_displays[]     MODES when last saved: a display added since joins the rotation once (_add_new_displays), except those needing setup first (_NOT_AUTO: invest, running)
 general.rotate / rotate_every   auto-rotate on, and every how many seconds (5, 10, 15, 30, 60, 120, 300, 600)
 bus.stop_id / results / led_route / red_within / amber_within / theme ("dark" | "light", also for tube, train, weather)
@@ -546,7 +547,8 @@ processes wouldn't share them. To try that locally:
 .venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 1 --threads 4 --access-logfile - main:app
 ```
 
-- Flask caches templates, so restart it after editing `settings.html`.
+- Flask caches templates, so restart it after editing `settings.html` or
+  `displays/*.html`.
 - Tests fake `requests.get` / `requests.request` and pin the clock by
   patching `clock.local_now`. Use the fixtures: `fresh` (empty server with
   a temporary database), `client` (board `BOARD` registered, paired and its
@@ -760,9 +762,10 @@ a new `ota_key.h`. To make a signed build by hand:
    (`settings.py`), write a module that returns its items and LED colour,
    add a branch in `display()` (`app.py`) and form parsing in
    `_parse_form()` (`forms.py`).
-2. **Settings page:** add a `<section data-for="<mode>">` with its fields
-   inside the Configuration tab. The display picker and rotation boxes pick
-   up the new mode by themselves.
+2. **Settings page:** add `templates/displays/<mode>.html` with its fields
+   (the page includes one per display, folded under its card). The card, its
+   place in the order, the rotation box and the dark/light choice (modes in
+   `THEMED`) come by themselves.
 3. **Firmware:** add a `Mode` value (`board.ino`), map the name in
    `fetchAndDisplay()` (`network.ino`), write `show<Display>()` in a new
    `<display>.ino` that draws into `gfx` and redraws only on change, and set

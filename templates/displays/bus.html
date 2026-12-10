@@ -1,0 +1,46 @@
+<div class="stop-pick">
+  <div>
+    <span class="field-label">Stop</span>
+    <div id="stop-name" class="stop-name">
+      {% if stop %}{{ stop.name }}{% if stop.letter %} <span class="stop-letter">{{ stop.letter }}</span>{% endif %}
+        {% if stop.towards %}<br><span class="note">towards {{ stop.towards }}</span>{% endif %}
+      {% elif stop_name %}{{ stop_name }}{% else %}<span class="note">No stop chosen</span>{% endif %}
+    </div>
+  </div>
+  <button type="button" class="small" id="stop-map-open">{{ "Change" if stop else "Choose on map" }}</button>
+</div>
+<details class="stop-id">
+  <summary>Enter a stop ID instead</summary>
+  <label class="field" style="margin-top:8px">
+    <span>Stop ID</span>
+    <input type="text" name="stop_id" value="{{ s.bus.stop_id }}" id="stop-id" autocomplete="off" spellcheck="false">
+  </label>
+  <p class="note">The "naptan" code in the address of the stop's page on tfl.gov.uk, e.g. 490007938F.</p>
+</details>
+
+<div class="row">
+  <label class="field">
+    <span>LED follows route</span>
+    {% set routes = stop.routes if stop else [] %}
+    <select name="led_route" id="led-route">
+      <option value="">None: LED stays green</option>
+      {% for r in routes %}<option value="{{ r }}" {% if r == s.bus.led_route %}selected{% endif %}>{{ r }}</option>{% endfor %}
+      {% if s.bus.led_route and s.bus.led_route not in routes %}<option value="{{ s.bus.led_route }}" selected>{{ s.bus.led_route }}</option>{% endif %}
+    </select>
+  </label>
+  <label class="field">
+    <span>Buses shown</span>
+    <input type="number" name="results" value="{{ s.bus.results }}" min="1" max="5">
+  </label>
+</div>
+<div class="row">
+  <label class="field">
+    <span><i class="led r"></i> Red when due within</span>
+    <input type="number" name="red_within" value="{{ s.bus.red_within }}" min="0" max="60">
+  </label>
+  <label class="field">
+    <span><i class="led a"></i> Amber within</span>
+    <input type="number" name="amber_within" value="{{ s.bus.amber_within }}" min="0" max="60">
+  </label>
+</div>
+<p class="note">Minutes. Later than that, or not coming: <i class="led g"></i> green.</p>

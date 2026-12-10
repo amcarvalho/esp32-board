@@ -1,0 +1,29 @@
+<input type="hidden" name="countdown_shown" value="1">
+{% if countdown_preview %}
+  <p class="msg ok">Next: {{ countdown_preview[0].name }}, {{ countdown_preview[0].when | lower if countdown_preview[0].days < 2 else "in " ~ countdown_preview[0].when }} ({{ countdown_preview[0].date }}).</p>
+{% endif %}
+<p class="field-label">Events</p>
+<p class="hint">As many as you like. The board shows the next one big and the two after it. Tick "Every year" for birthdays and holidays; other events stop showing once they've passed.</p>
+{% macro event_row(i, e) %}
+  <div class="bin-row cd-row">
+    <label class="field"><span>Event</span>
+      <input type="text" name="cd{{ i }}_name" value="{{ e.name if e else '' }}" maxlength="28" placeholder="e.g. Christmas"></label>
+    <label class="field"><span>Date</span>
+      <input type="date" name="cd{{ i }}_date" value="{{ e.date if e else '' }}"></label>
+    <label class="option" style="align-self:center"><input type="checkbox" name="cd{{ i }}_yearly" value="1" {% if e and e.yearly %}checked{% endif %}> Every year</label>
+    <button type="button" class="linkbtn cd-remove" style="justify-self:end">Remove</button>
+  </div>
+{% endmacro %}
+<div id="cd-rows">
+  {% for e in s.countdown.events %}{{ event_row(loop.index0, e) }}{% endfor %}
+  {% if not s.countdown.events %}{{ event_row(0, none) }}{% endif %}
+</div>
+<template id="cd-new">{{ event_row("__i__", none) }}</template>
+<button type="button" class="linkbtn" id="cd-add">+ Add another event</button>
+<label class="field" style="margin-top:14px">
+  <span>LED</span>
+  <select name="countdown_led">
+    <option value="today" {% if s.countdown.led == "today" %}selected{% endif %}>Lights up on the day of an event</option>
+    <option value="off" {% if s.countdown.led == "off" %}selected{% endif %}>Off</option>
+  </select>
+</label>

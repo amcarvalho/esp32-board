@@ -171,7 +171,10 @@ DEFAULT_SETTINGS = {
         "windows": [{"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]}],
         # The BOOT button (or a reboot) turns the screen on for this long.
         "wake_minutes": 5,
-        # Displays the BOOT button rotates through (in MODES order). The
+        # Every display, in the order the board steps through them (MODES
+        # order until it's changed on the settings page).
+        "order": list(MODES),
+        # Displays the BOOT button rotates through (in that order). The
         # one showing ("mode") is always one of these.
         "displays": [m for m in MODES if m not in ("invest", "running")],  # they need a key first
         # Displays that existed when these settings were last saved: one
@@ -496,7 +499,7 @@ def _add_new_displays(general, saved):
     if not isinstance(known, list):
         known = [m for m in MODES if m not in _BEFORE_KNOWN]
     new = [m for m in MODES if m not in known and m not in _NOT_AUTO]
-    general["displays"] = [m for m in MODES if m in general["displays"] or m in new]
+    general["displays"] = general["displays"] + [m for m in new if m not in general["displays"]]
     general["known_displays"] = list(MODES)
 
 
@@ -597,11 +600,24 @@ def _fix_bins(cfg):
         cfg["led"] = "colour"
 
 
+def full_order(order):
+    """`order` with every display in it once: unknown names dropped, and a
+    display it doesn't have (a new one) after its neighbour in MODES."""
+    full = list(dict.fromkeys(m for m in order if isinstance(m, str) and m in MODES))
+    before = None
+    for mode in MODES:
+        if mode not in full:
+            full.insert(full.index(before) + 1 if before else 0, mode)
+        before = mode
+    return full
+
+
 def _fix_displays(settings):
-    """Keep the rotation list valid (known displays, in MODES order, at
-    least one) and the display showing inside it."""
+    """Keep the rotation list valid (known displays, in the board's order,
+    at least one) and the display showing inside it."""
     general = settings["general"]
-    chosen = [m for m in MODES if m in general["displays"]] or list(MODES)
+    general["order"] = full_order(general["order"])
+    chosen = [m for m in general["order"] if m in general["displays"]] or list(general["order"])
     general["displays"] = chosen
     if settings["mode"] not in chosen:
         settings["mode"] = chosen[0]

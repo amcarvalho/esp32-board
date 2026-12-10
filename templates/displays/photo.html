@@ -1,0 +1,45 @@
+{% if not immich_ready %}
+  <p class="hint">Connect your Immich server: its address and an API key (Immich › Account Settings › API Keys). Videos are skipped.</p>
+{% elif albums is none %}
+  <p class="msg err">Can't reach Immich, or it rejected the API key.</p>
+{% else %}
+  <p class="hint">From your Immich library. Videos are skipped.</p>
+{% endif %}
+<div class="row">
+  <label class="field">
+    <span>Immich address</span>
+    <input type="text" name="immich_url" value="{{ s.photo.immich_url }}" placeholder="https://photos.example.com" autocomplete="off" spellcheck="false">
+  </label>
+  <label class="field">
+    <span>API key</span>
+    <input type="password" name="immich_key" value="" autocomplete="off"
+           placeholder="{{ '••••' + immich_key_hint + ' (leave blank to keep)' if immich_key_hint else 'Paste the API key' }}">
+  </label>
+</div>
+<fieldset style="margin-bottom:14px">
+  <legend>Photos from</legend>
+  {% for key, label in photo_sources.items() %}
+    <label class="option">
+      <input type="radio" name="photo_source" value="{{ key }}" {% if key == s.photo.source %}checked{% endif %}>
+      <span class="title">{{ label }}</span>
+    </label>
+  {% endfor %}
+</fieldset>
+<label class="field album-pick">
+  <span>Album</span>
+  <select name="photo_album">
+    <option value="">Choose an album</option>
+    {% for id, label in (albums or []) %}
+      <option value="{{ id }}" {% if id == s.photo.album_id %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+</label>
+<label class="field">
+  <span>New photo every</span>
+  <select name="photo_interval">
+    {% for secs, label in photo_intervals.items() %}
+      <option value="{{ secs }}" {% if secs == s.photo.interval %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+</label>
+<p class="note">Also a new photo each time the screen comes on. On the board, hold BOOT for a second to skip to the next photo. The LED stays off on this display.</p>

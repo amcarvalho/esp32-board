@@ -1,0 +1,36 @@
+{% if not rail_ready %}
+  <p class="msg err">Train times aren't set up on this server yet (it needs a National Rail data key).</p>
+{% endif %}
+{% for key, label, name, placeholder in (("crs", "Station", s.train.station, "Type a station name or code"),
+                                         ("to_crs", "Only trains calling at (optional)", s.train.to_station, "Type a station name or code")) %}
+  <div class="station-pick" data-key="{{ key }}">
+    <span class="field-label">{{ label }}</span>
+    <div class="station-current">
+      <span class="station-name">{% if s.train[key] %}{{ name }} <span class="mono note">{{ s.train[key] }}</span>{% else %}<span class="note">{{ "No station chosen" if key == "crs" else "Any destination" }}</span>{% endif %}</span>
+      {% if key == "to_crs" %}<button type="button" class="linkbtn station-clear" {% if not s.train.to_crs %}hidden{% endif %}>Clear</button>{% endif %}
+    </div>
+    <input type="hidden" name="train_{{ key }}" value="{{ s.train[key] }}">
+    <input type="search" class="station-search" placeholder="{{ placeholder }}" autocomplete="off" spellcheck="false"
+           aria-label="Search for {{ label | lower }}">
+    <ul class="station-results" role="listbox" hidden></ul>
+  </div>
+{% endfor %}
+
+  <label class="field">
+    <span>Show</span>
+    <select name="train_platform" id="train-platform">
+      <option value="">All platforms: departures board</option>
+      {% for p in train_platforms %}<option value="{{ p }}" {% if p == s.train.platform %}selected{% endif %}>Platform {{ p }} only: platform indicator</option>{% endfor %}
+      {% if s.train.platform and s.train.platform not in train_platforms %}<option value="{{ s.train.platform }}" selected>Platform {{ s.train.platform }} only: platform indicator</option>{% endif %}
+    </select>
+  </label>
+<label class="option" id="train-whole-station" style="margin:-6px 0 12px" {% if not s.train.platform %}hidden{% endif %}><input type="checkbox" name="train_whole_station" value="1" {% if s.train.whole_station %}checked{% endif %}> Show the whole station for now (holding BOOT on the board switches between the two)</label>
+<p class="note" id="train-platform-note" style="margin:-8px 0 14px">{% if train_info and not train_info.platforms_shown %}This station doesn't publish platforms in advance, so one platform's indicator may stay empty. {% endif %}Platforms listed are the ones used in the next two hours.</p>
+<label class="field">
+  <span>LED</span>
+  <select name="train_led">
+    <option value="next" {% if s.train.led == "next" %}selected{% endif %}>Follows the next train</option>
+    <option value="off" {% if s.train.led == "off" %}selected{% endif %}>Off</option>
+  </select>
+</label>
+<p class="note">LED: <i class="led g"></i> on time, <i class="led a"></i> late, <i class="led r"></i> cancelled. Train times from National Rail Enquiries.</p>

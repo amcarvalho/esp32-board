@@ -1,0 +1,9 @@
+<p class="note" style="margin-top:0">The next race weekend: every session in UK time and a countdown to the next one ("Live now" while it's on, with the LED green). For two days after a race, its result instead.</p>
+<label class="field">
+  <span>Standings</span>
+  <select name="f1_standings">
+    <option value="drivers" {% if s.f1.standings == "drivers" %}selected{% endif %}>Drivers</option>
+    <option value="teams" {% if s.f1.standings == "teams" %}selected{% endif %}>Teams</option>
+  </select>
+</label>
+<p class="note">From Jolpica (the Ergast F1 data). To have it come on for the race, tick it in General → Schedule.</p>

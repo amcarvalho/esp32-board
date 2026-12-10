@@ -1,0 +1,8 @@
+<p class="hint">Today's grass, tree and weed pollen for {{ place }} (the board's <a href="#location" class="to-location">location</a>, under General). Pollen is forecast in Europe, in season.</p>
+<label class="field">
+  <span>LED</span>
+  <select name="air_led">
+    <option value="air" {% if s.air.led == "air" %}selected{% endif %}>Green when low, amber when moderate, red when high</option>
+    <option value="off" {% if s.air.led == "off" %}selected{% endif %}>Off</option>
+  </select>
+</label>

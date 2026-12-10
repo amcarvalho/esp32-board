@@ -1,0 +1,29 @@
+<p class="hint">Today and tomorrow side by side, with a tip on what to wear, for {{ place }} (the board's <a href="#location" class="to-location">location</a>, under General).</p>
+<div class="row">
+  <label class="field">
+    <span>Show tomorrow from</span>
+    <select name="switch_hour">
+      {% for h in range(24) %}
+        <option value="{{ h }}" {% if h == s.weather.switch_hour %}selected{% endif %}>{{ "%02d:00" % h }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label class="field">
+    <span>Umbrella from rain chance</span>
+    <input type="number" name="rain_threshold" value="{{ s.weather.rain_threshold }}" min="0" max="100">
+  </label>
+</div>
+<p class="note" style="margin:-6px 0 14px">Until that hour the board highlights today; after it, tomorrow. Rain chance in %.</p>
+<label class="field">
+  <span>Second place</span>
+  <input type="text" name="weather_second" value="{{ weather_second }}" placeholder="e.g. Porto, or Paris, France (blank for none)" autocomplete="off">
+</label>
+<p class="note" style="margin:-6px 0 14px">Hold the board's BOOT button on Weather to switch between {{ s.general.location.name }} and this place.{% if s.weather.second %} Showing now: {{ s.weather.second.name if s.weather.showing == "second" else s.general.location.name }}.{% endif %}</p>
+<label class="field">
+  <span>LED</span>
+  <select name="weather_led">
+    <option value="rain" {% if s.weather.led == "rain" %}selected{% endif %}>Umbrella warning: blue if needed, otherwise green</option>
+    <option value="off" {% if s.weather.led == "off" %}selected{% endif %}>Off</option>
+  </select>
+</label>
+<p class="note">Based on the highlighted day.</p>

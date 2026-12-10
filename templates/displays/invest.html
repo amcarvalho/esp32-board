@@ -1,0 +1,38 @@
+<p class="note" style="margin-top:0">Your Trading 212 account (Invest or Stocks ISA): what it's worth, its return, today's change and the biggest holdings.</p>
+{% if is_owner %}
+<input type="hidden" name="invest_shown" value="1">
+<p class="hint">In Trading 212, open Settings › API and generate a key. Give it <b>only</b> the Account data and Portfolio permissions (so it can't place orders or move money) and, if you can, limit it to this server's IP address. Paste the key and its secret here (an older key on its own, like the "Authorization" string Homepage's Trading 212 widget uses, works too: leave the secret blank). They're stored encrypted, never shown again, and deleted if you remove the board or hand it to someone else. Only you, the owner, see this.</p>
+<div class="row">
+  <label class="field">
+    <span>API key</span>
+    <input type="password" name="invest_key" value="" autocomplete="off"
+           placeholder="{{ '••••' + invest_key_hint + ' (leave blank to keep)' if invest_key_hint else 'Paste the API key' }}">
+  </label>
+  <label class="field">
+    <span>API secret</span>
+    <input type="password" name="invest_secret" value="" autocomplete="off"
+           placeholder="{{ '•••••••• (leave blank to keep)' if s.invest.secret else 'Paste the secret (if it has one)' }}">
+  </label>
+</div>
+<div class="row">
+  <label class="field">
+    <span>Account</span>
+    <select name="invest_env">
+      <option value="live" {% if s.invest.env == "live" %}selected{% endif %}>Real money</option>
+      <option value="demo" {% if s.invest.env == "demo" %}selected{% endif %}>Practice (demo)</option>
+    </select>
+  </label>
+  <label class="field">
+    <span>LED</span>
+    <select name="invest_led">
+      <option value="today" {% if s.invest.led == "today" %}selected{% endif %}>Green up today, red down</option>
+      <option value="off" {% if s.invest.led == "off" %}selected{% endif %}>Off</option>
+    </select>
+  </label>
+</div>
+<label class="option"><input type="checkbox" name="invest_hide" value="1" {% if s.invest.hide %}checked{% endif %}> Hide amounts (percentages only), for a board others can see</label>
+{% if invest_ready %}<label class="option"><input type="checkbox" name="invest_remove" value="1"> Delete the stored key</label>{% endif %}
+{% else %}
+<p class="hint">{{ "Connected to Trading 212." if invest_ready else "Not connected yet." }} Only the board's owner can add or change the Trading 212 key.</p>
+{% endif %}
+<p class="note">Updated every minute while it's on the screen. "Today" is the change since the first look of the day, so deposits and trades don't count. Not financial advice.</p>

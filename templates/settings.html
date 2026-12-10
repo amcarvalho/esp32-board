@@ -1,24 +1,5 @@
 {% extends "base.html" %}
 {% block title %}{{ board_label }} · ESP32 Board{% endblock %}
-{% block head %}
-  <style>
-    /* Only the selected display's settings are shown (one rule per display). */
-    {% for key in modes %}
-    form:has(input[name=mode][value="{{ key }}"]:checked) section[data-for="{{ key }}"] { display: block; }
-    {% endfor %}
-  </style>
-{% endblock %}
-{% macro theme_picker(mode) %}
-          <div class="theme-pick" role="radiogroup" aria-label="Screen colours">
-            <span class="field-label">Screen</span>
-            {% for value, label in (("dark", "Dark"), ("light", "Light")) %}
-              <label class="theme-opt theme-{{ value }}">
-                <input type="radio" name="{{ mode }}_theme" value="{{ value }}" {% if s[mode].theme == value %}checked{% endif %}>
-                <span>{{ label }}</span>
-              </label>
-            {% endfor %}
-          </div>
-{% endmacro %}
 {% block content %}
     <a class="back" href="/">‹ Your boards</a>
     <h1>{{ board_label }}</h1>
@@ -136,585 +117,49 @@
 
     <form method="post" action="{{ base }}" id="settings-form" novalidate{% if errors %} class="show-all"{% endif %}>
       <div class="tab-panel" id="tab-config" role="tabpanel" aria-labelledby="tabbtn-config">
-        <section>
-          <h2>Display</h2>
-          <p class="hint">Pick what's showing now, and tick the displays the board's BOOT button rotates through. Their settings are below.</p>
-          <input type="hidden" name="displays_shown" value="1">
-          <fieldset>
-            <legend>Display</legend>
-            {% for key, m in modes.items() %}
-              <div class="mode-row">
-                <label class="option">
+        <h2 class="disp-title">Displays</h2>
+        <p class="hint">Pick what's showing now, tick the displays the board's BOOT button steps through, and drag <span class="grip-icon" aria-hidden="true"></span> to change their order.</p>
+        <input type="hidden" name="displays_shown" value="1">
+        <div class="disp-list" id="disp-list" role="group" aria-label="Displays, in the board's order">
+          {% for key, m in modes.items() %}
+            <div class="disp" data-display="{{ key }}" data-name="{{ m.name }}">
+              <input type="hidden" name="display_order" value="{{ key }}">
+              <div class="disp-head">
+                <button type="button" class="grip" aria-label="Move {{ m.name }}: drag, or use the up and down arrow keys" title="Drag to change the order"><span class="grip-icon"></span></button>
+                <label class="disp-pick">
                   <input type="radio" name="mode" value="{{ key }}" {% if key == s.mode %}checked{% endif %}>
                   <span class="icon" aria-hidden="true">{{ m.icon }}</span>
                   <span>
-                    <span class="title">{{ m.name }}</span><br>
+                    <span class="title">{{ m.name }}</span>{% if key == s.mode %} <span class="current">Showing</span>{% endif %}<br>
                     <span class="desc">{{ m.desc }}</span>
                   </span>
-                  {% if key == s.mode %}<span class="current">Showing</span>{% endif %}
                 </label>
-                <label class="rot" title="Include {{ m.name }} when the BOOT button rotates displays">
+                <label class="rot" title="Include {{ m.name }} when the BOOT button steps through the displays">
                   <input type="checkbox" name="displays" value="{{ key }}" {% if key in s.general.displays %}checked{% endif %}>
                   <span>In rotation</span>
                 </label>
               </div>
-            {% endfor %}
-          </fieldset>
-        </section>
-
-        <section data-for="bus">
-          <h2>🚌 Bus arrivals</h2>
-{{ theme_picker("bus") }}
-          <div class="stop-pick">
-            <div>
-              <span class="field-label">Stop</span>
-              <div id="stop-name" class="stop-name">
-                {% if stop %}{{ stop.name }}{% if stop.letter %} <span class="stop-letter">{{ stop.letter }}</span>{% endif %}
-                  {% if stop.towards %}<br><span class="note">towards {{ stop.towards }}</span>{% endif %}
-                {% elif stop_name %}{{ stop_name }}{% else %}<span class="note">No stop chosen</span>{% endif %}
-              </div>
-            </div>
-            <button type="button" class="small" id="stop-map-open">{{ "Change" if stop else "Choose on map" }}</button>
-          </div>
-          <details class="stop-id">
-            <summary>Enter a stop ID instead</summary>
-            <label class="field" style="margin-top:8px">
-              <span>Stop ID</span>
-              <input type="text" name="stop_id" value="{{ s.bus.stop_id }}" id="stop-id" autocomplete="off" spellcheck="false">
-            </label>
-            <p class="note">The "naptan" code in the address of the stop's page on tfl.gov.uk, e.g. 490007938F.</p>
-          </details>
-
-          <div class="row">
-            <label class="field">
-              <span>LED follows route</span>
-              {% set routes = stop.routes if stop else [] %}
-              <select name="led_route" id="led-route">
-                <option value="">None: LED stays green</option>
-                {% for r in routes %}<option value="{{ r }}" {% if r == s.bus.led_route %}selected{% endif %}>{{ r }}</option>{% endfor %}
-                {% if s.bus.led_route and s.bus.led_route not in routes %}<option value="{{ s.bus.led_route }}" selected>{{ s.bus.led_route }}</option>{% endif %}
-              </select>
-            </label>
-            <label class="field">
-              <span>Buses shown</span>
-              <input type="number" name="results" value="{{ s.bus.results }}" min="1" max="5">
-            </label>
-          </div>
-          <div class="row">
-            <label class="field">
-              <span><i class="led r"></i> Red when due within</span>
-              <input type="number" name="red_within" value="{{ s.bus.red_within }}" min="0" max="60">
-            </label>
-            <label class="field">
-              <span><i class="led a"></i> Amber within</span>
-              <input type="number" name="amber_within" value="{{ s.bus.amber_within }}" min="0" max="60">
-            </label>
-          </div>
-          <p class="note">Minutes. Later than that, or not coming: <i class="led g"></i> green.</p>
-        </section>
-
-        <section data-for="tube">
-          <h2>🚇 Tube status</h2>
-{{ theme_picker("tube") }}
-          <fieldset class="seg" style="margin-bottom:14px">
-            <legend>Lines shown</legend>
-            <label class="option">
-              <input type="radio" name="tube_layout" value="1" {% if s.tube.layout == 1 %}checked{% endif %}>
-              <span><span class="title">1 line</span><br><span class="desc">Bigger text</span></span>
-            </label>
-            <label class="option">
-              <input type="radio" name="tube_layout" value="3" {% if s.tube.layout == 3 %}checked{% endif %}>
-              <span><span class="title">3 lines</span><br><span class="desc">Shown in this order</span></span>
-            </label>
-          </fieldset>
-          <div class="row3 tube-lines">
-            {% for i in range(max_lines) %}
-              <label class="field{% if i > 0 %} three-only{% endif %}">
-                <span><span class="three-only">Line {{ i + 1 }}</span><span class="one-only">Line</span></span>
-                <select name="line{{ i }}" data-slot="{{ i }}">
-                  {% for id, (name, colour) in lines.items() %}
-                    <option value="{{ id }}" {% if id == s.tube.lines[i] %}selected{% endif %}>{{ name }}</option>
-                  {% endfor %}
-                </select>
-              </label>
-            {% endfor %}
-          </div>
-          <div class="three-only" style="margin-top:14px">
-            <p class="field" style="margin:0 0 6px"><span>LED follows</span></p>
-            <div class="days" role="radiogroup" aria-label="LED follows">
-              {% for i in range(max_lines) %}
-                <label class="day">
-                  <input type="radio" name="led_slot" value="{{ i }}" {% if i == s.tube.led_slot %}checked{% endif %}>
-                  <span class="slot-name" data-slot="{{ i }}" style="padding:6px 12px">{{ lines[s.tube.lines[i]][0] }}</span>
-                </label>
-              {% endfor %}
-            </div>
-          </div>
-          <p class="note" style="margin-top:12px">
-            <span class="one-only">The LED follows this line: </span><i class="led g"></i> green with a good service, otherwise <i class="led r"></i> red.
-          </p>
-        </section>
-
-        <section data-for="train">
-          <h2>🚆 Train departures</h2>
-{{ theme_picker("train") }}
-          {% if not rail_ready %}
-            <p class="msg err">Train times aren't set up on this server yet (it needs a National Rail data key).</p>
-          {% endif %}
-          {% for key, label, name, placeholder in (("crs", "Station", s.train.station, "Type a station name or code"),
-                                                   ("to_crs", "Only trains calling at (optional)", s.train.to_station, "Type a station name or code")) %}
-            <div class="station-pick" data-key="{{ key }}">
-              <span class="field-label">{{ label }}</span>
-              <div class="station-current">
-                <span class="station-name">{% if s.train[key] %}{{ name }} <span class="mono note">{{ s.train[key] }}</span>{% else %}<span class="note">{{ "No station chosen" if key == "crs" else "Any destination" }}</span>{% endif %}</span>
-                {% if key == "to_crs" %}<button type="button" class="linkbtn station-clear" {% if not s.train.to_crs %}hidden{% endif %}>Clear</button>{% endif %}
-              </div>
-              <input type="hidden" name="train_{{ key }}" value="{{ s.train[key] }}">
-              <input type="search" class="station-search" placeholder="{{ placeholder }}" autocomplete="off" spellcheck="false"
-                     aria-label="Search for {{ label | lower }}">
-              <ul class="station-results" role="listbox" hidden></ul>
+              <details class="disp-settings" data-for="{{ key }}"{% if errors %} open{% endif %}>
+                <summary>Settings<span class="sr-only"> for {{ m.name }}</span></summary>
+                <div class="disp-body">
+                  {% if key in themed %}
+                    <div class="theme-pick" role="radiogroup" aria-label="Screen colours">
+                      <span class="field-label">Screen</span>
+                      {% for value, label in (("dark", "Dark"), ("light", "Light")) %}
+                        <label class="theme-opt theme-{{ value }}">
+                          <input type="radio" name="{{ key }}_theme" value="{{ value }}" {% if s[key].theme == value %}checked{% endif %}>
+                          <span>{{ label }}</span>
+                        </label>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
+{% include "displays/" ~ key ~ ".html" %}
+                </div>
+              </details>
             </div>
           {% endfor %}
-
-            <label class="field">
-              <span>Show</span>
-              <select name="train_platform" id="train-platform">
-                <option value="">All platforms: departures board</option>
-                {% for p in train_platforms %}<option value="{{ p }}" {% if p == s.train.platform %}selected{% endif %}>Platform {{ p }} only: platform indicator</option>{% endfor %}
-                {% if s.train.platform and s.train.platform not in train_platforms %}<option value="{{ s.train.platform }}" selected>Platform {{ s.train.platform }} only: platform indicator</option>{% endif %}
-              </select>
-            </label>
-          <label class="option" id="train-whole-station" style="margin:-6px 0 12px" {% if not s.train.platform %}hidden{% endif %}><input type="checkbox" name="train_whole_station" value="1" {% if s.train.whole_station %}checked{% endif %}> Show the whole station for now (holding BOOT on the board switches between the two)</label>
-          <p class="note" id="train-platform-note" style="margin:-8px 0 14px">{% if train_info and not train_info.platforms_shown %}This station doesn't publish platforms in advance, so one platform's indicator may stay empty. {% endif %}Platforms listed are the ones used in the next two hours.</p>
-          <label class="field">
-            <span>LED</span>
-            <select name="train_led">
-              <option value="next" {% if s.train.led == "next" %}selected{% endif %}>Follows the next train</option>
-              <option value="off" {% if s.train.led == "off" %}selected{% endif %}>Off</option>
-            </select>
-          </label>
-          <p class="note">LED: <i class="led g"></i> on time, <i class="led a"></i> late, <i class="led r"></i> cancelled. Train times from National Rail Enquiries.</p>
-        </section>
-
-        <section data-for="weather">
-          <h2>🌤️ Weather</h2>
-{{ theme_picker("weather") }}
-          <p class="hint">Today and tomorrow side by side, with a tip on what to wear, for {{ place }} (the board's <a href="#location" class="to-location">location</a>, under General).</p>
-          <div class="row">
-            <label class="field">
-              <span>Show tomorrow from</span>
-              <select name="switch_hour">
-                {% for h in range(24) %}
-                  <option value="{{ h }}" {% if h == s.weather.switch_hour %}selected{% endif %}>{{ "%02d:00" % h }}</option>
-                {% endfor %}
-              </select>
-            </label>
-            <label class="field">
-              <span>Umbrella from rain chance</span>
-              <input type="number" name="rain_threshold" value="{{ s.weather.rain_threshold }}" min="0" max="100">
-            </label>
-          </div>
-          <p class="note" style="margin:-6px 0 14px">Until that hour the board highlights today; after it, tomorrow. Rain chance in %.</p>
-          <label class="field">
-            <span>Second place</span>
-            <input type="text" name="weather_second" value="{{ weather_second }}" placeholder="e.g. Porto, or Paris, France (blank for none)" autocomplete="off">
-          </label>
-          <p class="note" style="margin:-6px 0 14px">Hold the board's BOOT button on Weather to switch between {{ s.general.location.name }} and this place.{% if s.weather.second %} Showing now: {{ s.weather.second.name if s.weather.showing == "second" else s.general.location.name }}.{% endif %}</p>
-          <label class="field">
-            <span>LED</span>
-            <select name="weather_led">
-              <option value="rain" {% if s.weather.led == "rain" %}selected{% endif %}>Umbrella warning: blue if needed, otherwise green</option>
-              <option value="off" {% if s.weather.led == "off" %}selected{% endif %}>Off</option>
-            </select>
-          </label>
-          <p class="note">Based on the highlighted day.</p>
-        </section>
-
-        <section data-for="sky">
-          <h2>🔭 Sky tonight</h2>
-{{ theme_picker("sky") }}
-          <p class="hint">For astrophotography at {{ place }} (the board's <a href="#location" class="to-location">location</a>, under General): when it's dark tonight, whether the sky will be clear, the Moon, and the best targets in the part of the sky you can see.</p>
-          <input type="hidden" name="sky_shown" value="1">
-          <span class="field-label">Directions you can see</span>
-          <div class="days" role="group" aria-label="Directions you can see" style="margin:6px 0 10px">
-            {% for d in sky_options.DIRECTIONS %}
-              <label class="day"><input type="checkbox" name="sky_view" value="{{ d }}" {% if d in s.sky.view %}checked{% endif %}><span>{{ d }}</span></label>
-            {% endfor %}
-          </div>
-          <label class="option" style="margin-bottom:14px"><input type="checkbox" name="sky_overhead" value="1" {% if s.sky.overhead %}checked{% endif %}> And overhead (anything higher than {{ sky_options.OVERHEAD_ALT }}°)</label>
-          <div class="row">
-            <label class="field">
-              <span>At least this high</span>
-              <select name="sky_min_alt">
-                {% for a in sky_options.MIN_ALTS %}<option value="{{ a }}" {% if s.sky.min_alt == a %}selected{% endif %}>{{ a }}° above the horizon</option>{% endfor %}
-              </select>
-            </label>
-            <label class="field">
-              <span>Night until</span>
-              <select name="sky_until">
-                {% for u in sky_options.UNTIL %}<option value="{{ u }}" {% if s.sky.until == u %}selected{% endif %}>{{ "Dawn" if u == "dawn" else u ~ ":00" }}</option>{% endfor %}
-              </select>
-            </label>
-          </div>
-          <span class="field-label">Suggest</span>
-          <div class="days" role="group" aria-label="Targets to suggest" style="margin:6px 0 14px">
-            {% for key, label in sky_options.KINDS.items() %}
-              <label class="day"><input type="checkbox" name="sky_targets" value="{{ key }}" {% if key in s.sky.targets %}checked{% endif %}><span style="padding:6px 10px">{{ label }}</span></label>
-            {% endfor %}
-          </div>
-          <div class="row">
-            <label class="field">
-              <span>Clear means cloud at most</span>
-              <select name="sky_clear_below">
-                {% for c in sky_options.CLEAR_BELOW %}<option value="{{ c }}" {% if s.sky.clear_below == c %}selected{% endif %}>{{ c }}%</option>{% endfor %}
-              </select>
-            </label>
-            <label class="field">
-              <span>Brightness</span>
-              <select name="sky_brightness">
-                {% for b in clock_brightness %}<option value="{{ b }}" {% if s.sky.brightness == b %}selected{% endif %}>{{ "Full" if b == 100 else b ~ "%" }}</option>{% endfor %}
-              </select>
-            </label>
-          </div>
-          <label class="option" style="margin-bottom:14px"><input type="checkbox" name="sky_night_vision" value="1" {% if s.sky.night_vision %}checked{% endif %}> Night vision: red on black, to keep your eyes dark-adapted</label>
-          <label class="field">
-            <span>LED</span>
-            <select name="sky_led">
-              <option value="clear" {% if s.sky.led == "clear" %}selected{% endif %}>Green for a clear stretch tonight, amber for a short gap, red when cloudy</option>
-              <option value="off" {% if s.sky.led == "off" %}selected{% endif %}>Off</option>
-            </select>
-          </label>
-          <p class="note">Each direction covers 45° of the horizon. Darkness is astronomical (the Sun 18° down); in midsummer, when it never gets that dark, nautical (12°).</p>
-        </section>
-
-        <section data-for="iss">
-          <h2>🛰️ ISS passes</h2>
-{{ theme_picker("iss") }}
-          <p class="hint">When the International Space Station can be seen from {{ place }} (the board's <a href="#location" class="to-location">location</a>, under General) in the next three days: when, where it appears and goes, how high and bright, and whether the sky should be clear. Clear and night vision follow Sky tonight's settings.</p>
-          <label class="field">
-            <span>Passes at least this high</span>
-            <select name="iss_min_alt">
-              {% for a in (10, 20, 30, 40) %}<option value="{{ a }}" {% if s.iss.min_alt == a %}selected{% endif %}>{{ a }}° above the horizon</option>{% endfor %}
-            </select>
-          </label>
-          <label class="field">
-            <span>LED</span>
-            <select name="iss_led">
-              <option value="pass" {% if s.iss.led == "pass" %}selected{% endif %}>Amber just before a pass, green during it</option>
-              <option value="off" {% if s.iss.led == "off" %}selected{% endif %}>Off</option>
-            </select>
-          </label>
-          <p class="note">To have a clear pass turn the screen on, tick it under Schedule. The station is only visible when it's lit by the Sun and your sky is dark, so some weeks have none.</p>
-        </section>
-
-        <section data-for="air">
-          <h2>🌼 Pollen</h2>
-{{ theme_picker("air") }}
-          <p class="hint">Today's grass, tree and weed pollen for {{ place }} (the board's <a href="#location" class="to-location">location</a>, under General). Pollen is forecast in Europe, in season.</p>
-          <label class="field">
-            <span>LED</span>
-            <select name="air_led">
-              <option value="air" {% if s.air.led == "air" %}selected{% endif %}>Green when low, amber when moderate, red when high</option>
-              <option value="off" {% if s.air.led == "off" %}selected{% endif %}>Off</option>
-            </select>
-          </label>
-        </section>
-
-        <section data-for="bins">
-          <h2>🗑️ Bin day</h2>
-{{ theme_picker("bins") }}
-          <input type="hidden" name="bins_shown" value="1">
-          {% if bins_preview["items"] %}
-            <p class="msg ok">Next: {{ bins_preview.title }}{% if bins_preview.title != bins_preview.date %} ({{ bins_preview.date }}){% endif %}:
-              {{ bins_preview["items"] | map(attribute="name") | join(" + ") }}. {{ bins_preview.next }}.</p>
-          {% endif %}
-          <p class="field-label">Your bins</p>
-          <p class="hint">For each bin: how often it's collected and the date of any collection; the board works out the rest.</p>
-          {% for i in range(max_bins) %}
-            {% set c = s.bins.collections[i] if i < s.bins.collections|length else none %}
-            {% set folded = not c and i > s.bins.collections|length %}
-            {% if folded %}<details class="more"><summary>+ Add another bin</summary>{% endif %}
-            <div class="bin-row">
-              <label class="field"><span>Bin</span>
-                <input type="text" name="bin{{ i }}_name" value="{{ c.name if c else '' }}" maxlength="24" placeholder="e.g. Recycling"></label>
-              <label class="field"><span>Colour</span>
-                <select name="bin{{ i }}_colour">
-                  {% for key, (label, screen, led) in bin_colours.items() %}
-                    <option value="{{ key }}" {% if c and c.colour == key %}selected{% endif %}>{{ label }}</option>
-                  {% endfor %}
-                </select></label>
-              <label class="field"><span>Collected</span>
-                <select name="bin{{ i }}_every">
-                  {% for n, label in ((1, "Every week"), (2, "Every 2 weeks"), (3, "Every 3 weeks"), (4, "Every 4 weeks")) %}
-                    <option value="{{ n }}" {% if (c and c.every == n) or (not c and n == 1) %}selected{% endif %}>{{ label }}</option>
-                  {% endfor %}
-                </select></label>
-              <label class="field"><span>A collection on</span>
-                <input type="date" name="bin{{ i }}_next" value="{{ c.next if c else '' }}"></label>
-            </div>
-            {% if folded %}</details>{% endif %}
-          {% endfor %}
-
-          <p class="hint" style="margin-top:14px">To have Bin day show by itself at set times (say Mondays 17:00–22:00), add a moment in General → Schedule.</p>
-          <label class="field" style="margin-top:14px">
-            <span>LED</span>
-            <select name="bins_led">
-              <option value="colour" {% if s.bins.led == "colour" %}selected{% endif %}>The colour of the bin going out</option>
-              <option value="off" {% if s.bins.led == "off" %}selected{% endif %}>Off</option>
-            </select>
-          </label>
-        </section>
-
-        <section data-for="countdown">
-          <h2>⏳ Countdown</h2>
-{{ theme_picker("countdown") }}
-          <input type="hidden" name="countdown_shown" value="1">
-          {% if countdown_preview %}
-            <p class="msg ok">Next: {{ countdown_preview[0].name }}, {{ countdown_preview[0].when | lower if countdown_preview[0].days < 2 else "in " ~ countdown_preview[0].when }} ({{ countdown_preview[0].date }}).</p>
-          {% endif %}
-          <p class="field-label">Events</p>
-          <p class="hint">As many as you like. The board shows the next one big and the two after it. Tick "Every year" for birthdays and holidays; other events stop showing once they've passed.</p>
-          {% macro event_row(i, e) %}
-            <div class="bin-row cd-row">
-              <label class="field"><span>Event</span>
-                <input type="text" name="cd{{ i }}_name" value="{{ e.name if e else '' }}" maxlength="28" placeholder="e.g. Christmas"></label>
-              <label class="field"><span>Date</span>
-                <input type="date" name="cd{{ i }}_date" value="{{ e.date if e else '' }}"></label>
-              <label class="option" style="align-self:center"><input type="checkbox" name="cd{{ i }}_yearly" value="1" {% if e and e.yearly %}checked{% endif %}> Every year</label>
-              <button type="button" class="linkbtn cd-remove" style="justify-self:end">Remove</button>
-            </div>
-          {% endmacro %}
-          <div id="cd-rows">
-            {% for e in s.countdown.events %}{{ event_row(loop.index0, e) }}{% endfor %}
-            {% if not s.countdown.events %}{{ event_row(0, none) }}{% endif %}
-          </div>
-          <template id="cd-new">{{ event_row("__i__", none) }}</template>
-          <button type="button" class="linkbtn" id="cd-add">+ Add another event</button>
-          <label class="field" style="margin-top:14px">
-            <span>LED</span>
-            <select name="countdown_led">
-              <option value="today" {% if s.countdown.led == "today" %}selected{% endif %}>Lights up on the day of an event</option>
-              <option value="off" {% if s.countdown.led == "off" %}selected{% endif %}>Off</option>
-            </select>
-          </label>
-        </section>
-
-        <section data-for="football">
-          <h2>⚽ Football</h2>
-{{ theme_picker("football") }}
-          <input type="hidden" name="football_shown" value="1">
-          <p class="note" style="margin-top:0">Shows each team's next match. While one is playing, its live score instead (and the result for a couple of hours after).</p>
-          {% for i in range(max_teams) %}
-            {% set t = s.football.teams[i] if i < s.football.teams|length else none %}
-            <div class="team-pick">
-              <span class="field-label">{{ "Team" if i == 0 else "Second team (optional)" }}</span>
-              <div class="station-current">
-                <span class="station-name">{% if t %}<span class="team-swatch" style="background:{{ t.colour or '#888' }}"></span>{{ t.name }} <span class="mono note">{{ t.abbr }}</span>{% else %}<span class="note">No team chosen</span>{% endif %}</span>
-                <button type="button" class="linkbtn station-clear" {% if not t %}hidden{% endif %}>Clear</button>
-              </div>
-              <input type="hidden" name="team{{ i }}" value="{{ t.id if t else '' }}">
-              <input type="search" class="station-search" placeholder="Type a team name" autocomplete="off" spellcheck="false"
-                     aria-label="Search for a team">
-              <ul class="station-results" role="listbox" hidden></ul>
-            </div>
-          {% endfor %}
-          <label class="field">
-            <span>LED</span>
-            <select name="football_led">
-              <option value="result" {% if s.football.led == "result" %}selected{% endif %}>While playing: green winning, amber drawing, red losing</option>
-              <option value="off" {% if s.football.led == "off" %}selected{% endif %}>Off</option>
-            </select>
-          </label>
-          <p class="note">Scores from ESPN.</p>
-        </section>
-
-        <section data-for="history">
-          <h2>📜 This day in history</h2>
-{{ theme_picker("history") }}
-          <p class="note" style="margin-top:0">Something that happened on today's date: one of the events Wikipedia's editors pick for the day, with how long ago it was.</p>
-          <label class="field">
-            <span>A new one every</span>
-            <select name="history_interval">
-              {% for m in history_intervals %}<option value="{{ m }}" {% if s.history.interval == m %}selected{% endif %}>{{ m }} minute{{ "s" if m > 1 }}</option>{% endfor %}
-            </select>
-          </label>
-          <p class="note">From Wikipedia's "On this day".</p>
-        </section>
-
-        <section data-for="clock">
-          <h2>⏰ Clock</h2>
-{{ theme_picker("clock") }}
-          <input type="hidden" name="clock_shown" value="1">
-          <p class="note" style="margin-top:0">The time in big digits, for a bedroom or the night. To have it show by itself at night, add a moment in General → Schedule.</p>
-          <label class="field">
-            <span>Face</span>
-            <select name="clock_face">
-              <option value="digits" {% if s.clock.face == "digits" %}selected{% endif %}>Digits: big, with a bar for the minute</option>
-              <option value="words" {% if s.clock.face == "words" %}selected{% endif %}>Words: "almost half past one", with the sun or moon</option>
-              <option value="weather" {% if s.clock.face == "weather" %}selected{% endif %}>Weather: the time with today's weather (at the board's location)</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Hours (digits)</span>
-            <select name="clock_hours">
-              <option value="24" {% if s.clock.hours == 24 %}selected{% endif %}>24-hour (21:30)</option>
-              <option value="12" {% if s.clock.hours == 12 %}selected{% endif %}>12-hour (9:30 pm)</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Brightness</span>
-            <select name="clock_brightness">
-              {% for b in clock_brightness %}<option value="{{ b }}" {% if s.clock.brightness == b %}selected{% endif %}>{{ "Full" if b == 100 else b ~ "%" }}</option>{% endfor %}
-            </select>
-          </label>
-          <label class="option" style="margin-top:8px"><input type="checkbox" name="clock_date" value="1" {% if s.clock.date %}checked{% endif %}> Show the date</label>
-          <p class="note">Only the clock dims the screen; the other displays stay at full brightness.</p>
-        </section>
-
-        <section data-for="cycling">
-          <h2>🚴 Cycling</h2>
-{{ theme_picker("cycling") }}
-          <p class="note" style="margin-top:0">The men's UCI WorldTour and the World Championships. Between races: the next one with a countdown, and the ones after it. During a stage race: today's stage and the overall standings. For two days after a race: its result.</p>
-          <label class="field">
-            <span>LED</span>
-            <select name="cycling_led">
-              <option value="jersey" {% if s.cycling.led == "jersey" %}selected{% endif %}>The leader's jersey colour during a stage race</option>
-              <option value="off" {% if s.cycling.led == "off" %}selected{% endif %}>Off</option>
-            </select>
-          </label>
-          <p class="note">From Wikipedia, so results arrive when its editors add them: usually soon after the finish, sometimes later.</p>
-        </section>
-
-        <section data-for="f1">
-          <h2>🏎️ Formula 1</h2>
-{{ theme_picker("f1") }}
-          <p class="note" style="margin-top:0">The next race weekend: every session in UK time and a countdown to the next one ("Live now" while it's on, with the LED green). For two days after a race, its result instead.</p>
-          <label class="field">
-            <span>Standings</span>
-            <select name="f1_standings">
-              <option value="drivers" {% if s.f1.standings == "drivers" %}selected{% endif %}>Drivers</option>
-              <option value="teams" {% if s.f1.standings == "teams" %}selected{% endif %}>Teams</option>
-            </select>
-          </label>
-          <p class="note">From Jolpica (the Ergast F1 data). To have it come on for the race, tick it in General → Schedule.</p>
-        </section>
-
-        <section data-for="invest">
-          <h2>📈 Investments</h2>
-{{ theme_picker("invest") }}
-          <p class="note" style="margin-top:0">Your Trading 212 account (Invest or Stocks ISA): what it's worth, its return, today's change and the biggest holdings.</p>
-          {% if is_owner %}
-          <input type="hidden" name="invest_shown" value="1">
-          <p class="hint">In Trading 212, open Settings › API and generate a key. Give it <b>only</b> the Account data and Portfolio permissions (so it can't place orders or move money) and, if you can, limit it to this server's IP address. Paste the key and its secret here (an older key on its own, like the "Authorization" string Homepage's Trading 212 widget uses, works too: leave the secret blank). They're stored encrypted, never shown again, and deleted if you remove the board or hand it to someone else. Only you, the owner, see this.</p>
-          <div class="row">
-            <label class="field">
-              <span>API key</span>
-              <input type="password" name="invest_key" value="" autocomplete="off"
-                     placeholder="{{ '••••' + invest_key_hint + ' (leave blank to keep)' if invest_key_hint else 'Paste the API key' }}">
-            </label>
-            <label class="field">
-              <span>API secret</span>
-              <input type="password" name="invest_secret" value="" autocomplete="off"
-                     placeholder="{{ '•••••••• (leave blank to keep)' if s.invest.secret else 'Paste the secret (if it has one)' }}">
-            </label>
-          </div>
-          <div class="row">
-            <label class="field">
-              <span>Account</span>
-              <select name="invest_env">
-                <option value="live" {% if s.invest.env == "live" %}selected{% endif %}>Real money</option>
-                <option value="demo" {% if s.invest.env == "demo" %}selected{% endif %}>Practice (demo)</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>LED</span>
-              <select name="invest_led">
-                <option value="today" {% if s.invest.led == "today" %}selected{% endif %}>Green up today, red down</option>
-                <option value="off" {% if s.invest.led == "off" %}selected{% endif %}>Off</option>
-              </select>
-            </label>
-          </div>
-          <label class="option"><input type="checkbox" name="invest_hide" value="1" {% if s.invest.hide %}checked{% endif %}> Hide amounts (percentages only), for a board others can see</label>
-          {% if invest_ready %}<label class="option"><input type="checkbox" name="invest_remove" value="1"> Delete the stored key</label>{% endif %}
-          {% else %}
-          <p class="hint">{{ "Connected to Trading 212." if invest_ready else "Not connected yet." }} Only the board's owner can add or change the Trading 212 key.</p>
-          {% endif %}
-          <p class="note">Updated every minute while it's on the screen. "Today" is the change since the first look of the day, so deposits and trades don't count. Not financial advice.</p>
-        </section>
-
-        <section data-for="running" id="running">
-          <h2>🏃 Running</h2>
-{{ theme_picker("running") }}
-          <p class="note" style="margin-top:0">Your runs from Garmin Connect (road, trail and treadmill): distance, moving time, average pace and number of runs this week (from Monday), this month and this year.</p>
-          {% if is_owner %}
-          <input type="hidden" name="running_shown" value="1">
-          <p class="hint">In Garmin Connect on the web, open Settings › Personal API Key, create a key and paste it here. It's read-only, stored encrypted, never shown again, and deleted if you remove the board or hand it to someone else. Only you, the owner, see this. Garmin's keys expire (after up to a year): paste the new one when you make it.</p>
-          <label class="field">
-            <span>Personal API key</span>
-            <input type="password" name="running_key" value="" autocomplete="off"
-                   placeholder="{{ '••••' + garmin_key_hint + ' (leave blank to keep)' if garmin_key_hint else 'Paste the API key' }}">
-          </label>
-          {% if garmin_ready %}<label class="option"><input type="checkbox" name="running_remove" value="1"> Delete the stored key</label>{% endif %}
-          {% else %}
-          <p class="hint">{{ "Connected to Garmin Connect." if garmin_ready else "Not connected yet." }} Only the board's owner can add or change the Garmin key.</p>
-          {% endif %}
-          <p class="note">Updated every 15 minutes while it's on the screen.</p>
-        </section>
-
-        <section data-for="riddle">
-          <h2>🧩 Riddle of the day</h2>
-{{ theme_picker("riddle") }}
-          <p class="note" style="margin-top:0">A classic riddle, a new one each day. On the board, hold BOOT for the answer, and hold it again for another riddle.</p>
-        </section>
-
-        <section data-for="photo">
-          <h2>🖼️ Photo</h2>
-          {% if not immich_ready %}
-            <p class="hint">Connect your Immich server: its address and an API key (Immich › Account Settings › API Keys). Videos are skipped.</p>
-          {% elif albums is none %}
-            <p class="msg err">Can't reach Immich, or it rejected the API key.</p>
-          {% else %}
-            <p class="hint">From your Immich library. Videos are skipped.</p>
-          {% endif %}
-          <div class="row">
-            <label class="field">
-              <span>Immich address</span>
-              <input type="text" name="immich_url" value="{{ s.photo.immich_url }}" placeholder="https://photos.example.com" autocomplete="off" spellcheck="false">
-            </label>
-            <label class="field">
-              <span>API key</span>
-              <input type="password" name="immich_key" value="" autocomplete="off"
-                     placeholder="{{ '••••' + immich_key_hint + ' (leave blank to keep)' if immich_key_hint else 'Paste the API key' }}">
-            </label>
-          </div>
-          <fieldset style="margin-bottom:14px">
-            <legend>Photos from</legend>
-            {% for key, label in photo_sources.items() %}
-              <label class="option">
-                <input type="radio" name="photo_source" value="{{ key }}" {% if key == s.photo.source %}checked{% endif %}>
-                <span class="title">{{ label }}</span>
-              </label>
-            {% endfor %}
-          </fieldset>
-          <label class="field album-pick">
-            <span>Album</span>
-            <select name="photo_album">
-              <option value="">Choose an album</option>
-              {% for id, label in (albums or []) %}
-                <option value="{{ id }}" {% if id == s.photo.album_id %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label class="field">
-            <span>New photo every</span>
-            <select name="photo_interval">
-              {% for secs, label in photo_intervals.items() %}
-                <option value="{{ secs }}" {% if secs == s.photo.interval %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <p class="note">Also a new photo each time the screen comes on. On the board, hold BOOT for a second to skip to the next photo. The LED stays off on this display.</p>
-        </section>
+        </div>
+        <p class="sr-only" id="disp-moved" aria-live="polite"></p>
       </div>
 
       <div class="tab-panel" id="tab-general" role="tabpanel" aria-labelledby="tabbtn-general">
@@ -1078,7 +523,7 @@
     })();
     // Tabs: Configuration first; the last tab used is remembered (so it
     // stays open after saving). Opening Screenshot asks for a fresh one.
-    // Note and Screenshot have no "Update board" button.
+    // Note, Flight and Screenshot have no "Update board" button.
     (() => {
       const buttons = [...document.querySelectorAll('.tabs [role=tab]')];
       const form = document.getElementById('settings-form');
@@ -1090,7 +535,7 @@
           b.tabIndex = on ? 0 : -1;
           document.getElementById('tab-' + b.dataset.tab).classList.toggle('active', on);
         });
-        form.classList.toggle('no-save', name === 'shot' || name === 'note');
+        form.classList.toggle('no-save', name === 'shot' || name === 'note' || name === 'flight');
         try { sessionStorage.setItem('tab', name); } catch (e) {}
         if (name === 'shot' && !shotRequested && window.previewRefresh) {
           shotRequested = true;
@@ -1121,6 +566,95 @@
       if (new URLSearchParams(location.search).has('flight')) start = 'flight';
       if (!document.getElementById('tab-' + start)) start = 'config';
       select(start);
+    })();
+  </script>
+  <script>
+    // Displays: drag a card by its handle (or use the arrow keys on it) to
+    // change the order; it's saved with "Update board". The dragged card
+    // stays where it is in the page and its neighbours hop over it, so the
+    // handle keeps the touch. Which settings are open is remembered.
+    (() => {
+      const list = document.getElementById('disp-list');
+      const said = document.getElementById('disp-moved');
+      const cards = () => [...list.children];
+      const tell = card => { said.textContent = card.dataset.name + ', ' + (cards().indexOf(card) + 1) + ' of ' + list.children.length; };
+      let card = null, pointer = 0, grab = 0, frame = 0;
+
+      // Cards shrink to a line each while sorting: scroll to keep this one
+      // under the finger, and where it was dropped afterwards.
+      function fold(on) {
+        let top = card.getBoundingClientRect().top;
+        list.classList.toggle('sorting', on);
+        if (on) { grab = card.offsetHeight / 2; top = pointer - grab; }
+        window.scrollBy(0, card.getBoundingClientRect().top - top);
+      }
+      function place() {
+        card.style.transform = '';
+        let box = card.getBoundingClientRect();
+        for (;;) {
+          const top = pointer - grab, prev = card.previousElementSibling, next = card.nextElementSibling;
+          if (prev && top < prev.getBoundingClientRect().top + prev.offsetHeight / 2) list.insertBefore(prev, next);
+          else if (next && top + box.height > next.getBoundingClientRect().top + next.offsetHeight / 2) list.insertBefore(next, card);
+          else break;
+          box = card.getBoundingClientRect();
+        }
+        card.style.transform = 'translateY(' + (pointer - grab - box.top) + 'px)';
+      }
+      // Near the top or bottom of the window, scroll.
+      function tick() {
+        const edge = 80, low = window.innerHeight - edge;
+        const by = pointer < edge ? pointer - edge : pointer > low ? pointer - low : 0;
+        if (by) { window.scrollBy(0, Math.max(-14, Math.min(14, by / 4))); place(); }
+        frame = requestAnimationFrame(tick);
+      }
+      function drop() {
+        if (!card) return;
+        cancelAnimationFrame(frame);
+        card.style.transform = '';
+        card.classList.remove('dragging');
+        fold(false);
+        tell(card);
+        card = null;
+      }
+      list.querySelectorAll('.grip').forEach(grip => {
+        const own = grip.closest('.disp');
+        grip.addEventListener('pointerdown', e => {
+          if (e.button || card) return;
+          e.preventDefault();
+          grip.focus({preventScroll: true});
+          grip.setPointerCapture(e.pointerId);
+          card = own;
+          pointer = e.clientY;
+          fold(true);
+          card.classList.add('dragging');
+          place();
+          frame = requestAnimationFrame(tick);
+        });
+        grip.addEventListener('pointermove', e => { if (card === own) { pointer = e.clientY; place(); } });
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => grip.addEventListener(type, () => { if (card === own) drop(); }));
+        grip.addEventListener('keydown', e => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          if (card) return;
+          const up = e.key === 'ArrowUp', other = up ? own.previousElementSibling : own.nextElementSibling;
+          if (!other) return;
+          list.insertBefore(other, up ? own.nextElementSibling : own);
+          own.scrollIntoView({block: 'nearest'});
+          tell(own);
+        });
+      });
+
+      const key = 'open:{{ base }}';
+      const panels = [...list.querySelectorAll('.disp-settings')];
+      try {
+        const open = JSON.parse(sessionStorage.getItem(key) || '[]');
+        panels.forEach(p => { if (open.includes(p.dataset.for)) p.open = true; });
+      } catch (e) {}
+      {% if not errors %}
+      panels.forEach(p => p.addEventListener('toggle', () => {
+        try { sessionStorage.setItem(key, JSON.stringify(panels.filter(q => q.open).map(q => q.dataset.for))); } catch (e) {}
+      }));
+      {% endif %}
     })();
   </script>
   <script>

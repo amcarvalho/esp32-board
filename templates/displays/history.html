@@ -1,0 +1,8 @@
+<p class="note" style="margin-top:0">Something that happened on today's date: one of the events Wikipedia's editors pick for the day, with how long ago it was.</p>
+<label class="field">
+  <span>A new one every</span>
+  <select name="history_interval">
+    {% for m in history_intervals %}<option value="{{ m }}" {% if s.history.interval == m %}selected{% endif %}>{{ m }} minute{{ "s" if m > 1 }}</option>{% endfor %}
+  </select>
+</label>
+<p class="note">From Wikipedia's "On this day".</p>

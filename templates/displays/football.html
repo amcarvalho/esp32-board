@@ -1,0 +1,24 @@
+<input type="hidden" name="football_shown" value="1">
+<p class="note" style="margin-top:0">Shows each team's next match. While one is playing, its live score instead (and the result for a couple of hours after).</p>
+{% for i in range(max_teams) %}
+  {% set t = s.football.teams[i] if i < s.football.teams|length else none %}
+  <div class="team-pick">
+    <span class="field-label">{{ "Team" if i == 0 else "Second team (optional)" }}</span>
+    <div class="station-current">
+      <span class="station-name">{% if t %}<span class="team-swatch" style="background:{{ t.colour or '#888' }}"></span>{{ t.name }} <span class="mono note">{{ t.abbr }}</span>{% else %}<span class="note">No team chosen</span>{% endif %}</span>
+      <button type="button" class="linkbtn station-clear" {% if not t %}hidden{% endif %}>Clear</button>
+    </div>
+    <input type="hidden" name="team{{ i }}" value="{{ t.id if t else '' }}">
+    <input type="search" class="station-search" placeholder="Type a team name" autocomplete="off" spellcheck="false"
+           aria-label="Search for a team">
+    <ul class="station-results" role="listbox" hidden></ul>
+  </div>
+{% endfor %}
+<label class="field">
+  <span>LED</span>
+  <select name="football_led">
+    <option value="result" {% if s.football.led == "result" %}selected{% endif %}>While playing: green winning, amber drawing, red losing</option>
+    <option value="off" {% if s.football.led == "off" %}selected{% endif %}>Off</option>
+  </select>
+</label>
+<p class="note">Scores from ESPN.</p>

@@ -1,0 +1,40 @@
+<input type="hidden" name="bins_shown" value="1">
+{% if bins_preview["items"] %}
+  <p class="msg ok">Next: {{ bins_preview.title }}{% if bins_preview.title != bins_preview.date %} ({{ bins_preview.date }}){% endif %}:
+    {{ bins_preview["items"] | map(attribute="name") | join(" + ") }}. {{ bins_preview.next }}.</p>
+{% endif %}
+<p class="field-label">Your bins</p>
+<p class="hint">For each bin: how often it's collected and the date of any collection; the board works out the rest.</p>
+{% for i in range(max_bins) %}
+  {% set c = s.bins.collections[i] if i < s.bins.collections|length else none %}
+  {% set folded = not c and i > s.bins.collections|length %}
+  {% if folded %}<details class="more"><summary>+ Add another bin</summary>{% endif %}
+  <div class="bin-row">
+    <label class="field"><span>Bin</span>
+      <input type="text" name="bin{{ i }}_name" value="{{ c.name if c else '' }}" maxlength="24" placeholder="e.g. Recycling"></label>
+    <label class="field"><span>Colour</span>
+      <select name="bin{{ i }}_colour">
+        {% for key, (label, screen, led) in bin_colours.items() %}
+          <option value="{{ key }}" {% if c and c.colour == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select></label>
+    <label class="field"><span>Collected</span>
+      <select name="bin{{ i }}_every">
+        {% for n, label in ((1, "Every week"), (2, "Every 2 weeks"), (3, "Every 3 weeks"), (4, "Every 4 weeks")) %}
+          <option value="{{ n }}" {% if (c and c.every == n) or (not c and n == 1) %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select></label>
+    <label class="field"><span>A collection on</span>
+      <input type="date" name="bin{{ i }}_next" value="{{ c.next if c else '' }}"></label>
+  </div>
+  {% if folded %}</details>{% endif %}
+{% endfor %}
+
+<p class="hint" style="margin-top:14px">To have Bin day show by itself at set times (say Mondays 17:00–22:00), add a moment in General → Schedule.</p>
+<label class="field" style="margin-top:14px">
+  <span>LED</span>
+  <select name="bins_led">
+    <option value="colour" {% if s.bins.led == "colour" %}selected{% endif %}>The colour of the bin going out</option>
+    <option value="off" {% if s.bins.led == "off" %}selected{% endif %}>Off</option>
+  </select>
+</label>

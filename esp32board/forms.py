@@ -11,7 +11,7 @@ from . import bins as bins_mod
 from . import countdown, football, history, rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
-from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, ROTATE_EVERY, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS
+from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, ROTATE_EVERY, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS, full_order
 from .weather import describe_location, geocode
 
 def _parse_form(form, current, allow_private=False, owner=True):
@@ -25,8 +25,11 @@ def _parse_form(form, current, allow_private=False, owner=True):
         s["mode"] = mode
     else:
         errors.append("Pick a display.")
+    if "display_order" in form:  # every display, as dragged on the page
+        s["general"]["order"] = full_order(form.getlist("display_order"))
+        s["general"]["displays"] = [m for m in s["general"]["order"] if m in s["general"]["displays"]]
     if "displays_shown" in form:  # the rotation tick boxes were on the page
-        chosen = [m for m in MODES if m in form.getlist("displays")]
+        chosen = [m for m in s["general"]["order"] if m in form.getlist("displays")]
         if not chosen:
             errors.append("Tick at least one display for the rotation.")
         else:

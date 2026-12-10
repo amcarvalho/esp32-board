@@ -1,0 +1,9 @@
+<p class="note" style="margin-top:0">The men's UCI WorldTour and the World Championships. Between races: the next one with a countdown, and the ones after it. During a stage race: today's stage and the overall standings. For two days after a race: its result.</p>
+<label class="field">
+  <span>LED</span>
+  <select name="cycling_led">
+    <option value="jersey" {% if s.cycling.led == "jersey" %}selected{% endif %}>The leader's jersey colour during a stage race</option>
+    <option value="off" {% if s.cycling.led == "off" %}selected{% endif %}>Off</option>
+  </select>
+</label>
+<p class="note">From Wikipedia, so results arrive when its editors add them: usually soon after the finish, sometimes later.</p>

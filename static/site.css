@@ -44,7 +44,7 @@ input[type=radio] { accent-color: var(--accent); width: 20px; height: 20px; marg
 .title { font-weight: 600; }
 .desc { color: var(--dim); font-size: .875rem; }
 .current {
-  margin-left: auto; font-size: .75rem; font-weight: 600; color: var(--accent);
+  font-size: .7rem; font-weight: 600; color: var(--accent);
   border: 1px solid currentColor; border-radius: 999px; padding: 2px 8px; white-space: nowrap;
 }
 
@@ -73,11 +73,6 @@ button:hover { filter: brightness(1.08); }
 .msg.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
 .msg.err { background: color-mix(in srgb, var(--err) 14%, transparent); color: var(--err); }
 .msg ul { margin: 0; padding-left: 18px; }
-/* Only the selected display's settings are shown. They're hidden, not
-   removed, so they still submit unchanged. After an error, show all. */
-section[data-for] { display: none; }
-form.show-all section[data-for] { display: block; }
-
 /* Schedule fields only when "On a schedule" is picked. */
 .schedule { display: none; margin-top: 14px; }
 form:has(input[name=screen][value=schedule]:checked) .schedule,
@@ -114,9 +109,51 @@ form:has(input[name=tube_layout][value="1"]:checked) .tube-lines { grid-template
 .album-pick { display: none; }
 form:has(input[name=photo_source][value=album]:checked) .album-pick,
 form.show-all .album-pick { display: grid; }
-/* Display rows: the option, plus an "In rotation" tick box. */
-.mode-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: stretch; }
-.mode-row:has(.rot input:not(:checked)) label.option { opacity: .55; }
+/* Displays: a card each (drag handle, what it is, "In rotation") with its
+   settings folded below. Folded settings still submit unchanged. */
+.disp-title { margin-top: 4px; }
+.disp-list { display: grid; gap: 10px; margin: 0 0 16px; }
+.disp { background: var(--card); border: 1px solid var(--border); border-radius: 14px; min-width: 0; }
+.disp:has(input[name=mode]:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.disp:has(input[name=mode]:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.disp-head { display: flex; align-items: stretch; gap: 6px; padding: 10px 12px 4px 2px; }
+.disp-head .rot { align-items: center; }
+.disp-head .rot span { width: 70px; height: 40px; border-radius: 10px; font-size: .74rem; }
+.disp-pick .desc { display: inline-block; line-height: 1.3; }
+.disp-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.disp-pick input, .disp-pick .icon { flex: none; }
+.disp:has(.rot input:not(:checked)) .disp-pick { opacity: .55; }
+.grip {
+  width: 30px; flex: none; padding: 0; border-radius: 8px; background: none; color: var(--dim);
+  display: grid; place-items: center; cursor: grab; touch-action: none;
+}
+.grip:hover { color: var(--text); filter: none; }
+.grip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.grip-icon {  /* six dots */
+  display: inline-block; width: 10px; height: 16px; vertical-align: -3px;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 2px) 0 0 / 5px 5.33px;
+}
+html:not(.js) .grip { display: none; }
+.disp-settings > summary {
+  list-style: none; cursor: pointer; padding: 4px 14px 10px 34px; color: var(--accent); font-size: .875rem; font-weight: 600;
+}
+.disp-settings > summary::-webkit-details-marker { display: none; }
+.disp-settings > summary::after {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 8px; vertical-align: 2px;
+  border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.disp-settings[open] > summary::after { transform: rotate(-135deg); vertical-align: -1px; }
+.disp-settings > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 12px; }
+.disp-body { border-top: 1px solid var(--border); padding: 16px 18px 18px; }
+.disp-list.sorting { user-select: none; -webkit-user-select: none; overflow-anchor: none; }
+.disp-list.sorting .disp-settings { display: none; }
+.disp-list.sorting .desc, .disp-list.sorting br { display: none; }
+.disp-list.sorting .disp-head { padding-bottom: 10px; }
+.disp.dragging { position: relative; z-index: 2; box-shadow: 0 10px 28px rgba(0, 0, 0, .35); }
+.disp.dragging .grip { cursor: grabbing; color: var(--accent); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The page is long with settings open, so saving stays in reach. */
+#settings-form > button[type=submit] { position: sticky; bottom: 12px; z-index: 3; box-shadow: 0 0 0 12px var(--bg); }
 label.rot { position: relative; cursor: pointer; display: flex; }
 label.rot input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 label.rot span {
@@ -291,7 +328,7 @@ button.small.danger-small:hover { background: var(--err); color: #fff; filter: n
 .note-current button { flex: none; }
 
 /* Dark / light screen choice, drawn like the board's own screens. */
-.theme-pick { display: flex; align-items: center; gap: 8px; margin: -4px 0 14px; }
+.theme-pick { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; }
 .theme-pick .field-label { margin: 0 6px 0 0; }
 .theme-opt input { position: absolute; opacity: 0; }
 .theme-opt span { display: inline-block; padding: 5px 14px; border-radius: 8px; border: 2px solid var(--border); font-size: .85rem; font-weight: 600; cursor: pointer; }
