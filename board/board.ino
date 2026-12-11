@@ -217,7 +217,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_CYCLING, MODE_F1, MODE_INVEST, MODE_RUNNING, MODE_FLIGHT, MODE_HISTORY, MODE_RIDDLE, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_CYCLING, MODE_F1, MODE_INVEST, MODE_RUNNING, MODE_FLIGHT, MODE_HISTORY, MODE_RIDDLE, MODE_GAME, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -363,6 +363,17 @@ String cyclingKey;              // what's on screen, to redraw only on change
 
 // ---- F1 ----
 String f1Key;                   // what's on screen, to redraw only on change
+
+// ---- reaction game (game.ino) ----
+// Off: the display shows as usual. Start: BOOT still held from starting
+// it. Wait: for green. Go: green, timing. Pause: a go's time or "Too soon".
+// Done: the average.
+enum GameState { GAME_OFF, GAME_START, GAME_WAIT, GAME_GO, GAME_PAUSE, GAME_DONE };
+GameState gameState = GAME_OFF;
+const int GAME_MAX_ROUNDS = 10;
+int gameRounds = 5;             // from the server
+int gameBest = 0, gameFastest = 0;  // the board's best average and go (ms; 0: none)
+String gameKey;                 // idle screen drawn for this
 
 // ---- riddle ----
 String riddleKey;               // what's on screen, to redraw only on change
@@ -616,6 +627,12 @@ void setup() {
 void loop() {
   unsigned long now = millis();
 
+  if (gameState != GAME_OFF) {  // a game on: nothing else until it ends
+    gameLoop(now);
+    delay(1);  // lets Wi-Fi and the idle task run; BOOT is read every ~1 ms
+    return;
+  }
+
   checkButton(now);
 
   // On the public address: every 10 minutes, see if home is reachable again.
@@ -770,6 +787,11 @@ void doubleClick(unsigned long now) {
 void longPress(unsigned long now) {
   if (!screenOn) {
     wake();
+    return;
+  }
+  if (currentMode == MODE_GAME) {  // played on the board: no server needed
+    if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
+    startGame();
     return;
   }
   const char *mode, *status;

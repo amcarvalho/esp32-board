@@ -59,7 +59,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   version, run the tests.
 - **One gunicorn worker only** (threads are fine): state such as the
   current photo, caches, the latest screenshot, the board's last
-  check-in, dismissed moments, auto-rotate positions, the last football scores sent, the football table or match stats on show, whether a riddle's answer is showing the day's first look at a Trading 212 account, Garmin access tokens and flight searches and statuses live in memory. Shared dicts are mutated in place; keep it
+  check-in, dismissed moments, auto-rotate positions, the last football scores sent, the football table or match stats on show, whether a riddle's answer is showing, the day's first look at a Trading 212 account, Garmin access tokens and flight searches and statuses live in memory. Shared dicts are mutated in place; keep it
   that way.
 - **No outside calls while the screen is off** (exceptions: favourite
   teams' fixtures and, with the F1 race moment ticked, the F1 calendar, each
@@ -121,6 +121,10 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   `_tr` fonts are ASCII only, so use `_tf` for `°` or `·`.
 - Memory: about 200 KB is free after the screen buffers. Avoid more
   full-screen buffers.
+- **While a reaction game is on, `loop()` runs only `gameLoop()`** (game.ino):
+  no check-ins, auto-rotate or `checkButton()`. Anything that must keep
+  working during a game goes there; `endGame()` hands BOOT back without the
+  ending press counting.
 - **Updates must be able to check in.** A new firmware that can't make a
   successful `/api/board/display` call within 5 minutes is rolled back;
   keep `otaCheckedIn()` on that path. `board/build_opt.h` (`-DUPDATE_SIGN`)

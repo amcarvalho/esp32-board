@@ -16,7 +16,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, air, bins, clock, flight, garmin, invest, iss, sky, boards, clockface, countdown, cycling, f1, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
+from . import accounts, air, bins, clock, flight, garmin, invest, iss, sky, boards, clockface, countdown, cycling, f1, game, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -351,6 +351,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         s=settings,
         modes={m: MODES[m] for m in settings["general"]["order"]},
         themed=THEMED,
+        game_rounds=game.ROUNDS,
         lines=LINES,
         max_lines=MAX_TUBE_LINES,
         stop_name=get_stop_name(settings["bus"]["stop_id"]),
@@ -900,6 +901,10 @@ def api_display():
         found = flight.get_flight(board_id, tracked) if tracked else {"items": [], "note": "No flight to follow"}
         body["led"] = flight.flight_led(found)
         body.update(found)
+    elif settings["mode"] == "game":
+        # Also "title", "rounds", "best" and "fastest" (ms, 0 = none yet).
+        body.update(game.get_game(settings))
+        body["led"] = "off"
     elif settings["mode"] == "riddle":
         # Also "title" and "hint"; items[0]["answer"] once BOOT was held.
         body.update(riddle.get_riddle(board_id))
@@ -974,6 +979,17 @@ def api_next_mode():
     settings["mode"] = new
     save_settings(g.board_id, settings)
     return jsonify({"mode": new})
+
+
+@app.route("/api/board/game", methods=["POST"])
+@board_api
+def api_game():
+    """A finished reaction game: ?avg=&fastest= in ms. Keeps the board's
+    best of each."""
+    done = game.record(g.board_id, request.args.get("avg"), request.args.get("fastest"))
+    if done is None:
+        return jsonify({"error": "bad times"}), 400
+    return jsonify(done)
 
 
 @app.route("/api/board/rotate", methods=["POST"])

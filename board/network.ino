@@ -223,6 +223,7 @@ void fetchAndDisplay() {
   else if (modeName == "cycling") mode = MODE_CYCLING;
   else if (modeName == "f1") mode = MODE_F1;
   else if (modeName == "riddle") mode = MODE_RIDDLE;
+  else if (modeName == "game") mode = MODE_GAME;
 
   // Dark or light screen (older servers don't say: each display's usual look).
   String themeName = doc["theme"] | "";
@@ -260,6 +261,7 @@ void fetchAndDisplay() {
     cyclingKey = "";
     f1Key = "";
     riddleKey = "";
+    gameKey = "";
   }
 
   JsonArray items = doc["items"].as<JsonArray>();
@@ -288,6 +290,7 @@ void fetchAndDisplay() {
   else if (mode == MODE_HISTORY) showHistory(items, doc["title"] | "", doc["note"] | "");
   else if (mode == MODE_CYCLING) showCycling(doc.as<JsonObject>());
   else if (mode == MODE_F1) showF1(doc.as<JsonObject>());
+  else if (mode == MODE_GAME) showGame(doc.as<JsonObject>());
   else if (mode == MODE_RIDDLE) showRiddle(items, doc["title"] | "", doc["hint"] | "");
   else if (mode == MODE_CLOCK) showClock(doc["hours"] | 24, doc["date"] | true, doc["face"] | "digits",
                                          doc["quip"] | "", doc["sunrise"] | "", doc["sunset"] | "",

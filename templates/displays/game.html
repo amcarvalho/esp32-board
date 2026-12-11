@@ -1,0 +1,7 @@
+<p class="note" style="margin-top:0">On the board, hold BOOT to play: when the screen turns green, press BOOT as fast as you can. {{ game_rounds }} goes, then your average. Pressing before green doesn't count, and that go is played again. Elsewhere a press still moves to the next display.</p>
+{% if s.game.best %}
+  <p class="msg ok">This board's best: {{ s.game.best }} ms on average, and {{ s.game.fastest }} ms for a single go.</p>
+  <label class="option"><input type="checkbox" name="game_reset" value="1"> Reset the best times</label>
+{% else %}
+  <p class="hint">No games played on this board yet.</p>
+{% endif %}

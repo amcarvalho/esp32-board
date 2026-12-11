@@ -98,6 +98,11 @@ MODES = {
         "icon": "🧩",
         "desc": "A riddle a day; hold BOOT for the answer",
     },
+    "game": {
+        "name": "Reaction game",
+        "icon": "🎯",
+        "desc": "How fast are you? Hold BOOT to play",
+    },
     "clock": {
         "name": "Clock",
         "icon": "⏰",
@@ -153,7 +158,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
 THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "cycling", "f1", "invest", "running",
-          "history", "riddle", "clock")
+          "history", "riddle", "game", "clock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -320,6 +325,13 @@ DEFAULT_SETTINGS = {
     "riddle": {
         "theme": "light",
     },
+    "game": {
+        # The board's best average over game.ROUNDS goes and its fastest
+        # single go, in ms (0: none yet). The board sends them after a game.
+        "best": 0,
+        "fastest": 0,
+        "theme": "dark",
+    },
     "sky": {
         # For the weather display's place. Directions you can see (each
         # covers 45°), and whether high overhead counts too (60°+).
@@ -444,6 +456,9 @@ def normalize(saved):
             settings["clock"]["hours"] = 24
         if settings["clock"]["brightness"] not in CLOCK_BRIGHTNESS:
             settings["clock"]["brightness"] = 100
+        for key in ("best", "fastest"):
+            if not 0 <= settings["game"][key] <= 2000:
+                settings["game"][key] = 0
         for mode in THEMED:
             if settings[mode]["theme"] not in THEMES:
                 settings[mode]["theme"] = DEFAULT_SETTINGS[mode]["theme"]
