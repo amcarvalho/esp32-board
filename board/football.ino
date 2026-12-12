@@ -115,8 +115,8 @@ void showFootball(JsonArray items, const String &layout, const String &note, int
     String st = m["status"] | "";
     if (st == "live" || st == "result") footballLive = true;
   }
-  if (key == footballKey) return;  // already on screen
-  footballKey = key;
+  if (key == screenKey) return;  // already on screen
+  screenKey = key;
   footballTable = footballStats = false;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
@@ -154,8 +154,8 @@ void showFootballStats(JsonObject doc) {
   footballStats = true;
   footballTable = false;
   footballLive = true;
-  if (key == footballKey) return;
-  footballKey = key;
+  if (key == screenKey) return;
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   JsonObject st = doc["stats"];
@@ -229,8 +229,8 @@ void showFootballTable(JsonObject doc) {
   key += String(doc["title"] | "") + String(doc["page"] | "") + String(doc["note"] | "");
   footballTable = true;
   footballStats = false;
-  if (key == footballKey) return;
-  footballKey = key;
+  if (key == screenKey) return;
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   const int colW = SCREEN_WIDTH / 2, headH = 18;

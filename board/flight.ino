@@ -50,8 +50,8 @@ void showFlight(JsonObject doc) {
     weatherTitle = title;  // the bottom row: "Flight TP1336 · Update in 9s"
     lastSecondShown = -1;
   }
-  if (key == flightKey) return;
-  flightKey = key;
+  if (key == screenKey) return;
+  screenKey = key;
 
   skyPalette(false);
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, K_BG);

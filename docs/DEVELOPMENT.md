@@ -45,7 +45,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/limits.py` | In-memory rate limits for the public endpoints (sign-in, pairing, registering) |
 | `esp32board/health.py` | Board health (`X-Board-Health`) and the offline-alert thread (started by `main.py`) |
 | `esp32board/settings.py` | Displays (`MODES`), lines, `DEFAULT_SETTINGS`, loading/saving and migrations |
-| `esp32board/forms.py` | Parsing and validating the settings form |
+| `esp32board/forms.py` | Parsing and validating the settings form: one function per part of the page (`_PARTS`) |
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
 | `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
 | `esp32board/bins.py` | Bin day: next collections |
@@ -781,15 +781,19 @@ a new `ota_key.h`. To make a signed build by hand:
 
 1. **Server:** add it to `MODES` and its defaults to `DEFAULT_SETTINGS`
    (`settings.py`), write a module that returns its items and LED colour,
-   add a branch in `display()` (`app.py`) and form parsing in
-   `_parse_form()` (`forms.py`).
+   add a `_reply_<mode>()` to `_REPLIES` (`app.py`: it adds the display's
+   fields and `led` to the reply), and a function for its form fields to
+   `_PARTS` (`forms.py`: each part reads its fields and appends problems
+   to `errors`; they run in page order).
 2. **Settings page:** add `templates/displays/<mode>.html` with its fields
    (the page includes one per display, folded under its card). The card, its
    place in the order, the rotation box and the dark/light choice (modes in
    `THEMED`) come by themselves.
 3. **Firmware:** add a `Mode` value (`board.ino`), map the name in
    `fetchAndDisplay()` (`network.ino`), write `show<Display>()` in a new
-   `<display>.ino` that draws into `gfx` and redraws only on change, and set
+   `<display>.ino` that draws into `gfx` and redraws only on change (build
+   a key with `jsonKey()`, return if it equals `screenKey`, else store it:
+   one `screenKey` serves every display and is cleared on a switch), and set
    its colours in `screenBg()` / `footerColour()` (`drawing.ino`), using
    the palettes `applyTheme()` sets for dark and light. Until the
    firmware knows it, the board shows "needs a firmware update".

@@ -18,8 +18,8 @@ void showWeather(JsonArray items, const String &title) {
     weatherTitle = title;
     lastSecondShown = -1;  // bottom row shows the place name
   }
-  if (key == weatherKey) return;  // nothing changed: don't redraw
-  weatherKey = key;
+  if (key == screenKey) return;  // nothing changed: don't redraw
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, W_BG);
   if (items.size() == 0) {

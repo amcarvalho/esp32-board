@@ -90,8 +90,8 @@ void showSky(JsonObject doc) {
     weatherTitle = place;
     lastSecondShown = -1;
   }
-  if (key == skyKey) return;
-  skyKey = key;
+  if (key == screenKey) return;
+  screenKey = key;
 
   skyPalette(skyRed);
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, K_BG);

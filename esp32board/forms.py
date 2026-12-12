@@ -2,6 +2,7 @@
 
 import copy
 import re
+from collections import namedtuple
 from datetime import datetime
 
 import requests
@@ -15,12 +16,28 @@ from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, ROTATE_EVERY, LINES, MA
 from .game import GAMES
 from .weather import describe_location, geocode
 
+
+# What a form part may need besides the form and the new settings: the
+# settings before (to see what changed), whether private Immich addresses
+# are allowed, and whether the person is the owner.
+Context = namedtuple("Context", "current allow_private owner")
+
+
 def _parse_form(form, current, allow_private=False, owner=True):
-    """Settings from a submitted form, plus a list of problems. Only the
-    owner can change the Trading 212 key."""
+    """Settings from a submitted form, plus a list of problems. Each part
+    of the page has its own function below, run in this order (so the
+    problems are listed in page order). Only the owner can change the
+    Trading 212 and Garmin keys."""
     s = copy.deepcopy(current)
     errors = []
+    ctx = Context(current, allow_private, owner)
+    for part in _PARTS:
+        part(form, s, errors, ctx)
+    return s, errors
 
+
+def _displays(form, s, errors, ctx):
+    """The display showing, the order, and the rotation."""
     mode = form.get("mode", s["mode"])
     if mode in MODES:
         s["mode"] = mode
@@ -38,12 +55,16 @@ def _parse_form(form, current, allow_private=False, owner=True):
             if s["mode"] not in chosen:
                 errors.append(f"The display showing ({MODES[s['mode']]['name']}) must be ticked for the rotation.")
 
+
+def _bus(form, s, errors, ctx):
+    """Bus: the stop (checked with TfL when it changes), LED route and
+    limits."""
     bus = s["bus"]
     stop_id = form.get("stop_id", bus["stop_id"]).strip().upper()
     if not stop_id:
         if s["mode"] == "bus":
             errors.append("Enter a bus stop ID.")
-    elif stop_id != current["bus"]["stop_id"]:
+    elif stop_id != ctx.current["bus"]["stop_id"]:
         exists = stop_exists(stop_id)
         if exists is False:
             errors.append(f"TfL doesn't know a stop with ID {stop_id}.")
@@ -66,6 +87,9 @@ def _parse_form(form, current, allow_private=False, owner=True):
     if bus["amber_within"] < bus["red_within"]:
         errors.append("Amber should be at least as many minutes as red.")
 
+
+def _tube(form, s, errors, ctx):
+    """Tube: 1 or 3 lines and the one the LED follows."""
     tube = s["tube"]
     try:
         layout = int(form.get("tube_layout", tube["layout"]))
@@ -92,11 +116,17 @@ def _parse_form(form, current, allow_private=False, owner=True):
     except ValueError:
         errors.append("Pick which line the LED follows.")
 
+
+def _themes(form, s, errors, ctx):
+    """Each display's dark or light screen."""
     for mode in THEMED:
         theme = form.get(f"{mode}_theme", s[mode]["theme"])
         if theme in THEMES:
             s[mode]["theme"] = theme
 
+
+def _bins(form, s, errors, ctx):
+    """Bin day: the collections and the LED."""
     bins = s["bins"]
     if "bins_shown" in form:
         collections = []
@@ -118,6 +148,10 @@ def _parse_form(form, current, allow_private=False, owner=True):
     if led in ("colour", "off"):
         bins["led"] = led
 
+
+def _train(form, s, errors, ctx):
+    """Trains: the station and calling-at station (checked with National
+    Rail), platform and LED."""
     train = s["train"]
     for key, label in (("crs", "station"), ("to_crs", "calling-at station")):
         name_key = "station" if key == "crs" else "to_station"
@@ -150,6 +184,9 @@ def _parse_form(form, current, allow_private=False, owner=True):
     if s["mode"] == "train" and not train["crs"]:
         errors.append("Choose a station for the train display.")
 
+
+def _football(form, s, errors, ctx):
+    """Football: the teams (checked with ESPN) and the LED."""
     fb = s["football"]
     if "football_shown" in form:
         known = {t["id"]: t for t in fb["teams"]}
@@ -172,6 +209,9 @@ def _parse_form(form, current, allow_private=False, owner=True):
     if s["mode"] == "football" and not fb["teams"]:
         errors.append("Choose a team for the football display.")
 
+
+def _countdown(form, s, errors, ctx):
+    """Countdown: the events and the LED."""
     cd = s["countdown"]
     if "countdown_shown" in form:
         events = []
@@ -193,10 +233,16 @@ def _parse_form(form, current, allow_private=False, owner=True):
     if s["mode"] == "countdown" and "countdown_shown" in form and not cd["events"]:
         errors.append("Add an event for the countdown display.")
 
+
+def _history(form, s, errors, ctx):
+    """History: how often the event changes."""
     interval = form.get("history_interval", "")
     if interval.isdigit() and int(interval) in history.INTERVALS:
         s["history"]["interval"] = int(interval)
 
+
+def _games(form, s, errors, ctx):
+    """Games tab: the games ticked, the screen and resetting bests."""
     if "games_shown" in form:  # the Games tab was on the page
         chosen = [gid for gid in GAMES if gid in form.getlist("games")]
         if chosen:
@@ -208,12 +254,22 @@ def _parse_form(form, current, allow_private=False, owner=True):
         for gid in GAMES:
             if form.get(f"game_reset_{gid}"):
                 s["game"]["scores"][gid] = {"best": -1, "extra": 0}
+
+
+def _cycling(form, s, errors, ctx):
+    """Cycling: the LED."""
     if form.get("cycling_led") in ("jersey", "off"):
         s["cycling"]["led"] = form["cycling_led"]
 
+
+def _f1(form, s, errors, ctx):
+    """Formula 1: drivers' or teams' standings."""
     if form.get("f1_standings") in ("drivers", "teams"):
         s["f1"]["standings"] = form["f1_standings"]
 
+
+def _clock(form, s, errors, ctx):
+    """Clock: the face, 12 or 24 hours, brightness and the date."""
     clk = s["clock"]
     hours, level = form.get("clock_hours", ""), form.get("clock_brightness", "")
     if form.get("clock_face") in ("digits", "words", "weather"):
@@ -225,6 +281,10 @@ def _parse_form(form, current, allow_private=False, owner=True):
     if "clock_shown" in form:
         clk["date"] = form.get("clock_date") == "1"
 
+
+def _weather(form, s, errors, ctx):
+    """The board's location (General), the second place, and weather's
+    limits and LED."""
     weather = s["weather"]
     place = form.get("location", "").strip()
     if place and place.lower() != describe_location(s["general"]["location"]).lower():
@@ -266,6 +326,10 @@ def _parse_form(form, current, allow_private=False, owner=True):
     led = form.get("weather_led", weather["led"])
     if led in ("rain", "off"):
         weather["led"] = led
+
+
+def _sky(form, s, errors, ctx):
+    """Sky tonight."""
     if "sky_shown" in form:
         from .sky import CLEAR_BELOW, DIRECTIONS, KINDS, MIN_ALTS, UNTIL
         k = s["sky"]
@@ -281,13 +345,24 @@ def _parse_form(form, current, allow_private=False, owner=True):
             k["until"] = form["sky_until"]
         if form.get("sky_led") in ("clear", "off"):
             k["led"] = form["sky_led"]
+
+
+def _iss(form, s, errors, ctx):
+    """ISS passes: the lowest pass and the LED."""
     if form.get("iss_min_alt", "").isdigit() and int(form["iss_min_alt"]) in (10, 20, 30, 40):
         s["iss"]["min_alt"] = int(form["iss_min_alt"])
     if form.get("iss_led") in ("pass", "off"):
         s["iss"]["led"] = form["iss_led"]
+
+
+def _air(form, s, errors, ctx):
+    """Pollen and air: the LED."""
     if form.get("air_led") in ("air", "off"):
         s["air"]["led"] = form["air_led"]
 
+
+def _photo(form, s, errors, ctx):
+    """Photos: the source, album and interval."""
     photo = s["photo"]
     source = form.get("photo_source", photo["source"])
     if source in PHOTO_SOURCES:
@@ -305,12 +380,16 @@ def _parse_form(form, current, allow_private=False, owner=True):
     except ValueError:
         errors.append("Pick how often the photo changes.")
 
-    # Immich: the address, and the API key (blank keeps the stored one).
+
+def _immich(form, s, errors, ctx):
+    """Immich: the address, and the API key (blank keeps the stored
+    one)."""
+    photo = s["photo"]
     if "immich_url" in form:
         url = form.get("immich_url", "").strip().rstrip("/")
         if url and not url.startswith(("http://", "https://")):
             errors.append("The Immich address should start with http:// or https://.")
-        elif (url and url != current["photo"]["immich_url"] and not allow_private
+        elif (url and url != ctx.current["photo"]["immich_url"] and not ctx.allow_private
               and photo_mod.private_address(url)):
             # The server would be reaching into its own network for whoever asked.
             errors.append("Use your Immich server's internet address: this server can't reach "
@@ -322,13 +401,15 @@ def _parse_form(form, current, allow_private=False, owner=True):
             photo["immich_key"] = secretbox.encrypt(new_key)
         if not url:
             photo["immich_key"] = ""
-        changed = (photo["immich_url"] != current["photo"]["immich_url"] or bool(new_key))
+        changed = (photo["immich_url"] != ctx.current["photo"]["immich_url"] or bool(new_key))
         if changed and photo_mod.immich_ready(photo) and photo_mod.immich_albums(photo) is None:
             errors.append("Couldn't connect to Immich with that address and API key.")
 
-    # Trading 212 (owner only): key and secret (blank keeps the stored
-    # ones), live or demo, amounts hidden, the LED.
-    if owner and "invest_shown" in form:
+
+def _invest(form, s, errors, ctx):
+    """Trading 212 (owner only): key and secret (blank keeps the stored
+    ones), live or demo, amounts hidden, the LED."""
+    if ctx.owner and "invest_shown" in form:
         from . import invest as invest_mod
         inv = s["invest"]
         if form.get("invest_env") in ("live", "demo"):
@@ -350,13 +431,16 @@ def _parse_form(form, current, allow_private=False, owner=True):
                     inv["key"], inv["secret"] = secretbox.encrypt(new_key), ""
                 if new_secret:
                     inv["secret"] = secretbox.encrypt(new_secret)
-        if invest_mod.ready(inv) and (new_key or new_secret or inv["env"] != current["invest"]["env"]):
+        if invest_mod.ready(inv) and (new_key or new_secret or inv["env"] != ctx.current["invest"]["env"]):
             problem = invest_mod.check(inv)
             if problem:
                 errors.append(f"Trading 212: {problem}.")
 
-    # Garmin Connect (owner only): the personal API key (blank keeps it).
-    if owner and "running_shown" in form:
+
+def _running(form, s, errors, ctx):
+    """Garmin Connect (owner only): the personal API key (blank keeps
+    it)."""
+    if ctx.owner and "running_shown" in form:
         from . import garmin as garmin_mod
         run = s["running"]
         new_key = form.get("running_key", "").strip()
@@ -371,6 +455,9 @@ def _parse_form(form, current, allow_private=False, owner=True):
                 if problem:
                     errors.append(f"Garmin: {problem}.")
 
+
+def _moments(form, s, errors, ctx):
+    """Moments."""
     mom = s["moments"]
     if "moments_shown" in form:
         rows = sorted({int(m.group(1)) for k in form for m in [re.fullmatch(r"mt(\d{1,4})_(?:start|end)", k)] if m})
@@ -388,6 +475,10 @@ def _parse_form(form, current, allow_private=False, owner=True):
         if before.isdigit() and int(before) in KICK_OFF_BEFORE:
             mom["kick_off_before"] = int(before)
 
+
+def _general(form, s, errors, ctx):
+    """General: when the screen is on, the wake time, auto-rotate, the
+    offline email."""
     general = s["general"]
     screen = form.get("screen", general["screen"])
     if screen in ("always", "schedule"):
@@ -414,7 +505,8 @@ def _parse_form(form, current, allow_private=False, owner=True):
     if "offline_email_shown" in form:  # the owner's checkbox was on the page
         general["offline_email"] = form.get("offline_email") == "on"
 
-    return s, errors
+
+_PARTS = (_displays, _bus, _tube, _themes, _bins, _train, _football, _countdown, _history, _games, _cycling, _f1, _clock, _weather, _sky, _iss, _air, _photo, _immich, _invest, _running, _moments, _general)
 
 
 def _parse_windows(form, prefix, count, title, errors, index=True):

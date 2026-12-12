@@ -45,8 +45,8 @@ void showInvest(JsonObject doc) {
     weatherTitle = title;  // the bottom row: "Trading 212 · Update in 9s"
     lastSecondShown = -1;
   }
-  if (key == investKey) return;
-  investKey = key;
+  if (key == screenKey) return;
+  screenKey = key;
 
   skyPalette(false);
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, K_BG);

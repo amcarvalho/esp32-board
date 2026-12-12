@@ -174,8 +174,8 @@ void drawRaceResult(JsonObject doc) {
 
 void showCycling(JsonObject doc) {
   String key = jsonKey(doc, {"layout", "title", "items", "items_title", "race", "stage", "last", "rest", "upcoming", "also", "colour", "note"});
-  if (key == cyclingKey) return;  // already on screen
-  cyclingKey = key;
+  if (key == screenKey) return;  // already on screen
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   String layout = doc["layout"] | "next", note = doc["note"] | "", colour = doc["colour"] | "";

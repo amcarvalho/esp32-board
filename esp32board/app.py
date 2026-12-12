@@ -848,111 +848,178 @@ def api_display():
     if not visible:  # a button wake still gets data
         football.reset_view(board_id)  # and to the matches
         return jsonify(body)
-    if settings["mode"] == "tube":
-        body["items"], body["led"] = get_tube_status(settings), tube_led(settings)
-    elif settings["mode"] == "train":
-        # Also "layout" (board | platform), "title" (the station),
-        # "platform" and "note" (shown when there are no trains).
-        trains = rail.get_trains(settings, board_id)
-        body["led"] = rail.train_led(trains, settings)
-        body.update(trains)
-    elif settings["mode"] == "bins":
-        found = bins.get_bins(settings)
-        body["led"] = bins.bins_led(found, settings)
-        body.update(found)
-    elif settings["mode"] == "football":
-        # Also "layout" (one | two), "title" and "note" (no teams/matches).
-        found = football.get_football(settings)
-        body["led"] = football.football_led(found, settings)
-        body.update(found)
-        scored = football.goal(board_id, found)
-        if scored:
-            body["goal"] = scored  # the LEDs flash the scorer's colour
-        table = football.get_table(board_id, settings)
-        if table:
-            # BOOT held: the match's stats ("layout": "stats") or a league
-            # table ("layout": "table") in place of the matches; the LED
-            # and goal flashes carry on.
-            for k in ("note", "logo_size"):
-                body.pop(k, None)
-            body.update(table)
-    elif settings["mode"] == "countdown":
-        # Also "title" and "note" (no events).
-        found = countdown.get_countdown(settings)
-        body["led"] = countdown.countdown_led(found, settings)
-        body.update(found)
-    elif settings["mode"] == "cycling":
-        # Also "layout" (next | race | result), "title", "race", "stage",
-        # "last", "rest", "upcoming", "also", "colour" and "note".
-        found = cycling.get_cycling(settings)
-        body["led"] = cycling.cycling_led(found, settings)
-        body.update(found)
-    elif settings["mode"] == "f1":
-        # Also "layout" (weekend | result), "title", "next", "standings",
-        # "standings_title" and "note".
-        found = f1.get_f1(settings)
-        body["led"] = f1.f1_led(found)
-        body.update(found)
-    elif settings["mode"] == "invest":
-        # Also "title", "value", "return", "return_pct", "up", "today",
-        # "today_pct", "today_up", "today_label", "cash", "hidden", "note".
-        found = invest.get_invest(board_id, settings)
-        body["led"] = invest.invest_led(found, settings)
-        body.update(found)
-    elif settings["mode"] == "running":
-        # Also "title", "unit" and "note"; items are this week, month and
-        # year: {"label", "distance", "time"}.
-        body.update(garmin.get_running(board_id, settings))
-        body["led"] = "off"
-    elif settings["mode"] == "flight":
-        # "title", "number", "airline", "status", "kind", "from"/"to"
-        # ({"code", "city"}), "dep"/"arr" ({"label", "time", "late",
-        # "sched"}), "progress" (0-100), "countdown", "info"; or "note".
-        found = flight.get_flight(board_id, tracked) if tracked else {"items": [], "note": "No flight to follow"}
-        body["led"] = flight.flight_led(found)
-        body.update(found)
-    elif settings["mode"] == "riddle":
-        # Also "title" and "hint"; items[0]["answer"] once BOOT was held.
-        body.update(riddle.get_riddle(board_id))
-        body["led"] = "off"
-    elif settings["mode"] == "history":
-        # Also "title" (the date), "position" ("3 of 17") and "note".
-        body.update(history.get_history(settings, board_id=board_id))
-        body["led"] = "off"
-    elif settings["mode"] == "clock":
-        # The board keeps the time; this says how to show it.
-        c = settings["clock"]
-        body.update(items=[], led="off", hours=c["hours"], date=c["date"], brightness=c["brightness"])
-        body.update(clockface.get_face(settings))  # "face"; words: "quip", "sunrise", "sunset"; weather: "weather"
-    elif settings["mode"] == "weather":
-        days = get_weather(settings)
-        body["items"], body["led"] = days, weather_led(days, settings)
-        body["title"] = weather.place(settings)["name"]
-        other = weather.other_place(settings)
-        if other:
-            body["other"] = other  # holding BOOT switches to it
-    elif settings["mode"] == "iss":
-        # Also "title", "place", "next" ({"in", "status"}), "red" and "note".
-        found = iss.get_iss(settings)
-        body["led"] = iss.iss_led(found, settings)
-        body.update(found)
-    elif settings["mode"] == "sky":
-        # "title", "place", "night", "verdict", "status", "hours",
-        # "details", "moon", "note", "empty"; items are the targets.
-        found = sky.get_sky(settings)
-        body["led"] = sky.sky_led(found, settings)
-        body.update(found, red=settings["sky"]["night_vision"], brightness=settings["sky"]["brightness"])
-    elif settings["mode"] == "air":
-        # "title" (the place), "aqi", "hours", "start", "peak", "pollen";
-        # or "note" when there's no forecast.
-        found = air.get_air(settings)
-        body["led"] = air.air_led(found, settings)
-        body.update(found)
-    elif settings["mode"] == "photo":
-        body["items"], body["led"] = get_photo(board_id, settings), "off"
-    else:
-        body["items"], body["led"] = get_next_buses(settings), bus_led(settings)
+    # Each display's data and LED (the _reply_* functions below; anything
+    # else, such as "bus", gets the buses).
+    _REPLIES.get(settings["mode"], _reply_bus)(body, settings, board_id, tracked)
     return jsonify(body)
+
+
+# ---- what each display sends (api_display) ----
+# Each adds its fields and "led" to body; board_id and tracked (a flight
+# being followed, or None) are there for the displays that need them.
+
+def _reply_tube(body, settings, board_id, tracked):
+    body["items"], body["led"] = get_tube_status(settings), tube_led(settings)
+
+
+def _reply_train(body, settings, board_id, tracked):
+    # Also "layout" (board | platform), "title" (the station),
+    # "platform" and "note" (shown when there are no trains).
+    trains = rail.get_trains(settings, board_id)
+    body["led"] = rail.train_led(trains, settings)
+    body.update(trains)
+
+
+def _reply_bins(body, settings, board_id, tracked):
+    found = bins.get_bins(settings)
+    body["led"] = bins.bins_led(found, settings)
+    body.update(found)
+
+
+def _reply_football(body, settings, board_id, tracked):
+    # Also "layout" (one | two), "title" and "note" (no teams/matches).
+    found = football.get_football(settings)
+    body["led"] = football.football_led(found, settings)
+    body.update(found)
+    scored = football.goal(board_id, found)
+    if scored:
+        body["goal"] = scored  # the LEDs flash the scorer's colour
+    table = football.get_table(board_id, settings)
+    if table:
+        # BOOT held: the match's stats ("layout": "stats") or a league
+        # table ("layout": "table") in place of the matches; the LED
+        # and goal flashes carry on.
+        for k in ("note", "logo_size"):
+            body.pop(k, None)
+        body.update(table)
+
+
+def _reply_countdown(body, settings, board_id, tracked):
+    # Also "title" and "note" (no events).
+    found = countdown.get_countdown(settings)
+    body["led"] = countdown.countdown_led(found, settings)
+    body.update(found)
+
+
+def _reply_cycling(body, settings, board_id, tracked):
+    # Also "layout" (next | race | result), "title", "race", "stage",
+    # "last", "rest", "upcoming", "also", "colour" and "note".
+    found = cycling.get_cycling(settings)
+    body["led"] = cycling.cycling_led(found, settings)
+    body.update(found)
+
+
+def _reply_f1(body, settings, board_id, tracked):
+    # Also "layout" (weekend | result), "title", "next", "standings",
+    # "standings_title" and "note".
+    found = f1.get_f1(settings)
+    body["led"] = f1.f1_led(found)
+    body.update(found)
+
+
+def _reply_invest(body, settings, board_id, tracked):
+    # Also "title", "value", "return", "return_pct", "up", "today",
+    # "today_pct", "today_up", "today_label", "cash", "hidden", "note".
+    found = invest.get_invest(board_id, settings)
+    body["led"] = invest.invest_led(found, settings)
+    body.update(found)
+
+
+def _reply_running(body, settings, board_id, tracked):
+    # Also "title", "unit" and "note"; items are this week, month and
+    # year: {"label", "distance", "time"}.
+    body.update(garmin.get_running(board_id, settings))
+    body["led"] = "off"
+
+
+def _reply_flight(body, settings, board_id, tracked):
+    # "title", "number", "airline", "status", "kind", "from"/"to"
+    # ({"code", "city"}), "dep"/"arr" ({"label", "time", "late",
+    # "sched"}), "progress" (0-100), "countdown", "info"; or "note".
+    found = flight.get_flight(board_id, tracked) if tracked else {"items": [], "note": "No flight to follow"}
+    body["led"] = flight.flight_led(found)
+    body.update(found)
+
+
+def _reply_riddle(body, settings, board_id, tracked):
+    # Also "title" and "hint"; items[0]["answer"] once BOOT was held.
+    body.update(riddle.get_riddle(board_id))
+    body["led"] = "off"
+
+
+def _reply_history(body, settings, board_id, tracked):
+    # Also "title" (the date), "position" ("3 of 17") and "note".
+    body.update(history.get_history(settings, board_id=board_id))
+    body["led"] = "off"
+
+
+def _reply_clock(body, settings, board_id, tracked):
+    # The board keeps the time; this says how to show it.
+    c = settings["clock"]
+    body.update(items=[], led="off", hours=c["hours"], date=c["date"], brightness=c["brightness"])
+    body.update(clockface.get_face(settings))  # "face"; words: "quip", "sunrise", "sunset"; weather: "weather"
+
+
+def _reply_weather(body, settings, board_id, tracked):
+    days = get_weather(settings)
+    body["items"], body["led"] = days, weather_led(days, settings)
+    body["title"] = weather.place(settings)["name"]
+    other = weather.other_place(settings)
+    if other:
+        body["other"] = other  # holding BOOT switches to it
+
+
+def _reply_iss(body, settings, board_id, tracked):
+    # Also "title", "place", "next" ({"in", "status"}), "red" and "note".
+    found = iss.get_iss(settings)
+    body["led"] = iss.iss_led(found, settings)
+    body.update(found)
+
+
+def _reply_sky(body, settings, board_id, tracked):
+    # "title", "place", "night", "verdict", "status", "hours",
+    # "details", "moon", "note", "empty"; items are the targets.
+    found = sky.get_sky(settings)
+    body["led"] = sky.sky_led(found, settings)
+    body.update(found, red=settings["sky"]["night_vision"], brightness=settings["sky"]["brightness"])
+
+
+def _reply_air(body, settings, board_id, tracked):
+    # "title" (the place), "aqi", "hours", "start", "peak", "pollen";
+    # or "note" when there's no forecast.
+    found = air.get_air(settings)
+    body["led"] = air.air_led(found, settings)
+    body.update(found)
+
+
+def _reply_photo(body, settings, board_id, tracked):
+    body["items"], body["led"] = get_photo(board_id, settings), "off"
+
+
+def _reply_bus(body, settings, board_id, tracked):
+    body["items"], body["led"] = get_next_buses(settings), bus_led(settings)
+
+
+_REPLIES = {
+    "tube": _reply_tube,
+    "train": _reply_train,
+    "bins": _reply_bins,
+    "football": _reply_football,
+    "countdown": _reply_countdown,
+    "cycling": _reply_cycling,
+    "f1": _reply_f1,
+    "invest": _reply_invest,
+    "running": _reply_running,
+    "flight": _reply_flight,
+    "riddle": _reply_riddle,
+    "history": _reply_history,
+    "clock": _reply_clock,
+    "weather": _reply_weather,
+    "iss": _reply_iss,
+    "sky": _reply_sky,
+    "air": _reply_air,
+    "photo": _reply_photo,
+}
 
 
 @app.route("/api/board/mode/next", methods=["POST"])

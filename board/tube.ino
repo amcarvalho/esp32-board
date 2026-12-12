@@ -56,7 +56,7 @@ void showTube(JsonArray items) {
   if (layout != tubeLayout) {
     gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, screenBg());
     lineCount = 0;
-    singleKey = "";
+    screenKey = "";
     tubeLayout = layout;
   }
   if (layout == 1) {
@@ -204,8 +204,8 @@ std::vector<String> wrapText(Arduino_GFX *g, const String &text, int maxW) {
 void showTubeSingle(JsonObject l) {
   String key;
   serializeJson(l, key);
-  if (key == singleKey) return;  // unchanged: keep the current page
-  singleKey = key;
+  if (key == screenKey) return;  // unchanged: keep the current page
+  screenKey = key;
 
   String name     = l["line"] | "?";
   String headline = l["headline"] | (l["status"] | "Unknown");

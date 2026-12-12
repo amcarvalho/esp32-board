@@ -13,8 +13,8 @@ const int CD_LIST_Y = 104, CD_ROW_H = 24;
 void showCountdown(JsonArray items, const String &note) {
   String key = note;
   for (JsonObject e : items) key += "|" + String(e["name"] | "") + String(e["when"] | "") + String(e["date"] | "");
-  if (key == countdownKey) return;  // already on screen
-  countdownKey = key;
+  if (key == screenKey) return;  // already on screen
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   if (items.size() == 0) {

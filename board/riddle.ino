@@ -26,8 +26,8 @@ void showRiddle(JsonArray items, const String &title, const String &hint) {
   String text = r["text"] | "";
   String answer = r["answer"] | "";
   String key = title + "|" + text + "|" + answer + "|" + hint;
-  if (key == riddleKey) return;  // already on screen
-  riddleKey = key;
+  if (key == screenKey) return;  // already on screen
+  screenKey = key;
   riddleRevealed = answer.length() > 0;
 
   uint16_t accent = darkTheme ? gfx->color565(255, 170, 90) : gfx->color565(150, 70, 200);

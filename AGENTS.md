@@ -114,6 +114,8 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   RAM canvas (what screenshots upload). Small scrolling canvases flush to
   `tft` directly and must go through `flushSub()` to be copied into `gfx`.
   `strip.show()` is the LED strip, not the screen.
+- **One `screenKey` is every display's redraw key** (only one shows at a
+  time; the display switch clears it). Don't add a per-display key.
 - **Build a screen's redraw key with `jsonKey(doc, {...})`,** never
   repeated `serializeJson(x, key)`: ArduinoJson 7 replaces the String's
   content, so only the last field counted and screens stopped updating.

@@ -183,8 +183,8 @@ void showGames(JsonObject doc) {
   gameExtraText = g["extra"] | "";
   gameHow = g["how"] | "";
   String key = jsonKey(doc, {"games", "current", "rounds", "theme"});
-  if (key == gameKey) return;
-  gameKey = key;
+  if (key == screenKey) return;
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   gameHeader("Games");
@@ -439,7 +439,7 @@ void gameBegin() {
 void endGame(bool stillHolding) {
   Serial.println("Game: end");
   gameState = GAME_OFF;
-  gameKey = "";
+  screenKey = "";
   if (!stillHolding) {
     buttonDown = digitalRead(BUTTON_PIN) == LOW;
     buttonChangedAt = millis();

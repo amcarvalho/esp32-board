@@ -13,8 +13,8 @@ void showNote(JsonObject msg) {
   String from = msg["from"] | "";
   String sent = msg["time"] | "";
   String key = text + "|" + from + "|" + sent;
-  if (key == noteKey) return;  // already on screen
-  noteKey = key;
+  if (key == screenKey) return;  // already on screen
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   gfx->fillRect(0, 0, 4, BOTTOM_ROW_Y, B_ROUTE);  // accent bar

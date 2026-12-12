@@ -68,8 +68,8 @@ void showAir(JsonObject doc) {
     weatherTitle = title;
     lastSecondShown = -1;  // bottom row shows the place name
   }
-  if (key == airKey) return;
-  airKey = key;
+  if (key == screenKey) return;
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, W_BG);
   if (note.length()) {

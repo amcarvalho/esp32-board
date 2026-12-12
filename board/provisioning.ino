@@ -403,8 +403,8 @@ void showPair(JsonObject p) {
   String code = p["code"] | "";
   String url = p["url"] | "";
   String site = p["site"] | "";
-  if (code + url == pairKey) return;  // unchanged: nothing to redraw
-  pairKey = code + url;
+  if (code + url == screenKey) return;  // unchanged: nothing to redraw
+  screenKey = code + url;
   Serial.printf("Pairing code: %s\n", code.c_str());
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, WHITE);

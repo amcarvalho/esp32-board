@@ -28,8 +28,8 @@ void drawHistoryIcon(int x, int y) {
 void showHistory(JsonArray items, const String &title, const String &note) {
   String key = title + "|" + note;
   for (JsonObject e : items) key += "|" + String(e["year"] | "") + String(e["text"] | "");
-  if (key == historyKey) return;  // already on screen
-  historyKey = key;
+  if (key == screenKey) return;  // already on screen
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   if (items.size() == 0) {

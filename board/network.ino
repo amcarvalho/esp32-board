@@ -242,26 +242,8 @@ void fetchAndDisplay() {
     previousBusCount = 0;
     lineCount = 0;
     tubeLayout = 0;
-    singleKey = "";
-    weatherKey = "";
-    airKey = "";
-    skyKey = "";
-    issKey = "";
-    investKey = "";
-    runningKey = "";
-    flightKey = "";
+    screenKey = "";  // the new display draws afresh
     photoId = "";
-    pairKey = "";
-    noteKey = "";
-    binsKey = "";
-    footballKey = "";
-    countdownKey = "";
-    historyKey = "";
-    clockKey = "";
-    cyclingKey = "";
-    f1Key = "";
-    riddleKey = "";
-    gameKey = "";
   }
 
   JsonArray items = doc["items"].as<JsonArray>();

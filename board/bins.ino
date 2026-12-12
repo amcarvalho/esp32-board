@@ -48,8 +48,8 @@ void drawBin(int cx, int y, uint16_t colour) {
 void showBins(JsonArray items, const String &title, const String &date, const String &next, const String &note) {
   String key = title + "|" + date + "|" + next + "|" + note;
   for (JsonObject b : items) key += "|" + String(b["name"] | "") + String(b["colour"] | "");
-  if (key == binsKey) return;  // already on screen
-  binsKey = key;
+  if (key == screenKey) return;  // already on screen
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   int count = min(4, (int)items.size());

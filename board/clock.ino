@@ -38,13 +38,13 @@ void showClock(int hours, bool date, const String &face, const String &quip,
     wxNight = wx["night"] | false;
     wk = String(wxNow) + wxHasNow + wxHigh + wxLow + wxRain + wxIcon + wxSummary + wxNight;
   }
-  if (wk != wxKey || weather != clockWeather) clockKey = "";
+  if (wk != wxKey || weather != clockWeather) screenKey = "";
   wxKey = wk;
   clockWeather = weather;
   int rise = clockMinutes(sunrise), set = clockMinutes(sunset);
   if (h != clockHours || date != clockDate || words != clockWords || quip != clockQuip ||
       rise != sunriseMin || set != sunsetMin)
-    clockKey = "";  // settings changed: redraw
+    screenKey = "";  // settings changed: redraw
   clockHours = h;
   clockDate = date;
   clockWords = words;
@@ -75,8 +75,8 @@ void drawClock() {
   struct tm t;
   localtime_r(&now, &t);
   if (t.tm_year < 120) {  // no time from NTP yet
-    if (clockKey != "-") {
-      clockKey = "-";
+    if (screenKey != "-") {
+      screenKey = "-";
       showMessage("Setting the clock...", B_TEXT);
     }
     return;
@@ -101,8 +101,8 @@ void drawClock() {
   snprintf(mm, sizeof(mm), "%02d", t.tm_min);
   String digits = String(hh) + ":" + mm;
   String key = digits + ampm + String(t.tm_sec) + (clockDate ? "|" + String(t.tm_yday) : "");
-  if (key == clockKey) return;
-  clockKey = key;
+  if (key == screenKey) return;
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   gfx->setTextSize(1);
@@ -236,8 +236,8 @@ void drawWordsClock(const struct tm &t) {
   timeInWords(t, lead, hour);
   String key = "w|" + lead + "|" + hour + "|" + clockQuip + "|" + String(t.tm_hour * 60 + t.tm_min) +
                (clockDate ? "|" + String(t.tm_yday) : "");
-  if (key == clockKey) return;
-  clockKey = key;
+  if (key == screenKey) return;
+  screenKey = key;
 
   bool dark = darkTheme;
   uint16_t ink = dark ? gfx->color565(255, 240, 215) : gfx->color565(25, 30, 60);
@@ -354,8 +354,8 @@ void drawSkyIcon(int cx, int cy, int size) {
 
 void drawWeatherClock(const struct tm &t) {
   String key = "x|" + String(t.tm_hour * 60 + t.tm_min) + "|" + wxKey + (clockDate ? "|" + String(t.tm_yday) : "");
-  if (key == clockKey) return;
-  clockKey = key;
+  if (key == screenKey) return;
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   gfx->setTextSize(1);

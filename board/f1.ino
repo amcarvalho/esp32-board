@@ -184,8 +184,8 @@ void drawF1Live(JsonArray rows) {
 void showF1(JsonObject doc) {
   String key = jsonKey(doc, {"live", "items", "next", "standings", "champion", "title", "note", "layout",
                              "standings_title"});
-  if (key == f1Key) return;  // already on screen
-  f1Key = key;
+  if (key == screenKey) return;  // already on screen
+  screenKey = key;
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
   JsonObject live = doc["live"];

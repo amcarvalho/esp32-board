@@ -232,7 +232,6 @@ const unsigned long FACTORY_RESET_HOLD_MS = 20000;   // held this long: new boar
 bool registered = false;   // the server knows this board's ID and secret
 int lastHttpCode = 0;
 const char *resetReason = "unknown";  // why the board last started, sent in X-Board-Health
-String pairKey;            // pairing screen drawn for this code + address
 
 // ---- firmware updates (ota.ino) ----
 const uint64_t OTA_CONFIRM_MS = 5ULL * 60ULL * 1000ULL;  // a new update must check in by then
@@ -315,7 +314,6 @@ const int S_TEXT_Y = S_Y + S_BAND_H + 7;
 const int S_TEXT_W = S_W - 24;
 const int S_TEXT_H = S_Y + S_H - 5 - S_TEXT_Y;
 int tubeLayout = 0;             // 1 or 3 as currently drawn; 0 = nothing yet
-String singleKey;               // last single-line item drawn
 std::vector<String> singleText; // wrapped disruption text
 bool singleIsNote = false;      // "No reported disruption" etc.
 bool singleScrolls = false;     // text taller than the area
@@ -344,25 +342,24 @@ const int CALL_GAP = 60;                  // space before the text repeats
 Arduino_Canvas *callingCanvas = nullptr;  // off-screen strip: no flicker
 
 // ---- bins ----
-String binsKey;                 // what's on screen, to redraw only on change
 
 // ---- countdown ----
-String countdownKey;            // what's on screen, to redraw only on change
 
 // ---- football ----
-String footballKey;             // what's on screen, to redraw only on change
 bool footballTable = false;     // a league table is showing (holding BOOT: the next one)
 bool footballStats = false;     // a match's stats are showing (holding BOOT: the league table)
 bool footballLive = false;      // a match on the screen is on or just finished (holding BOOT: its stats)
 
 // ---- history ----
-String historyKey;              // what's on screen, to redraw only on change
 
 // ---- cycling ----
-String cyclingKey;              // what's on screen, to redraw only on change
 
 // ---- F1 ----
-String f1Key;                   // what's on screen, to redraw only on change
+
+// What the display on screen last drew (its redraw key, see jsonKey): it
+// redraws only when this changes. One for every display, since only one
+// shows at a time; cleared when the display or its colours change.
+String screenKey;
 
 // ---- games (game.ino; one file per game: game_*.ino) ----
 // A triple-click switches to the games (the server answers mode "game");
@@ -380,14 +377,11 @@ int gameBest = 0;               // the board's best in the game showing (-1: non
 bool gameLower = true;          // a lower score is better (reaction, clock)
 String gameName = "Reaction";
 int gameIndex = 0, gameCount = 1;   // "2 / 6"
-String gameKey;                 // idle screen drawn for this
 
 // ---- riddle ----
-String riddleKey;               // what's on screen, to redraw only on change
 bool riddleRevealed = false;    // the answer is showing (holding BOOT then: another riddle)
 
 // ---- clock ----
-String clockKey;                // the minute on screen, to redraw only on change
 int clockHours = 24;            // 24 or 12
 bool clockDate = true;          // the date under the time
 bool clockWords = false;        // the words face (else digits)
@@ -404,7 +398,6 @@ int backlightPct = 100;         // backlight brightness, 0-100
 bool backlightPwm = false;      // the backlight pin is on PWM (else plain on/off)
 
 // ---- note ----
-String noteKey;                 // note on screen ("" = none yet)
 // ---- football goal ----
 unsigned long goalUntil = 0;    // LEDs flash the scorer's colour until then
 uint32_t goalColour = 0;
@@ -424,22 +417,15 @@ String photoAgo;      // e.g. "7 years ago"
 uint16_t photoRow[320];
 
 // ---- weather ----
-String weatherKey;    // last items drawn, to redraw only on change
 String weatherTitle;  // place name, shown in the bottom row (weather and air)
 String weatherOther;  // the other weather place (holding BOOT switches to it); "" if none
 
 // ---- sky tonight ----
-String skyKey;        // what's on screen, to redraw only on change
 bool skyRed = false;  // night vision: red on black (Sky tonight and ISS passes)
-String issKey;        // ISS passes on screen
-String investKey;     // Investments on screen
-String runningKey;    // Running on screen
-String flightKey;     // Flight on screen
 const int K_CARD_Y = 3, K_CARD_H = 148, K_CARD_W = 154, K_PAD = 7;  // their two cards
 uint16_t K_BG, K_CARD, K_SHADOW, K_TEXT, K_DIM, K_LINE, K_GOOD, K_WARN, K_BAD, K_CLOUD, K_MOON;
 
 // ---- air quality ----
-String airKey;        // what's on screen, to redraw only on change
 
 // ---- screen schedule ----
 bool screenOn = true;         // backlight state
