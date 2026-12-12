@@ -351,7 +351,8 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         s=settings,
         modes={m: MODES[m] for m in settings["general"]["order"]},
         themed=THEMED,
-        game_rounds=game.ROUNDS,
+        games=game.GAMES,
+        game_best=game.best_text,
         lines=LINES,
         max_lines=MAX_TUBE_LINES,
         stop_name=get_stop_name(settings["bus"]["stop_id"]),
@@ -814,6 +815,15 @@ def api_display():
         body.update(mode="note", screen="on", led="note", items=[], message=notes.for_board(note),
                     theme=_theme(settings))
         return jsonify(body)
+    if game.in_games(board_id):
+        if visible:
+            # Switched to the games (triple-click): "games" ({"id", "name",
+            # "how", "lower", "score" (-1: none yet), "best", "extra": how
+            # the best reads}), "current", "rounds". Nothing else shows.
+            rotation.stop(board_id)
+            body.update(mode="game", screen="on", theme=settings["game"]["theme"], led="off", **game.get_game(settings))
+            return jsonify(body)
+        game.leave(board_id)  # the screen went off: back to the displays
     tracked = flight.current(board_id)
     if moment:
         settings = {**settings, "mode": moment}  # shown, not saved
@@ -901,10 +911,6 @@ def api_display():
         found = flight.get_flight(board_id, tracked) if tracked else {"items": [], "note": "No flight to follow"}
         body["led"] = flight.flight_led(found)
         body.update(found)
-    elif settings["mode"] == "game":
-        # Also "title", "rounds", "best" and "fastest" (ms, 0 = none yet).
-        body.update(game.get_game(settings))
-        body["led"] = "off"
     elif settings["mode"] == "riddle":
         # Also "title" and "hint"; items[0]["answer"] once BOOT was held.
         body.update(riddle.get_riddle(board_id))
@@ -959,6 +965,11 @@ def api_next_mode():
         # BOOT on a note clears it; the display stays as it was.
         notes.clear(g.board_id)
         return jsonify({"mode": settings["mode"]})
+    if game.in_games(g.board_id):
+        # In the games: the next game ticked.
+        game.next_game(settings)
+        save_settings(g.board_id, settings)
+        return jsonify({"mode": "game"})
     after = moments.boot(g.board_id, settings)
     if after:
         # BOOT on a moment dismisses it: the next moment still on, or back
@@ -984,12 +995,25 @@ def api_next_mode():
 @app.route("/api/board/game", methods=["POST"])
 @board_api
 def api_game():
-    """A finished reaction game: ?avg=&fastest= in ms. Keeps the board's
-    best of each."""
-    done = game.record(g.board_id, request.args.get("avg"), request.args.get("fastest"))
+    """A finished game: ?game=&score= (and &extra=, the reaction game's
+    fastest go). Firmware 1.0.126 sends the reaction game as ?avg=&fastest=.
+    Keeps the board's best in each."""
+    args = request.args
+    if "avg" in args:
+        done = game.record(g.board_id, "reaction", args.get("avg"), args.get("fastest"))
+    else:
+        done = game.record(g.board_id, args.get("game", ""), args.get("score"), args.get("extra"))
     if done is None:
         return jsonify({"error": "bad times"}), 400
     return jsonify(done)
+
+
+@app.route("/api/board/games", methods=["POST"])
+@board_api
+def api_games():
+    """Triple-click on BOOT: switch to the games, or back to the displays.
+    Returns {"games": true | false}."""
+    return jsonify({"games": game.toggle(g.board_id)})
 
 
 @app.route("/api/board/rotate", methods=["POST"])

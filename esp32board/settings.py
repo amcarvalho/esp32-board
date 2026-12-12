@@ -5,6 +5,7 @@ import json
 import os
 
 from . import db
+from . import game as game_mod
 
 def _env_int(name, default):
     try:
@@ -98,11 +99,6 @@ MODES = {
         "icon": "🧩",
         "desc": "A riddle a day; hold BOOT for the answer",
     },
-    "game": {
-        "name": "Reaction game",
-        "icon": "🎯",
-        "desc": "How fast are you? Hold BOOT to play",
-    },
     "clock": {
         "name": "Clock",
         "icon": "⏰",
@@ -158,7 +154,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
 THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "cycling", "f1", "invest", "running",
-          "history", "riddle", "game", "clock")
+          "history", "riddle", "clock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -326,10 +322,14 @@ DEFAULT_SETTINGS = {
         "theme": "light",
     },
     "game": {
-        # The board's best average over game.ROUNDS goes and its fastest
-        # single go, in ms (0: none yet). The board sends them after a game.
-        "best": 0,
-        "fastest": 0,
+        # Games (not a display: a triple-click on BOOT switches the board
+        # to them, game.py). The ones ticked on the settings page's Games
+        # tab, the one showing, and the board's best in each: {"best", "extra"}
+        # (-1: none yet; extra: the reaction game's fastest single go).
+        # The board sends scores after a game (game.fix keeps them valid).
+        "enabled": list(game_mod.GAMES),
+        "current": "reaction",
+        "scores": {gid: {"best": -1, "extra": 0} for gid in game_mod.GAMES},
         "theme": "dark",
     },
     "sky": {
@@ -456,12 +456,10 @@ def normalize(saved):
             settings["clock"]["hours"] = 24
         if settings["clock"]["brightness"] not in CLOCK_BRIGHTNESS:
             settings["clock"]["brightness"] = 100
-        for key in ("best", "fastest"):
-            if not 0 <= settings["game"][key] <= 2000:
-                settings["game"][key] = 0
         for mode in THEMED:
             if settings[mode]["theme"] not in THEMES:
                 settings[mode]["theme"] = DEFAULT_SETTINGS[mode]["theme"]
+    game_mod.fix(settings["game"], saved)
     _fix_displays(settings)
     return settings
 

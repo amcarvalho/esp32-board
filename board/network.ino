@@ -136,7 +136,7 @@ bool httpRequest(const String &url, bool post, String &payload) {
 
 void nextDisplay() {
   Serial.println("Button: next display");
-  drawBottomStatus(currentMode == MODE_NOTE ? "Clearing the note..." : "Switching display...");
+  drawBottomStatus(currentMode == MODE_NOTE ? "Clearing the note..." : currentMode == MODE_GAME ? "Next game..." : "Switching display...");
   String ignored;
   if (!httpRequest(serverRoot + "/api/board/mode/next", true, ignored)) {
     drawBottomStatus("Couldn't reach the server");
@@ -290,7 +290,7 @@ void fetchAndDisplay() {
   else if (mode == MODE_HISTORY) showHistory(items, doc["title"] | "", doc["note"] | "");
   else if (mode == MODE_CYCLING) showCycling(doc.as<JsonObject>());
   else if (mode == MODE_F1) showF1(doc.as<JsonObject>());
-  else if (mode == MODE_GAME) showGame(doc.as<JsonObject>());
+  else if (mode == MODE_GAME) showGames(doc.as<JsonObject>());
   else if (mode == MODE_RIDDLE) showRiddle(items, doc["title"] | "", doc["hint"] | "");
   else if (mode == MODE_CLOCK) showClock(doc["hours"] | 24, doc["date"] | true, doc["face"] | "digits",
                                          doc["quip"] | "", doc["sunrise"] | "", doc["sunset"] | "",

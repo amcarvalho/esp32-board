@@ -20,6 +20,7 @@
       <button type="button" role="tab" id="tabbtn-note" aria-controls="tab-note" data-tab="note">Note{% if note %} <span class="tab-dot" title="A note is on the screen"></span>{% endif %}</button>
       <button type="button" role="tab" id="tabbtn-flight" aria-controls="tab-flight" data-tab="flight">Flight{% if tracked_flight %} <span class="tab-dot" title="Following a flight"></span>{% endif %}</button>
       <button type="button" role="tab" id="tabbtn-shot" aria-controls="tab-shot" data-tab="shot">Screenshot</button>
+      <button type="button" role="tab" id="tabbtn-games" aria-controls="tab-games" data-tab="games">Games</button>
       <button type="button" role="tab" id="tabbtn-general" aria-controls="tab-general" data-tab="general">General</button>
     </nav>
 
@@ -160,6 +161,39 @@
           {% endfor %}
         </div>
         <p class="sr-only" id="disp-moved" aria-live="polite"></p>
+      </div>
+
+      <div class="tab-panel" id="tab-games" role="tabpanel" aria-labelledby="tabbtn-games">
+        <section>
+          <h2>🕹️ Games</h2>
+          <p class="hint">Triple-click BOOT on the board to switch to the games, and again to go back (it also goes back by itself when the screen turns off). In the games, press BOOT for the next game and hold it to play the one showing; while a game is on, BOOT is the button for it.</p>
+          <div class="theme-pick" role="radiogroup" aria-label="Screen colours">
+            <span class="field-label">Screen</span>
+            {% for value, label in (("dark", "Dark"), ("light", "Light")) %}
+              <label class="theme-opt theme-{{ value }}">
+                <input type="radio" name="game_theme" value="{{ value }}" {% if s.game.theme == value %}checked{% endif %}>
+                <span>{{ label }}</span>
+              </label>
+            {% endfor %}
+          </div>
+          <input type="hidden" name="games_shown" value="1">
+          <div class="game-list">
+            {% for gid, info in games.items() %}
+              {% set best, extra = game_best(gid, s.game.scores[gid]) %}
+              <div class="game-row">
+                <label class="option">
+                  <input type="checkbox" name="games" value="{{ gid }}" {% if gid in s.game.enabled %}checked{% endif %}>
+                  <span>
+                    <span class="title">{{ info.name }}</span><br>
+                    <span class="desc">{{ info.desc }}</span>
+                    {% if best %}<span class="game-best">{{ best }}{% if extra %} · {{ extra }}{% endif %}</span>{% else %}<span class="game-best none">Not played yet</span>{% endif %}
+                  </span>
+                </label>
+                {% if best %}<label class="game-reset"><input type="checkbox" name="game_reset_{{ gid }}" value="1"> Reset best</label>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        </section>
       </div>
 
       <div class="tab-panel" id="tab-general" role="tabpanel" aria-labelledby="tabbtn-general">

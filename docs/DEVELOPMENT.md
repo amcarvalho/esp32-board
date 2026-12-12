@@ -60,7 +60,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/garmin.py` | Running: the owner's Garmin runs, as distance, moving time, average pace and count this week, month and year |
 | `esp32board/invest.py` | Investments: a Trading 212 account's value, return, today's change and biggest holdings |
 | `esp32board/iss.py` | ISS passes: visible passes from CelesTrak's orbit (PyEphem), cloud for each, the pass moment |
-| `esp32board/game.py` | Reaction game: the display's reply, and the board's best times from finished games |
+| `esp32board/game.py` | Games (not a display): the list (`GAMES`), switching to them and back (triple-click, in memory), the next game, the reply, and the board's best scores |
 | `esp32board/riddle.py` | Riddle of the day: the built-in riddles (300+), one a day, BOOT-hold reveals and skips, no repeats per board |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
 | `esp32board/flight.py` | Flight: searching AeroDataBox, the flight a board follows (`boards.flight`), what the board draws |
@@ -74,7 +74,8 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `cycling.ino` · `f1.ino` · `invest.ino` · `running.ino` · `flight.ino` · `history.ino` · `riddle.ino` · `game.ino` · `game.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `cycling.ino` · `f1.ino` · `invest.ino` · `running.ino` · `flight.ino` · `history.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/game.ino` · `game_*.ino` | Games: the picker, what every game shares and the reaction game in game.ino; each other game in its own file (a start, a tick and a press) |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
@@ -164,7 +165,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | cycling | f1 | invest | running | flight | history | riddle | game | clock | photo | pair | note",
+  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | cycling | f1 | invest | running | flight | history | riddle | clock | photo | pair | note | game",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -391,13 +392,22 @@ changing anything on the settings page never needs a reflash.
   the air, else 30 min. Stops itself an hour after landing, 3 h after a
   cancellation, or two days after the date. Theme dark. LED blue in the
   air, amber delayed, green landed, red cancelled.
-- Reaction game (`mode: "game"`): no items; `title`, `rounds` (5), `best`
-  and `fastest` (ms, 0 = none yet). The board plays it itself: holding BOOT
-  on it starts `rounds` goes (game.ino; while a game is on, loop() runs only
-  the game: no check-ins, no auto-rotate, BOOT read directly and timed from
-  the press, under 100 ms counts as too soon, three misses in a row end it),
-  then `POST /api/board/game?avg=&fastest=` keeps the board's best of each in
-  `game.best` / `game.fastest`. LED off (the game sets it while playing).
+- Games (`mode: "game"`): not a display. A triple-click sends
+  `POST /api/board/games`, which switches the board to the games or back
+  (kept in memory; it goes back by itself when the screen is off). While in
+  them every check-in answers `mode: "game"` (screen on, LED off, theme
+  `game.theme`) with `games` (the ones ticked, in order: `id`, `name`,
+  `how`, `lower` (lower is better), `score` (the board's best, -1 = none),
+  `best` and `extra` (how the best reads)), `current` (the one showing) and
+  `rounds` (reaction goes, 5). Notes still come first; moments and
+  auto-rotate wait. BOOT (`/api/board/mode/next`) shows the next game
+  (saved in `game.current`); holding BOOT plays it on the board (game.ino:
+  while a game is on, loop() runs only the game: no check-ins, no
+  auto-rotate, BOOT read directly and timed from the press). At the end
+  `POST /api/board/game?game=&score=` (and `&extra=`, the reaction game's
+  fastest go) keeps the board's best. A game id the firmware doesn't know
+  shows "Needs a board update". Firmware 1.0.126 had the reaction game as a
+  display and sends `?avg=&fastest=`, which still works.
 - Riddle (`mode: "riddle"`): one item (`text`, and `answer` once BOOT was
   held), `title`, `hint`. Built in (`riddle.RIDDLES`). Each board steps
   through one fixed shuffle (`riddle.ORDER`), one a day and one per skip, so
@@ -449,7 +459,8 @@ changing anything on the settings page never needs a reflash.
 | `POST /api/board/register` | Board (start-up, after a 401) | `{"id", "secret"}`: 201 created, 200 known, 403 ID taken, 400 malformed |
 | `POST /api/board/forget` | Board (factory reset) | Delete this board's record before it resets |
 | `POST /api/board/mode/next` | Board (BOOT press) | Clears the note if there is one; otherwise the next display in the rotation (after the one auto-rotate shows), which becomes the display showing |
-| `POST /api/board/game?avg=&fastest=` | Board (end of a reaction game) | Keeps the board's best average and fastest go (ms, 100-2000); returns `{"best", "fastest", "record"}`, 400 for nonsense |
+| `POST /api/board/games` | Board (BOOT triple-click) | To the games or back to the displays; returns `{"games": true \| false}` |
+| `POST /api/board/game?game=&score=&extra=` | Board (end of a game) | Keeps the board's best in that game (range per game in `game.GAMES`; `extra` is the reaction game's fastest go); returns `{"best", "record"}`, 400 for nonsense. `?avg=&fastest=` (firmware 1.0.126) is the reaction game |
 | `POST /api/board/rotate` | Board (BOOT double-click) | Auto-rotate on or off (saved); returns `{"rotate", "every"}` |
 | `GET /api/board/football/logo/<id>.rgb565?size=&theme=` | Board | A club logo as raw RGB565 (ESPN's PNG, shrunk, on the theme's background; cached a week) |
 | `POST /api/board/hold?mode=` | Board (BOOT hold) | On the display shown: photo, the next photo; clock, the next face (saved); tube, 1 or 3 lines (saved, `layout` in the reply); history, the next event (skips kept in memory for the day); riddle, the answer then another riddle; train, the chosen platform or the whole station (saved as `train.whole_station`, `whole_station` in the reply); weather, home or the second place (saved as `weather.showing`, `showing` in the reply; nothing without a second place); football, each playing match's stats (with `&stats=1`) then the next league table (in memory). Others: nothing |
@@ -502,7 +513,7 @@ countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_y
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)
 cycling.led ("jersey" | "off")
-game.best / fastest (ms, 0 = none; set by the board after a game, reset on the settings page) / theme
+game.enabled[] (game ids, the Games tab; at least one) / current (the one showing) / scores {id: {best, extra}} (-1 = none; set by the board after a game, reset on the Games tab) / theme
 f1.standings ("drivers" | "teams")
 moments.f1_race (the race-start moment, off by default) / iss_pass / iss_night (both off by default)
 iss.min_alt (10, 20, 30, 40) / led ("pass" | "off") / theme

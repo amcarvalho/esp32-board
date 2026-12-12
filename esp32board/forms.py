@@ -12,6 +12,7 @@ from . import countdown, football, history, rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, ROTATE_EVERY, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS, full_order
+from .game import GAMES
 from .weather import describe_location, geocode
 
 def _parse_form(form, current, allow_private=False, owner=True):
@@ -196,8 +197,17 @@ def _parse_form(form, current, allow_private=False, owner=True):
     if interval.isdigit() and int(interval) in history.INTERVALS:
         s["history"]["interval"] = int(interval)
 
-    if form.get("game_reset"):
-        s["game"]["best"] = s["game"]["fastest"] = 0
+    if "games_shown" in form:  # the Games tab was on the page
+        chosen = [gid for gid in GAMES if gid in form.getlist("games")]
+        if chosen:
+            s["game"]["enabled"] = chosen
+        else:
+            errors.append("Tick at least one game.")
+        if form.get("game_theme") in THEMES:
+            s["game"]["theme"] = form["game_theme"]
+        for gid in GAMES:
+            if form.get(f"game_reset_{gid}"):
+                s["game"]["scores"][gid] = {"best": -1, "extra": 0}
     if form.get("cycling_led") in ("jersey", "off"):
         s["cycling"]["led"] = form["cycling_led"]
 

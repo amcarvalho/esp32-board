@@ -34,11 +34,10 @@ It's made of two parts:
 | ✈️ **Flight** | A flight someone is following, picked on the Flight tab: its status (Scheduled, Boarding, Delayed, In the air, Landed, Cancelled), the route with the plane along it, departure and arrival times (each airport's local time) with any delay, a countdown to take-off or landing, and height and speed in the air. It shows as soon as you pick it and stops by itself an hour after landing; BOOT moves on as usual, and it comes round again at the end of the rotation | Blue in the air, amber delayed, green landed, red cancelled |
 | 📜 **This day in history** | Something that happened on today's date: the year in big type, how long ago it was, and what happened. One of the events Wikipedia's editors pick for the day, a different one every few minutes (1, 2, 5 or 15) | Off |
 | 🧩 **Riddle of the day** | A classic riddle in the biggest type that fits, a new one each day, from over 300; none comes back until the board has shown them all. Hold BOOT for the answer, and hold it again for another riddle | Off |
-| 🎯 **Reaction game** | How fast are you? Hold BOOT to play: wait for the screen to turn green, then press BOOT as fast as you can. Five goes, each timed in milliseconds from the moment you press; pressing before green doesn't count and that go is played again. Then your average, each go with the fastest marked, and "New record!" when it beats the board's best. The board keeps its best average and fastest go (shown on the game screen and the settings page, where you can reset them). A short press still moves to the next display, so it's in the rotation like any other | Green while it's green, red for too soon |
 | ⏰ **Clock** | Two faces. **Digits:** big gradient digits with a blinking colon, the date, and a thin bar filling up over each minute. **Words:** the time in words ("almost half past / one") in serif type, a cheeky line for the time of day ("Kettle on?", "Friday. Finally.", "Big day: Sam" on a countdown event day), and the sun or moon travelling an arc from sunrise to sunset at the board's location. **Weather:** the time and date on the left; on the right today's weather icon (a moon after dark), and the temperature now with the high and low (at the board's location). For a bedroom or the night. 24- or 12-hour, and the screen can be dimmed (full, 50%, 25% or 10%) while it shows. Add a moment (say Clock every day 22:00–07:00) to have it show by itself | Off |
 | 🖼️ **Photo** | A photo from Immich: "on this day" in past years (or a favourite), a random favourite, or a random photo from an album. Changes every 30 seconds by default | Off |
 
-Bus, tube, train, weather, pollen, sky tonight, ISS passes, bin day, countdown, football, cycling, Formula 1, investments, running, history, riddles, the reaction game and the clock each have a **dark or light** screen, chosen
+Bus, tube, train, weather, pollen, sky tonight, ISS passes, bin day, countdown, football, cycling, Formula 1, investments, running, history, riddles and the clock each have a **dark or light** screen, chosen
 in that display's settings (by default bus and trains are amber on black,
 tube and weather are light).
 
@@ -85,13 +84,34 @@ update, and when data last arrived (the photo display shows when the photo
 was taken instead). If the board loses its connection, the middle of that
 row turns red: "No Wi-Fi since 20:31" or "Server offline since 20:31".
 
+## Games
+
+Triple-click BOOT to switch the board to its games, and triple-click again
+to go back to the displays (it also goes back by itself when the screen
+turns off). The screen shows one game at a time with the board's best in
+it; press BOOT for the next game, and hold BOOT to play the one showing.
+While a game is on, BOOT is that game's button; when it ends you see your
+score ("New record!" when it beats the board's best), and BOOT takes you
+back to the games. Tick the games you want on the settings page's
+**Games** tab, which also shows each best and can reset it.
+
+| Game | How it plays | Score |
+|---|---|---|
+| 🎯 **Reaction** | Wait for the screen to turn green, then press as fast as you can. Five goes, each timed in milliseconds from the moment you press; pressing before green doesn't count and that go is played again | Your average (and your fastest single go) |
+| 🧱 **Stack** | A block slides back and forth; press to drop it on the tower. Whatever sticks out past the block below is cut off, and each block slides a little faster. Drop it within a few pixels for a perfect drop: nothing is cut | Blocks placed |
+| ⏱️ **Stop the clock** | A timer counts up; stop it at exactly 10.00 seconds. The numbers vanish at 3 seconds, so you count the rest in your head | How far off you were |
+| 🎚️ **Sweet spot** | A needle swings across a gauge; press when it's in the green. Each hit makes the green smaller and the needle faster, until you miss | Hits |
+| 🥁 **Copy the rhythm** | The circle and LED flash a short beat; tap it back. Each round the rhythm comes back one beat longer, until a tap is off the beat | The longest rhythm copied |
+| 🏃 **Jumper** | The runner keeps running; press to jump over what's in the way, which comes faster and faster | Things jumped |
+
 ## The buttons
 
 | Button | Screen off | Screen on |
 |---|---|---|
 | **BOOT** (press) | Turns the screen on for 5 minutes | Clears a note if one is showing; otherwise switches to the next display |
 | **BOOT** (double-click) | (Turns the screen on) | Auto-rotate on or off |
-| **BOOT** (hold for a second) | Turns the screen on | Photo: next photo. Clock: next face (the settings page follows). Tube: 1 or 3 lines (the settings page follows too). History: next event. Riddle: the answer, then another riddle. Reaction game: start a game (then BOOT is the reaction button until it ends). Football: the match's stats while a team is playing, then each favourite team's league table, then the matches (not saved; the matches again next time the screen comes on). Trains with a platform chosen: that platform or the whole station (saved, so the settings page follows) |
+| **BOOT** (triple-click) | (Turns the screen on) | To the games, or back to the displays. In the games a press is the next game and a hold plays it |
+| **BOOT** (hold for a second) | Turns the screen on | Photo: next photo. Clock: next face (the settings page follows). Tube: 1 or 3 lines (the settings page follows too). History: next event. Riddle: the answer, then another riddle. Football: the match's stats while a team is playing, then each favourite team's league table, then the matches (not saved; the matches again next time the screen comes on). Trains with a platform chosen: that platform or the whole station (saved, so the settings page follows) |
 | **BOOT** (hold 10 seconds, let go) | Forgets the Wi-Fi and starts setup again (countdown from 3 seconds) | Same |
 | **BOOT** (hold 20 seconds) | Resets the board completely: new Wi-Fi, and it's a new board that needs pairing | Same |
 | **RST** | Restarts the board; the screen then stays on for 5 minutes | Same |
@@ -104,7 +124,7 @@ showing.
 
 Open `http://<server>:8008/` from your phone or computer and sign in with
 your email: you get a sign-in link, no password. Each board has its own
-settings page, listed under **Your boards**. A board's page has three
+settings page, listed under **Your boards**. A board's page has these
 tabs:
 
 - **Configuration:** a card for each display: whether it's the one showing
@@ -117,6 +137,8 @@ tabs:
   tube lines (1 or 3) and LED line, train station (type its name or
   code), an optional "calling at" station and a platform, photo source and how
   often it changes.
+- **Games:** which games the board's games screen shows (triple-click BOOT
+  to get there), its colours, and the board's best in each, with a reset.
 - **Note:** send a note to the screen, or remove the one showing (the tab
   has a pink dot while a note is up).
 - **Flight:** follow a flight. Search by the two airports' 3-letter codes

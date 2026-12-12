@@ -200,7 +200,6 @@ html:not(.js) .tabs { display: none; }
 @media (max-width: 520px) {
   .tabs { display: grid; grid-template-columns: repeat(6, 1fr); }
   .tabs button { grid-column: span 2; padding: 9px 4px; }
-  .tabs button:nth-child(n+4) { grid-column: span 3; }
 }
 html.js .tab-panel:not(.active) { display: none; }
 html.js #settings-form.no-save > button[type=submit] { display: none; }
@@ -346,3 +345,11 @@ button.small.danger-small:hover { background: var(--err); color: #fff; filter: n
 .flight-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 8px 0; border-top: 1px solid var(--border); }
 .flight-list li button { flex: none; }
+
+/* Games tab. */
+.game-list { display: grid; gap: 10px; margin-bottom: 12px; }
+.game-row label.option { align-items: flex-start; }
+.game-row input[type=checkbox] { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+.game-best { display: block; margin-top: 4px; font-size: .8rem; font-weight: 600; color: var(--accent); }
+.game-best.none { color: var(--dim); font-weight: 400; }
+.game-reset { display: block; font-size: .8rem; color: var(--dim); margin: 6px 0 0 48px; cursor: pointer; }

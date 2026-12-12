@@ -364,15 +364,22 @@ String cyclingKey;              // what's on screen, to redraw only on change
 // ---- F1 ----
 String f1Key;                   // what's on screen, to redraw only on change
 
-// ---- reaction game (game.ino) ----
-// Off: the display shows as usual. Start: BOOT still held from starting
-// it. Wait: for green. Go: green, timing. Pause: a go's time or "Too soon".
-// Done: the average.
-enum GameState { GAME_OFF, GAME_START, GAME_WAIT, GAME_GO, GAME_PAUSE, GAME_DONE };
+// ---- games (game.ino; one file per game: game_*.ino) ----
+// A triple-click switches to the games (the server answers mode "game");
+// the screen shows the game picked, BOOT the next one, holding BOOT plays.
+// Off: no game on. Start: BOOT still held from starting it. Play: the game
+// runs (its own tick and press). Wait/Go/Pause: the reaction game's stages.
+// Done: the result.
+enum GameState { GAME_OFF, GAME_START, GAME_PLAY, GAME_WAIT, GAME_GO, GAME_PAUSE, GAME_DONE };
+enum GameKind { GK_REACTION, GK_STACK, GK_CLOCK, GK_SWEET, GK_RHYTHM, GK_JUMPER, GK_COUNT };
 GameState gameState = GAME_OFF;
+GameKind gameKind = GK_REACTION;
 const int GAME_MAX_ROUNDS = 10;
-int gameRounds = 5;             // from the server
-int gameBest = 0, gameFastest = 0;  // the board's best average and go (ms; 0: none)
+int gameRounds = 5;             // reaction goes, from the server
+int gameBest = 0;               // the board's best in the game showing (-1: none)
+bool gameLower = true;          // a lower score is better (reaction, clock)
+String gameName = "Reaction";
+int gameIndex = 0, gameCount = 1;   // "2 / 6"
 String gameKey;                 // idle screen drawn for this
 
 // ---- riddle ----
@@ -453,6 +460,8 @@ const unsigned long DOUBLE_CLICK_MS = 400;
 bool clickPending = false;             // a short press, waiting to see if a second follows
 unsigned long clickAt = 0;             // when it was let go
 bool secondClick = false;              // the press now down is a double-click's second
+bool doublePending = false;            // a double-click, waiting to see if a third press follows
+bool thirdClick = false;               // the press now down is a triple-click's third
 
 // ---- auto-rotate ----
 bool rotating = false;                 // the server is rotating the displays
@@ -709,13 +718,20 @@ void checkButton(unsigned long now) {
     buttonChangedAt = now;
     if (down) {
       longPressDone = false;
-      // Down again soon after a short press: the second of a double-click.
-      secondClick = clickPending && now - clickAt < DOUBLE_CLICK_MS;
+      // Down again soon after a short press: the second of a double-click;
+      // soon after a double-click: the third of a triple-click.
+      thirdClick = doublePending && now - clickAt < DOUBLE_CLICK_MS;
+      doublePending = false;
+      secondClick = !thirdClick && clickPending && now - clickAt < DOUBLE_CLICK_MS;
       clickPending = false;
     } else if (!longPressDone && held < LONG_PRESS_MS) {
-      if (secondClick) {
+      if (thirdClick) {
+        thirdClick = false;
+        tripleClick(now);
+      } else if (secondClick) {
         secondClick = false;
-        doubleClick(now);
+        doublePending = true;  // acts in DOUBLE_CLICK_MS unless a third press comes
+        clickAt = now;
       } else if (!screenOn) {
         shortPress(now);  // waking: no need to wait for a second press
       } else {
@@ -731,9 +747,13 @@ void checkButton(unsigned long now) {
     clickPending = false;
     shortPress(now);  // no second press came: a single press
   }
+  if (doublePending && !buttonDown && now - clickAt >= DOUBLE_CLICK_MS) {
+    doublePending = false;
+    doubleClick(now);  // no third press came: a double-click
+  }
   if (buttonDown && !longPressDone && now - buttonChangedAt >= LONG_PRESS_MS) {
     longPressDone = true;
-    secondClick = false;  // a hold, not a double-click
+    secondClick = thirdClick = false;  // a hold, not a double- or triple-click
     longPress(now);
   }
   // Still holding: from 3 s a countdown; let go after 10 s to set up new
@@ -757,9 +777,26 @@ void shortPress(unsigned long now) {
   nextDisplay();
 }
 
-// Double-click (screen on): auto-rotate on or off. The server saves it.
-void doubleClick(unsigned long now) {
+// Triple-click (screen on): to the games, or back to the displays. The
+// server keeps which (and goes back by itself when the screen turns off).
+void tripleClick(unsigned long now) {
   if (!screenOn) return;
+  if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
+  Serial.println("Button: triple-click, games");
+  drawBottomStatus(currentMode == MODE_GAME ? "Back to the displays..." : "Games...");
+  String ignored;
+  if (!httpRequest(serverRoot + "/api/board/games", true, ignored)) {
+    drawBottomStatus("Couldn't reach the server");
+    delay(1500);
+  }
+  fetchAndDisplay();
+  lastSecondShown = -1;
+}
+
+// Double-click (screen on): auto-rotate on or off. The server saves it.
+// Not in the games (they don't rotate).
+void doubleClick(unsigned long now) {
+  if (!screenOn || currentMode == MODE_GAME) return;
   if (!scheduledOn) wakeUntil = now + (unsigned long)wakeMinutes * 60000UL;
   Serial.println("Button: double-click, auto-rotate");
   String payload;

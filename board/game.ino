@@ -1,11 +1,15 @@
-// game.ino: the reaction game. The display shows "Hold BOOT to play" and
-// the board's best times; holding BOOT starts gameRounds goes, played here
-// on the board (the timing can't go through the server): wait for green,
-// press BOOT, see your time. At the end the average and the fastest go to
-// the server, which keeps the board's best. While a game is on, loop() hands
-// everything to gameLoop(): no check-ins, no auto-rotate, and BOOT is only
-// the reaction button (read directly, timed from the moment it goes down).
-// Part of the sketch; shared state and the GameState enum are in board.ino.
+// game.ino: the games. A triple-click switches the board to them (the
+// server then answers mode "game" with the games ticked on the settings
+// page and the one showing); BOOT moves to the next game (the server keeps
+// which), holding BOOT plays it. Games are played here on the board (the
+// timing can't go through the server); at the end the score goes to the
+// server, which keeps the board's best in each. While a game is on, loop()
+// hands everything to gameLoop(): no check-ins, no auto-rotate, and BOOT is
+// only the game's button (read directly, timed from the moment it goes
+// down). This file has the picker, what every game shares and the reaction
+// game; the others are game_*.ino, each with a start, a tick (every loop)
+// and a press. Shared state and the GameState/GameKind enums are in
+// board.ino.
 
 const int GAME_PAD = 12;
 const int GAME_HEAD_H = 24;
@@ -15,20 +19,41 @@ const unsigned long GAME_MISS_MS = 2000;       // no press by then: missed
 const unsigned long GAME_PAUSE_MS = 1300;      // a go's time (or "Too soon") stays this long
 const unsigned long GAME_DONE_MS = 12000;      // the result, unless BOOT ends it sooner
 const unsigned long GAME_TOO_SOON_US = 100000; // under 100 ms can't be a reaction
-const int GAME_MAX_MISSES = 3;
-const unsigned long GAME_HOLD_ON_MS = 2000;    // BOOT still down this long after the game started                 // missed in a row: nobody's playing
+const int GAME_MAX_MISSES = 3;                 // missed in a row: nobody's playing
+const unsigned long GAME_HOLD_ON_MS = 2000;    // BOOT still down this long after the game started
+const unsigned long GAME_IDLE_MS = 15000;      // no press this long in a game: it ends
 
 int gameTimes[GAME_MAX_ROUNDS];
-int gameDone = 0;                // goes played
+int gameDone = 0;                // reaction goes played
 int gameMisses = 0;              // missed in a row
 unsigned long gameAt = 0;        // millis(): when the current stage ends
 unsigned long gameGoUs = 0;      // micros(): when green appeared
 bool gameRawDown = false;        // BOOT as the game last saw it
 unsigned long gameRawAt = 0;     // millis() of its last change (debounce)
-bool gameRecord = false;
+unsigned long gamePressAt = 0;   // millis() of the last press in a game
+String gameId = "reaction", gameBestText, gameExtraText, gameHow;
 
 uint16_t gameAccent() { return darkTheme ? gfx->color565(255, 90, 90) : gfx->color565(210, 40, 50); }
 uint16_t gameGreen() { return gfx->color565(0, 200, 90); }
+uint16_t gameGold() { return darkTheme ? gfx->color565(255, 200, 40) : gfx->color565(200, 140, 0); }
+
+// A colour round the wheel (deg), for blocks and the like.
+uint16_t gameHue(int deg) {
+  float h = (deg % 360) / 60.0, v = darkTheme ? 0.95 : 0.8, c = v * 0.7;
+  float x = c * (1 - fabs(fmod(h, 2) - 1)), m = v - c, r = 0, g = 0, b = 0;
+  if (h < 1) { r = c; g = x; } else if (h < 2) { r = x; g = c; } else if (h < 3) { g = c; b = x; }
+  else if (h < 4) { g = x; b = c; } else if (h < 5) { r = x; b = c; } else { r = c; b = x; }
+  return gfx->color565((r + m) * 255, (g + m) * 255, (b + m) * 255);
+}
+
+// Send rows y..y+h of the screen buffer to the screen: much quicker than
+// showScreen() for a game redrawing only part of it every frame.
+void gameFlushRows(int y, int h) {
+  if (y < 0) { h += y; y = 0; }
+  if (y + h > 170) h = 170 - y;
+  if (h <= 0) return;
+  tft->draw16bitRGBBitmap(0, y, gfx->getFramebuffer() + y * SCREEN_WIDTH, SCREEN_WIDTH, h);
+}
 
 // A target, radius r, centred on (cx, cy).
 void drawTarget(int cx, int cy, int r) {
@@ -36,19 +61,190 @@ void drawTarget(int cx, int cy, int r) {
   for (int i = 0; i < 4; i++) gfx->fillCircle(cx, cy, r - i * r / 4, i % 2 ? white : red);
 }
 
+// Each game's picture on the picker, in a 2r square round (cx, cy).
+void gameIcon(GameKind kind, int cx, int cy, int r) {
+  uint16_t line = darkTheme ? gfx->color565(90, 90, 100) : gfx->color565(190, 190, 200);
+  if (kind == GK_REACTION) drawTarget(cx, cy, r);
+  else if (kind == GK_STACK) {
+    const int h = r / 3, ws[] = {r * 2, r * 7 / 4, r * 3 / 2, r * 5 / 4, r};
+    const int xs[] = {0, r / 8, r / 5, r / 3, r / 3 + 4};
+    for (int i = 0; i < 5; i++)
+      gfx->fillRoundRect(cx - r + xs[i], cy + r - (i + 1) * (h + 2), ws[i], h, 3, gameHue(i * 40));
+  } else if (kind == GK_CLOCK) {
+    gfx->fillRoundRect(cx - 6, cy - r - 2, 12, 9, 2, gameAccent());
+    for (int i = 0; i < 4; i++) gfx->drawCircle(cx, cy + 4, r - 4 - i, B_TEXT);
+    float a = 1.0;  // two o'clock
+    gfx->drawLine(cx, cy + 4, cx + (r - 12) * sin(a), cy + 4 - (r - 12) * cos(a), gameAccent());
+    gfx->drawLine(cx + 1, cy + 4, cx + 1 + (r - 12) * sin(a), cy + 4 - (r - 12) * cos(a), gameAccent());
+    gfx->fillCircle(cx, cy + 4, 4, gameAccent());
+  } else if (kind == GK_SWEET) {
+    int h = r * 2 / 3;
+    gfx->fillRoundRect(cx - r, cy - h / 2, 2 * r, h, 6, line);
+    gfx->fillRect(cx + r / 5, cy - h / 2, r / 3, h, gameGreen());
+    gfx->fillTriangle(cx + r / 3 - 6, cy - h / 2 - 12, cx + r / 3 + 6, cy - h / 2 - 12, cx + r / 3, cy - h / 2 - 2, B_TEXT);
+    gfx->fillRect(cx + r / 3 - 1, cy - h / 2 - 2, 3, h + 8, B_TEXT);
+  } else if (kind == GK_RHYTHM) {
+    const int hs[] = {r, r * 2 / 5, r * 2 / 5, r * 7 / 5, r * 2 / 5};
+    for (int i = 0; i < 5; i++) {
+      int x = cx - r + i * (2 * r / 5) + 2, w = 2 * r / 5 - 5;
+      gfx->fillRoundRect(x, cy + r * 3 / 4 - hs[i], w, hs[i], 3, i == 0 || i == 3 ? gameAccent() : line);
+    }
+  } else if (kind == GK_JUMPER) {
+    int ground = cy + r - 4;
+    gfx->drawFastHLine(cx - r, ground, 2 * r, B_TEXT);
+    gfx->fillRect(cx + r / 3, ground - r / 2, r / 3, r / 2, line);
+    for (int i = 1; i < 6; i++) {  // the jump, as dots
+      float t = i / 6.0;
+      gfx->fillCircle(cx - r * 3 / 4 + t * r * 1.6, ground - 10 - sin(t * PI) * r * 1.1, 2, B_DIM);
+    }
+    gfx->fillRoundRect(cx - 4, ground - 14 - r, 16, 18, 4, gameAccent());
+    gfx->fillCircle(cx + 7, ground - 9 - r, 2, darkTheme ? WHITE : B_BG);
+  } else {
+    drawTextCentredY(gfx, FONT_NOTE_L, "?", cx - 6, cy - 12, 24, B_DIM);
+  }
+}
+
 void gameHeader(const String &title) {
   String head = title;
   head.toUpperCase();
   drawTextCentredY(gfx, FONT_PILL_SM, head, GAME_PAD, 4, GAME_HEAD_H - 8, gameAccent());
-  drawTarget(SCREEN_WIDTH - GAME_PAD - 9, 11, 9);
   gfx->drawFastHLine(GAME_PAD, GAME_HEAD_H, SCREEN_WIDTH - 2 * GAME_PAD, B_LINE);
 }
+
+// The board's best in the game showing, short ("197 ms", "14"), or "".
+String gameBestShort() {
+  if (gameBest < 0) return "";
+  if (gameKind == GK_REACTION) return String(gameBest) + " ms";
+  if (gameKind == GK_CLOCK) {
+    char buf[16];
+    snprintf(buf, sizeof buf, "%d.%02d s off", gameBest / 1000, (gameBest % 1000) / 10);
+    return String(buf);
+  }
+  if (gameKind == GK_RHYTHM) return String(gameBest) + " beats";
+  return String(gameBest);
+}
+
+// Text at the right of the header ("Hits 4"), redrawn as it changes; in a
+// game, the board's best before it ("Best 22   14").
+void gameHeaderText(const String &s, bool withBest) {
+  gfx->fillRect(SCREEN_WIDTH / 2 - 30, 0, SCREEN_WIDTH / 2 + 30, GAME_HEAD_H - 1, B_BG);
+  gfx->setFont(FONT_PILL);
+  gfx->setTextSize(1);
+  int x = SCREEN_WIDTH - GAME_PAD - textWidth(gfx, s);
+  drawTextCentredY(gfx, FONT_PILL, s, x, 4, GAME_HEAD_H - 8, B_TEXT);
+  String best = withBest ? gameBestShort() : "";
+  if (!best.length()) return;
+  best = "Best " + best;
+  gfx->setFont(FONT_PILL_SM);
+  drawTextCentredY(gfx, FONT_PILL_SM, best, x - (s.length() ? 12 : 0) - textWidth(gfx, best), 4, GAME_HEAD_H - 8, gameGold());
+}
+
+void gameHeaderRight(const String &s) { gameHeaderText(s, true); }
 
 void gameCentred(const uint8_t *font, const String &s, int y, int h, uint16_t colour) {
   gfx->setFont(font);
   gfx->setTextSize(1);
   drawTextCentredY(gfx, font, s, (SCREEN_WIDTH - textWidth(gfx, s)) / 2, y, h, colour);
 }
+
+void gameLed(uint8_t r, uint8_t g, uint8_t b) {
+  ledFlash = false;
+  strip.fill(strip.Color(r, g, b));
+  strip.show();
+}
+
+GameKind gameKindOf(const String &id) {
+  if (id == "reaction") return GK_REACTION;
+  if (id == "stack") return GK_STACK;
+  if (id == "clock") return GK_CLOCK;
+  if (id == "sweet") return GK_SWEET;
+  if (id == "rhythm") return GK_RHYTHM;
+  if (id == "jumper") return GK_JUMPER;
+  return GK_COUNT;  // a game newer than this firmware
+}
+
+// ---------------------------------------------------------------- picker
+
+void showGames(JsonObject doc) {
+  JsonArray games = doc["games"].as<JsonArray>();
+  String current = doc["current"] | "";
+  gameRounds = constrain((int)(doc["rounds"] | 5), 1, GAME_MAX_ROUNDS);
+  gameCount = games.size();
+  gameIndex = 0;
+  for (int i = 0; i < gameCount; i++)
+    if (current == (games[i]["id"] | "")) gameIndex = i;
+  JsonObject g = games[gameIndex];
+  gameId = g["id"] | "";
+  gameKind = gameKindOf(gameId);
+  gameName = g["name"] | "Games";
+  gameBest = g["score"] | -1;
+  gameLower = g["lower"] | true;
+  gameBestText = g["best"] | "";
+  gameExtraText = g["extra"] | "";
+  gameHow = g["how"] | "";
+  String key = jsonKey(doc, {"games", "current", "rounds", "theme"});
+  if (key == gameKey) return;
+  gameKey = key;
+
+  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
+  gameHeader("Games");
+  if (!gameCount) {
+    gameCentred(FONT_NOTE_M, "No games ticked", 60, 24, B_TEXT);
+    return;
+  }
+  if (gameCount > 1) gameHeaderText(String(gameIndex + 1) + " / " + String(gameCount), false);
+  gameIcon(gameKind, 58, 80, 36);
+  const int x = 116, w = SCREEN_WIDTH - x - GAME_PAD;
+  gfx->setFont(FONT_NOTE_L);
+  const uint8_t *nameFont = textWidth(gfx, gameName) <= w ? FONT_NOTE_L : FONT_NOTE_M;
+  drawTextCentredY(gfx, nameFont, gameName, x, 36, 24, B_TEXT);
+  if (gameKind == GK_COUNT) {
+    drawTextCentredY(gfx, FONT_PILL, "Needs a board update", x, 68, 16, B_DIM);
+  } else {
+    drawTextCentredY(gfx, FONT_PILL, "Hold BOOT to play", x, 68, 16, gameAccent());
+    drawTextCentredY(gfx, FONT_PILL, gameBestText.length() ? gameBestText : "Not played yet", x, 92, 16,
+                     gameBestText.length() ? gameGold() : B_DIM);
+    if (gameExtraText.length()) drawTextCentredY(gfx, FONT_SMALL, gameExtraText, x, 110, 12, B_DIM);
+  }
+  gfx->setFont(FONT_SMALL);
+  gameCentred(FONT_SMALL, fitText(gfx, gameHow, SCREEN_WIDTH - 2 * GAME_PAD), 124, 12, B_TEXT);
+  String foot = gameCount > 1 ? "Press: next game  \xC2\xB7  Triple-click: back to the displays"
+                              : "Triple-click: back to the displays";
+  gameCentred(FONT_SMALL, foot, 140, 12, B_DIM);
+}
+
+// ---------------------------------------------------------------- shared
+
+bool gameIsRecord(int score) { return gameBest < 0 || (gameLower ? score < gameBest : score > gameBest); }
+
+// Tell the server (it keeps the board's best; the screen already says).
+void gameSend(int score, int extra) {
+  String url = serverRoot + "/api/board/game?game=" + gameId + "&score=" + String(score);
+  if (extra >= 0) url += "&extra=" + String(extra);
+  String reply;
+  if (!httpRequest(url, true, reply)) Serial.println("Game: couldn't send the result");
+  Serial.printf("Game: %s scored %d\n", gameId.c_str(), score);
+}
+
+// A game over: the score big, a word under it, the record or the best, and
+// the score to the server. BOOT (or GAME_DONE_MS) goes back to the picker.
+void gameOver(int score, const String &big, const String &word) {
+  bool record = gameIsRecord(score);
+  gfx->fillScreen(B_BG);
+  gameHeader(gameName);
+  gameCentred(FONT_W_HOUR, big, 34, 44, record ? gameGold() : B_TEXT);
+  gameCentred(FONT_NOTE_M, word, 88, 20, B_TEXT);
+  if (record) gameCentred(FONT_NOTE_M, "New record!", 114, 20, gameGold());
+  else if (gameBestText.length()) gameCentred(FONT_PILL, gameBestText, 116, 16, B_DIM);
+  gameCentred(FONT_SMALL, "Press BOOT to finish", BOTTOM_ROW_Y - 2, 12, B_DIM);
+  showScreen();
+  gameLed(record ? 255 : 0, record ? 160 : 0, 0);
+  gameState = GAME_DONE;
+  gameAt = millis() + GAME_DONE_MS;
+  gameSend(score, -1);
+}
+
+// ---------------------------------------------------------------- reaction
 
 // One dot per go along the bottom: done ones filled.
 void gameDots(int y, uint16_t done, uint16_t todo) {
@@ -89,41 +285,9 @@ String gameWord(int ms) {
   return "Wake up!";
 }
 
-void gameLed(uint8_t r, uint8_t g, uint8_t b) {
-  ledFlash = false;
-  strip.fill(strip.Color(r, g, b));
-  strip.show();
-}
-
-// ---------------------------------------------------------------- idle
-
-void showGame(JsonObject doc) {
-  gameRounds = constrain((int)(doc["rounds"] | 5), 1, GAME_MAX_ROUNDS);
-  gameBest = doc["best"] | 0;
-  gameFastest = doc["fastest"] | 0;
-  String key = jsonKey(doc, {"title", "rounds", "best", "fastest"});
-  if (key == gameKey) return;
-  gameKey = key;
-
-  gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, B_BG);
-  gameHeader(doc["title"] | "Reaction game");
-  drawTarget(62, 80, 38);
-  const int x = 122;
-  drawTextCentredY(gfx, FONT_NOTE_L, "Hold BOOT", x, 44, 26, B_TEXT);
-  drawTextCentredY(gfx, FONT_NOTE_L, "to play", x, 70, 26, B_TEXT);
-  String best = gameBest ? "Best " + String(gameBest) + " ms" : "No best time yet";
-  drawTextCentredY(gfx, FONT_PILL, best, x, 102, 16, gameBest ? gameAccent() : B_DIM);
-  if (gameFastest) drawTextCentredY(gfx, FONT_SMALL, "Fastest go " + String(gameFastest) + " ms", x, 119, 12, B_DIM);
-  String hint = "Press BOOT the moment it turns green. " + String(gameRounds) + (gameRounds == 1 ? " go." : " goes.");
-  gfx->setFont(FONT_SMALL);
-  hint = fitText(gfx, hint, SCREEN_WIDTH - 2 * GAME_PAD);
-  gameCentred(FONT_SMALL, hint, BOTTOM_ROW_Y - 16, 12, B_DIM);
-}
-
-// ---------------------------------------------------------------- playing
-
 void gameWaitScreen() {
   gfx->fillScreen(B_BG);
+  gameHeaderRight("");
   gameCentred(FONT_PILL_SM, "GO " + String(gameDone + 1) + " OF " + String(gameRounds), 18, 12, B_DIM);
   gameCentred(FONT_NOTE_L, "Wait for green...", 66, 30, B_TEXT);
   gameDots(140, gameAccent(), B_DIM);
@@ -165,6 +329,7 @@ void gameTooSoon() {
 
 void gameShowTime(int ms) {
   gfx->fillScreen(B_BG);
+  gameHeaderRight("");
   gameCentred(FONT_PILL_SM, "GO " + String(gameDone) + " OF " + String(gameRounds), 18, 12, B_DIM);
   gameMs(ms, SCREEN_WIDTH / 2, 44, ms < 250 ? gameGreen() : ms < 350 ? B_TEXT : gameAccent());
   gameCentred(FONT_PILL, gameWord(ms), 100, 18, B_DIM);
@@ -182,18 +347,17 @@ void gameFinish() {
     fastest = min(fastest, gameTimes[i]);
   }
   int avg = (sum + gameDone / 2) / gameDone;
-  gameRecord = !gameBest || avg < gameBest;
+  bool record = gameIsRecord(avg);
 
   gfx->fillScreen(B_BG);
   gameHeader("Your average");
   gameMs(avg, 98, 38, gameAccent());
   gfx->setFont(FONT_PILL);
   drawTextCentredY(gfx, FONT_PILL, gameWord(avg), 98 - textWidth(gfx, gameWord(avg)) / 2, 90, 18, B_TEXT);
-  String line = gameRecord ? "New record!" : "Best " + String(gameBest) + " ms";
-  gfx->setFont(gameRecord ? FONT_PILL : FONT_SMALL);
-  uint16_t gold = gfx->color565(255, 200, 40);
-  drawTextCentredY(gfx, gameRecord ? FONT_PILL : FONT_SMALL, line, 98 - textWidth(gfx, line) / 2, 114, 16,
-                   gameRecord ? gold : B_DIM);
+  String line = record ? "New record!" : "Best average " + String(gameBest) + " ms";
+  gfx->setFont(record ? FONT_PILL : FONT_SMALL);
+  drawTextCentredY(gfx, record ? FONT_PILL : FONT_SMALL, line, 98 - textWidth(gfx, line) / 2, 114, 16,
+                   record ? gameGold() : B_DIM);
   // Each go on the right, the fastest marked.
   const int x = 200, rowH = min(22, 110 / gameDone);
   gfx->drawFastVLine(x - 12, GAME_HEAD_H + 10, 110, B_LINE);
@@ -209,53 +373,10 @@ void gameFinish() {
   gameLed(0, 0, 0);
   gameState = GAME_DONE;
   gameAt = millis() + GAME_DONE_MS;
-
-  // The server keeps the board's best (the screen already says).
-  String reply;
-  if (!httpRequest(serverRoot + "/api/board/game?avg=" + String(avg) + "&fastest=" + String(fastest), true, reply))
-    Serial.println("Game: couldn't send the result");
-  Serial.printf("Game: average %d ms, fastest %d ms%s\n", avg, fastest, gameRecord ? " (record)" : "");
+  gameSend(avg, fastest);
 }
 
-// Holding BOOT on the game display. It's still held: the first go starts
-// once it's let go.
-void startGame() {
-  Serial.println("Game: start");
-  gameDone = 0;
-  gameMisses = 0;
-  gameRawDown = true;
-  gameRawAt = millis();
-  gameState = GAME_START;
-  gfx->fillScreen(B_BG);
-  gameCentred(FONT_NOTE_L, "Let go of BOOT...", 60, 30, B_TEXT);
-  showScreen();
-}
-
-// Back to normal: the display as the server has it now, BOOT as usual
-// (the press that ended the game doesn't count). stillHolding: BOOT was
-// never let go after the hold that started it, so the hold carries on as
-// before (to the Wi-Fi countdown at 3 s, if it lasts).
-void endGame(bool stillHolding) {
-  Serial.println("Game: end");
-  gameState = GAME_OFF;
-  gameKey = "";
-  if (!stillHolding) {
-    buttonDown = digitalRead(BUTTON_PIN) == LOW;
-    buttonChangedAt = millis();
-  }
-  longPressDone = true;
-  clickPending = false;
-  secondClick = false;
-  String led = ledName;
-  ledName = "";
-  setLED(led);
-  gfx->fillScreen(screenBg());
-  fetchAndDisplay();
-  lastSecondShown = -1;
-}
-
-// A press: what it means depends on where the game is.
-void gamePress(unsigned long pressUs) {
+void reactionPress(unsigned long pressUs) {
   if (gameState == GAME_WAIT) gameTooSoon();
   else if (gameState == GAME_GO) {
     unsigned long us = pressUs - gameGoUs;
@@ -265,22 +386,9 @@ void gamePress(unsigned long pressUs) {
     gameTimes[gameDone++] = ms;
     gameShowTime(ms);
   }
-  else if (gameState == GAME_DONE) endGame(false);
 }
 
-void gameLoop(unsigned long now) {
-  bool down = digitalRead(BUTTON_PIN) == LOW;
-  unsigned long us = micros();
-  if (down != gameRawDown && now - gameRawAt >= 25) {
-    gameRawDown = down;
-    gameRawAt = now;
-    if (gameState == GAME_START) {
-      if (!down) gameNextGo();  // let go after the hold: off we go
-    } else if (down) {
-      gamePress(us);
-    }
-    if (gameState == GAME_OFF) return;
-  }
+void reactionTick(unsigned long now) {
   if (gameState == GAME_WAIT && (long)(now - gameAt) >= 0) gameGo();
   else if (gameState == GAME_GO && (long)(now - gameAt) >= 0) {
     if (++gameMisses >= GAME_MAX_MISSES) { endGame(false); return; }  // walked away
@@ -292,7 +400,98 @@ void gameLoop(unsigned long now) {
     if (gameDone >= gameRounds) gameFinish();
     else gameNextGo();
   }
-  else if (gameState == GAME_DONE && (long)(now - gameAt) >= 0) endGame(false);
-  // Still holding well after the game started: not a game, a long hold.
-  else if (gameState == GAME_START && gameRawDown && now - gameRawAt > GAME_HOLD_ON_MS) endGame(true);
+}
+
+// ---------------------------------------------------------------- running
+
+// Holding BOOT on the picker. It's still held: the game starts once it's
+// let go.
+void startGame() {
+  if (gameKind == GK_COUNT || !gameCount) return;
+  Serial.printf("Game: start %s\n", gameId.c_str());
+  gameDone = 0;
+  gameMisses = 0;
+  gameRawDown = true;
+  gameRawAt = millis();
+  gameState = GAME_START;
+  gfx->fillScreen(B_BG);
+  gameCentred(FONT_NOTE_L, "Let go of BOOT...", 60, 30, B_TEXT);
+  showScreen();
+}
+
+// BOOT let go after the hold: off we go.
+void gameBegin() {
+  gamePressAt = millis();
+  gfx->fillScreen(B_BG);
+  if (gameKind == GK_REACTION) { gameNextGo(); return; }
+  gameState = GAME_PLAY;
+  if (gameKind == GK_STACK) stackStart();
+  else if (gameKind == GK_CLOCK) stopClockStart();
+  else if (gameKind == GK_SWEET) sweetStart();
+  else if (gameKind == GK_RHYTHM) rhythmStart();
+  else if (gameKind == GK_JUMPER) jumperStart();
+}
+
+// Back to normal: the picker as the server has it now, BOOT as usual (the
+// press that ended the game doesn't count). stillHolding: BOOT was never
+// let go after the hold that started it, so the hold carries on as before
+// (to the Wi-Fi countdown at 3 s, if it lasts).
+void endGame(bool stillHolding) {
+  Serial.println("Game: end");
+  gameState = GAME_OFF;
+  gameKey = "";
+  if (!stillHolding) {
+    buttonDown = digitalRead(BUTTON_PIN) == LOW;
+    buttonChangedAt = millis();
+  }
+  longPressDone = true;
+  clickPending = secondClick = doublePending = thirdClick = false;
+  String led = ledName;
+  ledName = "";
+  setLED(led);
+  gfx->fillScreen(screenBg());
+  fetchAndDisplay();
+  lastSecondShown = -1;
+}
+
+// A press: what it means depends on the game and where it is.
+void gamePress(unsigned long pressUs) {
+  gamePressAt = millis();
+  if (gameState == GAME_DONE) { endGame(false); return; }
+  if (gameKind == GK_REACTION) { reactionPress(pressUs); return; }
+  if (gameState != GAME_PLAY) return;
+  if (gameKind == GK_STACK) stackPress(pressUs);
+  else if (gameKind == GK_CLOCK) stopClockPress(pressUs);
+  else if (gameKind == GK_SWEET) sweetPress(pressUs);
+  else if (gameKind == GK_RHYTHM) rhythmPress(pressUs);
+  else if (gameKind == GK_JUMPER) jumperPress(pressUs);
+}
+
+void gameLoop(unsigned long now) {
+  bool down = digitalRead(BUTTON_PIN) == LOW;
+  unsigned long us = micros();
+  if (down != gameRawDown && now - gameRawAt >= 25) {
+    gameRawDown = down;
+    gameRawAt = now;
+    if (gameState == GAME_START) {
+      if (!down) gameBegin();
+    } else if (down) {
+      gamePress(us);
+    }
+    if (gameState == GAME_OFF) return;
+  }
+  if (gameState == GAME_DONE) {
+    if ((long)(now - gameAt) >= 0) endGame(false);
+  } else if (gameState == GAME_START) {
+    // Still holding well after the game started: not a game, a long hold.
+    if (gameRawDown && now - gameRawAt > GAME_HOLD_ON_MS) endGame(true);
+  } else if (gameKind == GK_REACTION) {
+    reactionTick(now);
+  } else if (gameState == GAME_PLAY) {
+    if (gameKind == GK_STACK) stackTick(now);
+    else if (gameKind == GK_CLOCK) stopClockTick(now);
+    else if (gameKind == GK_SWEET) sweetTick(now);
+    else if (gameKind == GK_RHYTHM) rhythmTick(now);
+    else if (gameKind == GK_JUMPER) jumperTick(now);
+  }
 }
