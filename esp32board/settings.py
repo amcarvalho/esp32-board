@@ -6,6 +6,7 @@ import os
 
 from . import db
 from . import game as game_mod
+from . import headlines as headlines_mod
 
 def _env_int(name, default):
     try:
@@ -94,6 +95,11 @@ MODES = {
         "icon": "📜",
         "desc": "Something that happened on today's date, from Wikipedia",
     },
+    "headlines": {
+        "name": "Headlines",
+        "icon": "📰",
+        "desc": "The latest BBC News headlines, one at a time; hold BOOT for the next",
+    },
     "riddle": {
         "name": "Riddle of the day",
         "icon": "🧩",
@@ -154,7 +160,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
 THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "cycling", "f1", "invest", "running",
-          "history", "riddle", "clock")
+          "history", "headlines", "riddle", "clock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -318,6 +324,13 @@ DEFAULT_SETTINGS = {
         "key": "",
         "theme": "dark",
     },
+    "headlines": {
+        # The BBC News section (headlines.SECTIONS) and minutes between
+        # headlines (headlines.INTERVALS).
+        "section": "top",
+        "interval": 2,
+        "theme": "dark",
+    },
     "riddle": {
         "theme": "light",
     },
@@ -330,6 +343,11 @@ DEFAULT_SETTINGS = {
         "enabled": list(game_mod.GAMES),
         "current": "reaction",
         "scores": {gid: {"best": -1, "extra": 0} for gid in game_mod.GAMES},
+        # The last game.HISTORY scores in each: [["2026-12-12", 14], ...],
+        # for the Games tab's chart.
+        "history": {gid: [] for gid in game_mod.GAMES},
+        # The games there were when last saved: one added since is ticked.
+        "known": list(game_mod.GAMES),
         "theme": "dark",
     },
     "sky": {
@@ -432,6 +450,10 @@ def normalize(saved):
         _fix_moments(settings["moments"])
         if settings["history"]["interval"] not in (1, 2, 5, 15):
             settings["history"]["interval"] = 2
+        if settings["headlines"]["section"] not in headlines_mod.SECTIONS:
+            settings["headlines"]["section"] = "top"
+        if settings["headlines"]["interval"] not in headlines_mod.INTERVALS:
+            settings["headlines"]["interval"] = 2
         _fix_sky(settings["sky"])
         _fix_weather(settings["weather"])
         if settings["iss"]["min_alt"] not in (10, 20, 30, 40):

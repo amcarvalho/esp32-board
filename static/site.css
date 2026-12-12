@@ -353,3 +353,7 @@ button.small.danger-small:hover { background: var(--err); color: #fff; filter: n
 .game-best { display: block; margin-top: 4px; font-size: .8rem; font-weight: 600; color: var(--accent); }
 .game-best.none { color: var(--dim); font-weight: 400; }
 .game-reset { display: block; font-size: .8rem; color: var(--dim); margin: 6px 0 0 48px; cursor: pointer; }
+.game-chart { display: block; width: 100%; max-width: 280px; height: auto; margin-top: 8px; }
+.game-chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.game-chart circle { fill: var(--accent); }
+.game-chart-note { display: block; font-size: .75rem; color: var(--dim); }

@@ -35,7 +35,23 @@ GAMES = {
     "jumper": {"name": "Jumper", "lower": False, "range": (0, 100000),
                "how": "Press BOOT to jump over what's coming",
                "desc": "The runner keeps running: press to jump over what's in the way. It gets faster and faster."},
+    "flutter": {"name": "Flutter", "lower": False, "range": (0, 10000),
+                "how": "Tap BOOT to flap through the gaps",
+                "desc": "Tap to flap a little bird up through the gaps between the columns. Let go and it drops; touch a column and it's over."},
+    "fishing": {"name": "Fishing", "lower": False, "range": (0, 200000),
+                "how": "Press when the float dips, then tap to reel in",
+                "desc": "Five casts. When the float dips, press quickly to hook the fish, then tap to reel it in: too fast and the line snaps, too slow and it swims off. Your catch is weighed."},
+    "golf": {"name": "Mini golf", "lower": True, "range": (9, 200),
+             "how": "Press to aim, press again for power",
+             "desc": "Nine holes. Press to stop the spinning arrow, then press again to set the power. Fewest strokes wins."},
+    "catapult": {"name": "Catapult", "lower": False, "range": (0, 1000000),
+                 "how": "Press to aim, press again to launch",
+                 "desc": "Knock the targets off the wooden towers. Press to set the angle, then again for the power. Three stones a level; clear a level and the next is harder."},
 }
+
+HISTORY = 40   # scores kept per game for the Games tab's chart
+# The games before game.known was kept: a board saved then knows these.
+FIRST_GAMES = ("reaction", "stack", "clock", "sweet", "rhythm", "jumper")
 
 
 def best_text(game_id, score):
@@ -53,7 +69,35 @@ def best_text(game_id, score):
         return f"Most hits {best}", ""
     if game_id == "rhythm":
         return f"Longest rhythm {best} beats", ""
+    if game_id == "flutter":
+        return f"Most gaps {best}", ""
+    if game_id == "fishing":
+        return f"Biggest catch {best / 1000:.1f} kg", ""
+    if game_id == "golf":
+        return f"Best round {best} strokes", ""
+    if game_id == "catapult":
+        return f"Best {best:,} points", ""
     return f"Best {best} jumps", ""
+
+
+def chart(game_id, entries, w=280, h=56, pad=6):
+    """The Games tab's chart of a game's recent scores: {"points" (an SVG
+    polyline, oldest left; a better score is higher up), "dots", "low",
+    "high", "count", "last"}, or None for fewer than two scores."""
+    if len(entries) < 2:
+        return None
+    scores = [score for _, score in entries]
+    lo, hi = min(scores), max(scores)
+    span = (hi - lo) or 1
+    lower = GAMES[game_id]["lower"]
+    pts = []
+    for i, v in enumerate(scores):
+        x = pad + i * (w - 2 * pad) / (len(scores) - 1)
+        frac = (v - lo) / span
+        y = pad + (frac if lower else 1 - frac) * (h - 2 * pad)
+        pts.append((round(x, 1), round(y, 1)))
+    return {"points": " ".join(f"{x},{y}" for x, y in pts), "dots": pts, "count": len(scores),
+            "low": lo, "high": hi, "first": entries[0][0], "last": entries[-1][0]}
 
 
 _IN_GAMES = {}   # board_id -> when it switched to the games (in memory: a restart ends it)
@@ -125,6 +169,10 @@ def record(board_id, game_id, score, extra=None):
     new = mine["best"] < 0 or (score < mine["best"] if info["lower"] else score > mine["best"])
     if new:
         mine["best"] = score
+    from . import clock
+    log = s["game"]["history"].setdefault(game_id, [])
+    log.append([clock.local_now().date().isoformat(), score])
+    del log[:-HISTORY]
     if game_id == "reaction" and (mine["extra"] <= 0 or extra < mine["extra"]):
         mine["extra"] = extra
     settings_mod.save_settings(board_id, s)
@@ -149,7 +197,22 @@ def fix(cfg, saved):
         extra = extra if type(extra) is int and 0 <= extra <= info["range"][1] else 0
         scores[gid] = {"best": best, "extra": extra}
     cfg["scores"] = scores
-    cfg["enabled"] = [g for g in GAMES if g in cfg["enabled"]] or list(GAMES)
+    history = {}
+    raw = cfg.get("history") if isinstance(cfg.get("history"), dict) else {}
+    for gid, info in GAMES.items():
+        entries = raw.get(gid) if isinstance(raw.get(gid), list) else []
+        lo, hi = info["range"]
+        history[gid] = [[d, v] for d, v in (e for e in entries if isinstance(e, list) and len(e) == 2)
+                        if isinstance(d, str) and type(v) is int and lo <= v <= hi][-HISTORY:]
+    cfg["history"] = history
+    # A game added since the board's settings were saved is ticked once.
+    known = cfg.get("known") if isinstance(cfg.get("known"), list) else list(FIRST_GAMES)
+    if isinstance(old, dict) and "known" not in old:
+        known = list(FIRST_GAMES)
+    enabled = [g for g in cfg["enabled"] if g in GAMES]
+    enabled = enabled + [g for g in GAMES if g not in known] if enabled else list(GAMES)
+    cfg["enabled"] = [g for g in GAMES if g in enabled]
+    cfg["known"] = list(GAMES)
     if cfg["current"] not in cfg["enabled"]:
         cfg["current"] = cfg["enabled"][0]
     if cfg["theme"] not in ("dark", "light"):

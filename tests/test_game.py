@@ -141,3 +141,49 @@ def test_old_settings_keep_the_reaction_bests():
     s = settings.normalize({"mode": "game", "general": {"displays": ["bus", "game", "clock"], "order": ["game", "bus"],
                                                               "known_displays": list(settings.MODES) + ["game"]}})
     assert s["mode"] == "bus" and s["general"]["displays"] == ["bus", "clock"] and "game" not in s["general"]["order"]
+
+
+def test_new_games_are_ticked_once_on_boards_saved_before_them():
+    s = settings.normalize({"game": {"enabled": ["reaction", "stack"], "scores": {}}})["game"]
+    assert s["enabled"] == ["reaction", "stack", "flutter", "fishing", "golf", "catapult"]
+    assert s["known"] == list(game.GAMES)
+    # Unticked afterwards: stays unticked.
+    s = settings.normalize({"game": {"enabled": ["reaction"], "known": list(game.GAMES)}})["game"]
+    assert s["enabled"] == ["reaction"]
+
+
+def test_scores_build_the_chart_on_the_games_tab(client):
+    for score in (5, 9, 7):
+        post(client, f"game=flutter&score={score}")
+    post(client, "game=golf&score=40")
+    post(client, "game=golf&score=31")
+    s = settings.load_settings(BOARD)["game"]
+    assert [v for _, v in s["history"]["flutter"]] == [5, 9, 7]
+    assert s["history"]["flutter"][0][0] == clock.local_now().date().isoformat()
+    c = game.chart("flutter", s["history"]["flutter"])
+    assert c["count"] == 3 and (c["low"], c["high"]) == (5, 9)
+    ys = [y for _, y in c["dots"]]
+    assert ys[1] < ys[2] < ys[0]                          # higher is better: 9 at the top
+    g = game.chart("golf", s["history"]["golf"])
+    assert g["dots"][1][1] < g["dots"][0][1]              # lower is better: 31 above 40
+    assert game.chart("stack", []) is None
+    for _ in range(game.HISTORY + 5):
+        post(client, "game=catapult&score=100")
+    assert len(settings.load_settings(BOARD)["game"]["history"]["catapult"]) == game.HISTORY
+    with mock.patch.object(requests, "get", FakeTfl()):
+        html = client.get(PAGE).get_data(as_text=True)
+        assert 'class="game-chart"' in html and "Your last 3 games" in html
+        client.post(PAGE, data=games_form(list(game.GAMES), game_reset_flutter="1"))
+    assert settings.load_settings(BOARD)["game"]["history"]["flutter"] == []
+
+
+def test_new_games_keep_their_bests(client):
+    assert post(client, "game=fishing&score=4200").get_json() == {"best": 4200, "record": True}
+    assert post(client, "game=golf&score=30").get_json() == {"best": 30, "record": True}
+    assert post(client, "game=golf&score=35").get_json() == {"best": 30, "record": False}   # fewer strokes win
+    assert post(client, "game=golf&score=5").status_code == 400                             # under 9 holes' worth
+    show_game(client)
+    games = {g["id"]: g for g in display(client)["games"]}
+    assert games["fishing"]["best"] == "Biggest catch 4.2 kg" and games["golf"]["best"] == "Best round 30 strokes"
+    post(client, "game=catapult&score=12500")
+    assert {g["id"]: g for g in display(client)["games"]}["catapult"]["best"] == "Best 12,500 points"

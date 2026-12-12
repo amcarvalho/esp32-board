@@ -217,7 +217,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_CYCLING, MODE_F1, MODE_INVEST, MODE_RUNNING, MODE_FLIGHT, MODE_HISTORY, MODE_RIDDLE, MODE_GAME, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_CYCLING, MODE_F1, MODE_INVEST, MODE_RUNNING, MODE_FLIGHT, MODE_HISTORY, MODE_HEADLINES, MODE_RIDDLE, MODE_GAME, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -368,7 +368,7 @@ String screenKey;
 // runs (its own tick and press). Wait/Go/Pause: the reaction game's stages.
 // Done: the result.
 enum GameState { GAME_OFF, GAME_START, GAME_PLAY, GAME_WAIT, GAME_GO, GAME_PAUSE, GAME_DONE };
-enum GameKind { GK_REACTION, GK_STACK, GK_CLOCK, GK_SWEET, GK_RHYTHM, GK_JUMPER, GK_COUNT };
+enum GameKind { GK_REACTION, GK_STACK, GK_CLOCK, GK_SWEET, GK_RHYTHM, GK_JUMPER, GK_FLUTTER, GK_FISHING, GK_GOLF, GK_CATAPULT, GK_COUNT };
 GameState gameState = GAME_OFF;
 GameKind gameKind = GK_REACTION;
 const int GAME_MAX_ROUNDS = 10;
@@ -823,6 +823,7 @@ void longPress(unsigned long now) {
   else if (currentMode == MODE_CLOCK) { mode = "clock"; status = "Next clock face..."; }
   else if (currentMode == MODE_TUBE) { mode = "tube"; status = tubeLayout == 1 ? "3 lines..." : "1 line..."; }
   else if (currentMode == MODE_HISTORY) { mode = "history"; status = "Next event..."; }
+  else if (currentMode == MODE_HEADLINES) { mode = "headlines"; status = "Next headline..."; }
   else if (currentMode == MODE_FOOTBALL) {
     mode = "football";
     status = footballTable ? "Next table..." : (footballLive && !footballStats) ? "Match stats..." : "League table...";

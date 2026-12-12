@@ -1,0 +1,14 @@
+<p class="note" style="margin-top:0">The latest BBC News headlines, one at a time with a short summary and how long ago it was published. Hold BOOT on the board for the next one.</p>
+<label class="field">
+  <span>Section</span>
+  <select name="headlines_section">
+    {% for key, (name, url) in headline_sections.items() %}<option value="{{ key }}" {% if s.headlines.section == key %}selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+</label>
+<label class="field">
+  <span>A new one every</span>
+  <select name="headlines_interval">
+    {% for m in headline_intervals %}<option value="{{ m }}" {% if s.headlines.interval == m %}selected{% endif %}>{{ m }} minute{{ "s" if m > 1 }}</option>{% endfor %}
+  </select>
+</label>
+<p class="note">From the BBC's public news feeds.</p>

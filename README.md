@@ -33,11 +33,12 @@ It's made of two parts:
 | 🏃 **Running** | Your runs from Garmin Connect (road, trail and treadmill): distance, moving time, average pace (min/km) and number of runs this week (from Monday), this month and this year, in three cards. Needs a Garmin personal API key (see below); not in the BOOT rotation until you tick it | Off |
 | ✈️ **Flight** | A flight someone is following, picked on the Flight tab: its status (Scheduled, Boarding, Delayed, In the air, Landed, Cancelled), the route with the plane along it, departure and arrival times (each airport's local time) with any delay, a countdown to take-off or landing, and height and speed in the air. It shows as soon as you pick it and stops by itself an hour after landing; BOOT moves on as usual, and it comes round again at the end of the rotation | Blue in the air, amber delayed, green landed, red cancelled |
 | 📜 **This day in history** | Something that happened on today's date: the year in big type, how long ago it was, and what happened. One of the events Wikipedia's editors pick for the day, a different one every few minutes (1, 2, 5 or 15) | Off |
+| 📰 **Headlines** | The latest BBC News headlines, one at a time: the headline in the biggest type that fits, a short summary under it, and how long ago it was published. A new one every 1, 2 or 5 minutes; hold BOOT for the next. Pick the section on the settings page: top stories, UK, world, business, technology, science or sport. From the BBC's public news feeds | Off |
 | 🧩 **Riddle of the day** | A classic riddle in the biggest type that fits, a new one each day, from over 300; none comes back until the board has shown them all. Hold BOOT for the answer, and hold it again for another riddle | Off |
 | ⏰ **Clock** | Two faces. **Digits:** big gradient digits with a blinking colon, the date, and a thin bar filling up over each minute. **Words:** the time in words ("almost half past / one") in serif type, a cheeky line for the time of day ("Kettle on?", "Friday. Finally.", "Big day: Sam" on a countdown event day), and the sun or moon travelling an arc from sunrise to sunset at the board's location. **Weather:** the time and date on the left; on the right today's weather icon (a moon after dark), and the temperature now with the high and low (at the board's location). For a bedroom or the night. 24- or 12-hour, and the screen can be dimmed (full, 50%, 25% or 10%) while it shows. Add a moment (say Clock every day 22:00–07:00) to have it show by itself | Off |
 | 🖼️ **Photo** | A photo from Immich: "on this day" in past years (or a favourite), a random favourite, or a random photo from an album. Changes every 30 seconds by default | Off |
 
-Bus, tube, train, weather, pollen, sky tonight, ISS passes, bin day, countdown, football, cycling, Formula 1, investments, running, history, riddles and the clock each have a **dark or light** screen, chosen
+Bus, tube, train, weather, pollen, sky tonight, ISS passes, bin day, countdown, football, cycling, Formula 1, investments, running, history, headlines, riddles and the clock each have a **dark or light** screen, chosen
 in that display's settings (by default bus and trains are amber on black,
 tube and weather are light).
 
@@ -93,7 +94,9 @@ it; press BOOT for the next game, and hold BOOT to play the one showing.
 While a game is on, BOOT is that game's button; when it ends you see your
 score ("New record!" when it beats the board's best), and BOOT takes you
 back to the games. Tick the games you want on the settings page's
-**Games** tab, which also shows each best and can reset it.
+**Games** tab, which also shows each best, a small chart of your last 40
+scores in each game (so you can see yourself improving), and can reset them.
+While you play, your best shows at the top right.
 
 | Game | How it plays | Score |
 |---|---|---|
@@ -103,6 +106,10 @@ back to the games. Tick the games you want on the settings page's
 | 🎚️ **Sweet spot** | A needle swings across a gauge; press when it's in the green. Each hit makes the green smaller and the needle faster, until you miss | Hits |
 | 🥁 **Copy the rhythm** | The circle and LED flash a short beat; tap it back. Each round the rhythm comes back one beat longer, until a tap is off the beat | The longest rhythm copied |
 | 🏃 **Jumper** | The runner keeps running; press to jump over what's in the way, which comes faster and faster | Things jumped |
+| 🐦 **Flutter** | Tap to flap a little bird up through the gaps between the columns scrolling by; let go and it drops. Touch a column and it's over | Gaps flown through |
+| 🎣 **Fishing** | Five casts. When the float dips (and the LED flashes), press within half a second to hook the fish; pressing before that scares it off. Then tap to reel it in, keeping the line's tension in the green: too tight and it snaps, too slack for too long and the fish swims off. Bigger fish are further out and pull harder | Your catch's total weight |
+| ⛳ **Mini golf** | Nine holes seen from above. Press to stop the arrow spinning round the ball, then press again to stop the power bar. The ball bounces off the walls and drops in the cup if it isn't going too fast; after eight strokes you pick up | Strokes for the round (fewest wins) |
+| 🪨 **Catapult** | Knock the targets off wooden towers. Press to stop the swinging aim, then again for the power. The stone smashes the blocks it hits, pops targets, and whatever's left without support falls (a target that falls two blocks pops too). Three stones a level; clear it for a bonus for each stone left, and the next level is harder | Points |
 
 ## The buttons
 

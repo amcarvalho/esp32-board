@@ -67,7 +67,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   screen on; with the ISS moment ticked, the ISS orbit at most every 12
   hours and, only around a pass, the cloud forecast at most every 3 hours),
   and keep every TfL / National Rail / Open-Meteo / Immich /
-  ESPN / Wikipedia / Jolpica / CelesTrak / Trading 212 / Garmin / AeroDataBox call behind a cache.
+  ESPN / Wikipedia / BBC News / Jolpica / CelesTrak / Trading 212 / Garmin / AeroDataBox call behind a cache.
 - **Tests for server changes:** use the `fresh` (empty server) or `client`
   (registered, paired board `BOARD` with its owner signed in) fixtures,
   board requests with `headers=AUTH`, owner pages under `PAGE`; fake HTTP

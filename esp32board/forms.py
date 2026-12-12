@@ -9,7 +9,7 @@ import requests
 
 from .bus import stop_exists
 from . import bins as bins_mod
-from . import countdown, football, history, rail
+from . import countdown, football, headlines, history, rail
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, ROTATE_EVERY, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS, full_order
@@ -241,6 +241,15 @@ def _history(form, s, errors, ctx):
         s["history"]["interval"] = int(interval)
 
 
+def _headlines(form, s, errors, ctx):
+    """Headlines: the BBC News section and how often it changes."""
+    if form.get("headlines_section") in headlines.SECTIONS:
+        s["headlines"]["section"] = form["headlines_section"]
+    interval = form.get("headlines_interval", "")
+    if interval.isdigit() and int(interval) in headlines.INTERVALS:
+        s["headlines"]["interval"] = int(interval)
+
+
 def _games(form, s, errors, ctx):
     """Games tab: the games ticked, the screen and resetting bests."""
     if "games_shown" in form:  # the Games tab was on the page
@@ -254,6 +263,7 @@ def _games(form, s, errors, ctx):
         for gid in GAMES:
             if form.get(f"game_reset_{gid}"):
                 s["game"]["scores"][gid] = {"best": -1, "extra": 0}
+                s["game"]["history"][gid] = []
 
 
 def _cycling(form, s, errors, ctx):
@@ -506,7 +516,7 @@ def _general(form, s, errors, ctx):
         general["offline_email"] = form.get("offline_email") == "on"
 
 
-_PARTS = (_displays, _bus, _tube, _themes, _bins, _train, _football, _countdown, _history, _games, _cycling, _f1, _clock, _weather, _sky, _iss, _air, _photo, _immich, _invest, _running, _moments, _general)
+_PARTS = (_displays, _bus, _tube, _themes, _bins, _train, _football, _countdown, _history, _headlines, _games, _cycling, _f1, _clock, _weather, _sky, _iss, _air, _photo, _immich, _invest, _running, _moments, _general)
 
 
 def _parse_windows(form, prefix, count, title, errors, index=True):

@@ -219,6 +219,7 @@ void fetchAndDisplay() {
   else if (modeName == "football") mode = MODE_FOOTBALL;
   else if (modeName == "countdown") mode = MODE_COUNTDOWN;
   else if (modeName == "history") mode = MODE_HISTORY;
+  else if (modeName == "headlines") mode = MODE_HEADLINES;
   else if (modeName == "clock") mode = MODE_CLOCK;
   else if (modeName == "cycling") mode = MODE_CYCLING;
   else if (modeName == "f1") mode = MODE_F1;
@@ -270,6 +271,7 @@ void fetchAndDisplay() {
                                                 doc["logo_size"] | 0);
   else if (mode == MODE_COUNTDOWN) showCountdown(items, doc["note"] | "");
   else if (mode == MODE_HISTORY) showHistory(items, doc["title"] | "", doc["note"] | "");
+  else if (mode == MODE_HEADLINES) showHeadlines(items, doc["title"] | "", doc["position"] | "", doc["note"] | "");
   else if (mode == MODE_CYCLING) showCycling(doc.as<JsonObject>());
   else if (mode == MODE_F1) showF1(doc.as<JsonObject>());
   else if (mode == MODE_GAME) showGames(doc.as<JsonObject>());

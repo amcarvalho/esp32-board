@@ -16,7 +16,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, air, bins, clock, flight, garmin, invest, iss, sky, boards, clockface, countdown, cycling, f1, game, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
+from . import accounts, air, bins, clock, flight, garmin, headlines, invest, iss, sky, boards, clockface, countdown, cycling, f1, game, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -353,6 +353,7 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         themed=THEMED,
         games=game.GAMES,
         game_best=game.best_text,
+        game_chart=game.chart,
         lines=LINES,
         max_lines=MAX_TUBE_LINES,
         stop_name=get_stop_name(settings["bus"]["stop_id"]),
@@ -369,6 +370,8 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         kick_off_before=KICK_OFF_BEFORE,
         countdown_preview=countdown.upcoming(settings),
         history_intervals=history.INTERVALS,
+        headline_sections=headlines.SECTIONS,
+        headline_intervals=headlines.INTERVALS,
         clock_brightness=CLOCK_BRIGHTNESS,
         sky_options=sky,
         rotate_every=ROTATE_EVERY,
@@ -947,6 +950,13 @@ def _reply_riddle(body, settings, board_id, tracked):
     body["led"] = "off"
 
 
+def _reply_headlines(body, settings, board_id, tracked):
+    # Also "title" (BBC News, or the section), "position" ("3 of 10") and
+    # "note"; items[0] is {"title", "text", "ago"}.
+    body.update(headlines.get_headlines(settings, board_id=board_id))
+    body["led"] = "off"
+
+
 def _reply_history(body, settings, board_id, tracked):
     # Also "title" (the date), "position" ("3 of 17") and "note".
     body.update(history.get_history(settings, board_id=board_id))
@@ -1013,6 +1023,7 @@ _REPLIES = {
     "flight": _reply_flight,
     "riddle": _reply_riddle,
     "history": _reply_history,
+    "headlines": _reply_headlines,
     "clock": _reply_clock,
     "weather": _reply_weather,
     "iss": _reply_iss,
@@ -1140,6 +1151,8 @@ def api_hold():
         return jsonify({"mode": mode, "layout": settings["tube"]["layout"], "done": True})
     elif mode == "history":
         history.skip(g.board_id)
+    elif mode == "headlines":
+        headlines.skip(g.board_id)
     elif mode == "riddle":
         riddle.hold(g.board_id)
     elif mode == "football":
