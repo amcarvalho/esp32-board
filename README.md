@@ -127,7 +127,7 @@ your email: you get a sign-in link, no password. Each board has its own
 settings page, listed under **Your boards**. A board's page has these
 tabs:
 
-- **Configuration:** a card for each display: whether it's the one showing
+- **Apps:** a card for each display: whether it's the one showing
   and whether the BOOT button rotates through it (a newly added display
   joins by itself; untick it if you don't want it). Drag a card by the dots
   on its left to change the order the board steps through them, then save.

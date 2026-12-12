@@ -16,11 +16,11 @@
     {% endif %}
 
     <nav class="tabs" role="tablist" aria-label="Settings">
-      <button type="button" role="tab" id="tabbtn-config" aria-controls="tab-config" data-tab="config">Configuration</button>
+      <button type="button" role="tab" id="tabbtn-config" aria-controls="tab-config" data-tab="config">Apps</button>
+      <button type="button" role="tab" id="tabbtn-games" aria-controls="tab-games" data-tab="games">Games</button>
       <button type="button" role="tab" id="tabbtn-note" aria-controls="tab-note" data-tab="note">Note{% if note %} <span class="tab-dot" title="A note is on the screen"></span>{% endif %}</button>
       <button type="button" role="tab" id="tabbtn-flight" aria-controls="tab-flight" data-tab="flight">Flight{% if tracked_flight %} <span class="tab-dot" title="Following a flight"></span>{% endif %}</button>
       <button type="button" role="tab" id="tabbtn-shot" aria-controls="tab-shot" data-tab="shot">Screenshot</button>
-      <button type="button" role="tab" id="tabbtn-games" aria-controls="tab-games" data-tab="games">Games</button>
       <button type="button" role="tab" id="tabbtn-general" aria-controls="tab-general" data-tab="general">General</button>
     </nav>
 
@@ -555,7 +555,7 @@
       {% if preview_has_image %}status.textContent = describe({{ preview_status | tojson }});{% endif %}
       window.previewRefresh = refresh;
     })();
-    // Tabs: Configuration first; the last tab used is remembered (so it
+    // Tabs: Apps first; the last tab used is remembered (so it
     // stays open after saving). Opening Screenshot asks for a fresh one.
     // Note, Flight and Screenshot have no "Update board" button.
     (() => {
