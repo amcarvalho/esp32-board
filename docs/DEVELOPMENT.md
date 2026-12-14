@@ -626,13 +626,10 @@ processes wouldn't share them. To try that locally:
 ```
 
 - The settings page's tabs (Apps, Games, Note, Flight, Screenshot,
-  General) are one form. Apps and General have a second row
-  (`.subtabs`): parts marked `.sub-only data-sub="…"` show for their tab,
-  and each display card is grouped by `settings.DISPLAY_GROUPS` (Apps →
-  Rotation shows them all without settings). A new display needs a place
-  in a group (`test_every_display_has_a_group`). Hidden parts still post
-  with "Update board"; a link to an element (`#location`, `#phones`) opens
-  its tab and part.
+  General) are one form. General has a second row (`.subtabs`: Screen,
+  Moments, This board): parts marked `.sub-only data-sub="…"` show for
+  their tab. Hidden parts still post with "Update board"; a link to an
+  element (`#location`, `#phones`) opens its tab and part.
 - Flask caches templates, so restart it after editing `settings.html` or
   `displays/*.html`.
 - Tests fake `requests.get` / `requests.request` and pin the clock by

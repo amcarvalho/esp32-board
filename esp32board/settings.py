@@ -172,16 +172,6 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-# The settings page's second row of tabs on Apps: each display under one topic.
-DISPLAY_GROUPS = (
-    ("travel", "Travel", ("bus", "tube", "train")),
-    ("weather", "Weather & sky", ("weather", "air", "sky", "iss")),
-    ("sport", "Sport", ("football", "cycling", "f1", "running")),
-    ("money", "Money", ("invest", "exchange")),
-    ("reading", "Reading", ("headlines", "history", "riddle")),
-    ("home", "Home & time", ("clock", "worldclock", "bins", "countdown", "photo")),
-)
-
 THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "cycling", "f1", "invest", "exchange", "running",
           "history", "headlines", "riddle", "clock", "worldclock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)

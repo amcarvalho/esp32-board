@@ -140,13 +140,11 @@ your email: you get a sign-in link, no password. Each board has its own
 settings page, listed under **Your boards**. A board's page has these
 tabs:
 
-- **Apps**, with a second row of tabs. **Rotation** lists every display:
-  whether it's the one showing and whether the BOOT button rotates
-  through it (a newly added display joins by itself; untick it if you
-  don't want it). Drag a card by the dots on its left to change the order
-  the board steps through them, then save. The other tabs group the
-  displays by topic (**Travel**, **Weather & sky**, **Sport**, **Money**,
-  **Reading**, **Home & time**) with each one's settings: bus stop (**Choose on
+- **Apps:** a card for each display: whether it's the one showing
+  and whether the BOOT button rotates through it (a newly added display
+  joins by itself; untick it if you don't want it). Drag a card by the dots
+  on its left to change the order the board steps through them, then save.
+  **Settings** under a card unfolds that display's settings: bus stop (**Choose on
   map** shows the stops nearby with their routes; pick one) and the LED
   route from that stop's routes,
   tube lines (1 or 3) and LED line, train station (type its name or

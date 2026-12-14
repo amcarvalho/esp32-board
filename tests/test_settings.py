@@ -1063,15 +1063,9 @@ def test_a_new_display_joins_the_rotation_once(client):
     assert settings.normalize({"general": {"displays": old}})["general"]["displays"] == list(settings.MODES)
 
 
-def test_every_display_has_a_group():
-    """The Apps tab's second row: each display under exactly one topic."""
-    grouped = [key for _, _, keys in settings.DISPLAY_GROUPS for key in keys]
-    assert sorted(grouped) == sorted(settings.MODES)
 
-
-def test_the_settings_page_has_the_second_row_of_tabs(client):
+def test_the_general_tab_has_a_second_row_of_tabs(client):
     with mock.patch.object(requests, "get", FakeTfl()):
         html = client.get(PAGE).get_data(as_text=True)
-    for label in ("Rotation", "Weather &amp; sky", "Home &amp; time", ">Screen<", ">Moments<", ">This board<"):
+    for label in (">Screen<", ">Moments<", ">This board<"):
         assert label in html
-    assert 'data-display="iss"' in html and 'data-group="weather"' in html
