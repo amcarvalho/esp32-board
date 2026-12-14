@@ -126,6 +126,8 @@
 #include <BLE.h>               // phone nearby (presence.ino)
 #include <hid/HIDTypes.h>
 #include "host/ble_store.h"
+#include "host/ble_gap.h"
+#include "host/ble_hs.h"
 #include <nvs.h>
 #include <tinycrypt/aes.h>  // Bluetooth address keys (the stack's own AES)
 #include "config.h"   // SERVER_URL, optional PUBLIC_SERVER_URL (git-ignored)

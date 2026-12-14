@@ -16,6 +16,7 @@ String rootOf(const String &url) {
 // Start an HTTP(S) request. HTTPS is checked against the core's built-in
 // CA bundle; every request says which address the board is using.
 void beginRequest(HTTPClient &http, const String &url) {
+  if (url.startsWith("https://")) presencePause();  // TLS needs the memory Bluetooth holds
   http.begin(url);
   if (url.startsWith("https://")) http.useBuiltinCACertBundle();
   http.addHeader("X-Board-Via", usingPublic ? "public" : "home");

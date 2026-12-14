@@ -117,13 +117,17 @@
     </div>
 
     <form method="post" action="{{ base }}" id="settings-form" novalidate{% if errors %} class="show-all"{% endif %}>
-      <div class="tab-panel" id="tab-config" role="tabpanel" aria-labelledby="tabbtn-config">
+      <div class="tab-panel" id="tab-config" role="tabpanel" aria-labelledby="tabbtn-config" data-sub="rotation">
+        <nav class="subtabs" role="tablist" aria-label="Displays">
+          <button type="button" role="tab" data-sub="rotation">Rotation</button>
+          {% for g, label, _ in display_groups %}<button type="button" role="tab" data-sub="{{ g }}">{{ label }}</button>{% endfor %}
+        </nav>
         <h2 class="disp-title">Displays</h2>
-        <p class="hint">Pick what's showing now, tick the displays the board's BOOT button steps through, and drag <span class="grip-icon" aria-hidden="true"></span> to change their order.</p>
+        <p class="hint sub-only" data-sub="rotation">Pick what's showing now, tick the displays the board's BOOT button steps through, and drag <span class="grip-icon" aria-hidden="true"></span> to change their order. Each display's settings are under the tabs above.</p>
         <input type="hidden" name="displays_shown" value="1">
         <div class="disp-list" id="disp-list" role="group" aria-label="Displays, in the board's order">
           {% for key, m in modes.items() %}
-            <div class="disp" data-display="{{ key }}" data-name="{{ m.name }}">
+            <div class="disp" data-display="{{ key }}" data-name="{{ m.name }}" data-group="{{ group_of[key] }}">
               <input type="hidden" name="display_order" value="{{ key }}">
               <div class="disp-head">
                 <button type="button" class="grip" aria-label="Move {{ m.name }}: drag, or use the up and down arrow keys" title="Drag to change the order"><span class="grip-icon"></span></button>
@@ -204,8 +208,13 @@
         </section>
       </div>
 
-      <div class="tab-panel" id="tab-general" role="tabpanel" aria-labelledby="tabbtn-general">
-        <section>
+      <div class="tab-panel" id="tab-general" role="tabpanel" aria-labelledby="tabbtn-general" data-sub="screen">
+        <nav class="subtabs" role="tablist" aria-label="General">
+          <button type="button" role="tab" data-sub="screen">Screen</button>
+          <button type="button" role="tab" data-sub="moments">Moments</button>
+          <button type="button" role="tab" data-sub="board">This board</button>
+        </nav>
+        <section class="sub-only" data-sub="screen">
           <h2>🕒 Schedule</h2>
           <p class="hint">When the screen is on, and which display shows when. {{ screen_summary }}</p>
           <fieldset class="seg">
@@ -311,8 +320,11 @@
           </label>
           <p class="note">While the screen is on, step through the displays in the rotation by itself. Notes and moments still come first. Double-click BOOT to switch it on or off.</p>
 
+        </section>
+
+        <section class="sub-only" data-sub="moments">
           <div id="moments">
-          <p class="field-label" style="margin-top:22px">✨ Moments</p>
+          <h2>✨ Moments</h2>
           <p class="hint">Times when a display takes over. While a moment is on, its display shows whenever the screen is on. BOOT dismisses it until the screen next comes on, or a new moment starts. When moments overlap, the newest shows first and BOOT steps back through the others, then to your usual display.</p>
           <input type="hidden" name="moments_shown" value="1">
 
@@ -369,7 +381,7 @@
         </div>
         </section>
 
-        <section>
+        <section class="sub-only" data-sub="board">
           <h2>This board</h2>
           <label class="field">
             <span>Name</span>
@@ -639,10 +651,58 @@
           select(next.dataset.tab);
         });
       });
+      // The second row of tabs in Apps and General: which part of the
+      // panel shows (remembered per panel).
+      function selectSub(panel, name) {
+        const p = document.getElementById('tab-' + panel);
+        const subs = [...p.querySelectorAll('.subtabs [role=tab]')];
+        if (!subs.some(b => b.dataset.sub === name)) name = subs[0].dataset.sub;
+        p.dataset.sub = name;
+        subs.forEach(b => {
+          const on = b.dataset.sub === name;
+          b.setAttribute('aria-selected', on);
+          b.tabIndex = on ? 0 : -1;
+          if (on) b.scrollIntoView({block: 'nearest', inline: 'nearest'});
+        });
+        p.querySelectorAll('.sub-only').forEach(el => el.classList.toggle('sub-on', el.dataset.sub === name));
+        p.querySelectorAll('.disp').forEach(el => {
+          const on = el.dataset.group === name;
+          el.classList.toggle('sub-on', on);
+          if (on) el.querySelector('.disp-settings').open = true;
+        });
+        try { sessionStorage.setItem('sub-' + panel, name); } catch (e) {}
+      }
+      document.querySelectorAll('.tab-panel').forEach(p => {
+        const subs = [...p.querySelectorAll('.subtabs [role=tab]')];
+        if (!subs.length) return;
+        const panel = p.id.slice(4);
+        subs.forEach((b, i) => {
+          b.addEventListener('click', () => selectSub(panel, b.dataset.sub));
+          b.addEventListener('keydown', e => {
+            const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+            if (!step) return;
+            const next = subs[(i + step + subs.length) % subs.length];
+            next.focus();
+            selectSub(panel, next.dataset.sub);
+          });
+        });
+        let start = '';
+        try { start = sessionStorage.getItem('sub-' + panel) || ''; } catch (e) {}
+        selectSub(panel, start);
+      });
+      // Open the tab and part holding an element (a link, #phones after pairing).
+      function reveal(el) {
+        const panel = el.closest('.tab-panel');
+        if (!panel) return;
+        select(panel.id.slice(4));
+        const part = el.closest('.sub-only, .disp');
+        if (part) selectSub(panel.id.slice(4), part.dataset.sub || part.dataset.group);
+        el.scrollIntoView({block: 'center'});
+      }
       // "location" links in the display sections open General at the field.
       document.querySelectorAll('a.to-location').forEach(a => a.addEventListener('click', e => {
         e.preventDefault();
-        select('general');
+        reveal(document.getElementById('location'));
         const field = document.querySelector('#location input');
         field.scrollIntoView({block: 'center'});
         field.focus({preventScroll: true});
@@ -653,6 +713,8 @@
       if (new URLSearchParams(location.search).has('flight')) start = 'flight';
       if (!document.getElementById('tab-' + start)) start = 'config';
       select(start);
+      const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+      if (target && !target.classList.contains('tab-panel')) reveal(target);
     })();
   </script>
   <script>

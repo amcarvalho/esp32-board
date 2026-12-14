@@ -202,6 +202,30 @@ html:not(.js) .tabs { display: none; }
   .tabs button { grid-column: span 2; padding: 9px 4px; }
 }
 html.js .tab-panel:not(.active) { display: none; }
+/* The second row (Apps by topic; General's parts): a lighter strip that
+   scrolls sideways on a phone rather than wrapping. */
+.subtabs {
+  display: flex; gap: 6px; margin: -6px 0 16px; overflow-x: auto; scrollbar-width: none;
+  padding: 2px 0 4px; -webkit-overflow-scrolling: touch;
+}
+.subtabs::-webkit-scrollbar { display: none; }
+.subtabs button {
+  flex: 0 0 auto; width: auto; padding: 6px 12px; border-radius: 999px; font-size: .85rem; white-space: nowrap;
+  background: transparent; color: var(--dim); border: 1px solid var(--border);
+}
+.subtabs button:hover { filter: none; color: var(--text); }
+.subtabs button[aria-selected="true"] { background: var(--card); color: var(--text); border-color: var(--accent); }
+.subtabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html:not(.js) .subtabs { display: none; }
+html.js .tab-panel .sub-only:not(.sub-on) { display: none; }
+/* Apps: Rotation lists every display without settings; a topic shows its
+   displays with their settings open (no dragging: the order is Rotation's). */
+html.js #tab-config[data-sub="rotation"] .disp-settings { display: none; }
+html.js #tab-config:not([data-sub="rotation"]) .disp:not(.sub-on) { display: none; }
+html.js #tab-config:not([data-sub="rotation"]) .grip { visibility: hidden; width: 8px; }
+html.js #tab-config:not([data-sub="rotation"]) .disp-settings > summary { display: none; }
+html.js #tab-config:not([data-sub="rotation"]) .disp-title { display: none; }
+form.show-all .sub-only, form.show-all #tab-config .disp { display: block !important; }
 html.js #settings-form.no-save > button[type=submit] { display: none; }
 .tab-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff00aa; vertical-align: middle; margin-left: 3px; }
 

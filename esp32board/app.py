@@ -24,7 +24,7 @@ from .photo import PHOTO_INTERVALS, PHOTO_SOURCES, ImmichError, get_photo, immic
 from .preview import SCREEN_H, SCREEN_W, preview_status_body, rgb565_to_png
 from .preview import state as preview_state
 from .schedule import schedule_on, screen_summary
-from .settings import CLOCK_BRIGHTNESS, DAY_NAMES, ROTATE_EVERY, KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, load_settings, normalize, save_settings
+from .settings import CLOCK_BRIGHTNESS, DAY_NAMES, DISPLAY_GROUPS, ROTATE_EVERY, KICK_OFF_BEFORE, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, load_settings, normalize, save_settings
 from .tube import get_tube_status, tube_led
 from . import weather
 from .weather import describe_location, geocode, get_weather, weather_led
@@ -388,6 +388,8 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         day_names=DAY_NAMES,
         max_windows=MAX_WINDOWS,
         screen_summary=screen_summary(settings),
+        display_groups=DISPLAY_GROUPS,
+        group_of={key: g for g, _, keys in DISPLAY_GROUPS for key in keys},
         phone=presence.status(board_id),
         phone_name="Desk board " + board_id[4:],  # what the board calls itself over Bluetooth
         phone_asked=request.args.get("phones"),

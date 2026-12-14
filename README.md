@@ -66,7 +66,7 @@ clear, both turning the screen on. The rules:
 
 **Auto-rotate:** the board can step through the displays in the rotation
 by itself while the screen is on, every 5 seconds by default (or 10, 15
-or 30 seconds, 1, 2, 5 or 10 minutes), set in **General → Schedule**, or
+or 30 seconds, 1, 2, 5 or 10 minutes), set in **General → Screen**, or
 switched on and off by double-clicking BOOT. Notes and moments still come
 first: rotation pauses while one shows. Each time the screen comes on it
 starts from your usual display; a BOOT press moves on and restarts the
@@ -140,11 +140,13 @@ your email: you get a sign-in link, no password. Each board has its own
 settings page, listed under **Your boards**. A board's page has these
 tabs:
 
-- **Apps:** a card for each display: whether it's the one showing
-  and whether the BOOT button rotates through it (a newly added display
-  joins by itself; untick it if you don't want it). Drag a card by the dots
-  on its left to change the order the board steps through them, then save.
-  **Settings** under a card unfolds that display's settings: bus stop (**Choose on
+- **Apps**, with a second row of tabs. **Rotation** lists every display:
+  whether it's the one showing and whether the BOOT button rotates
+  through it (a newly added display joins by itself; untick it if you
+  don't want it). Drag a card by the dots on its left to change the order
+  the board steps through them, then save. The other tabs group the
+  displays by topic (**Travel**, **Weather & sky**, **Sport**, **Money**,
+  **Reading**, **Home & time**) with each one's settings: bus stop (**Choose on
   map** shows the stops nearby with their routes; pick one) and the LED
   route from that stop's routes,
   tube lines (1 or 3) and LED line, train station (type its name or
@@ -159,8 +161,10 @@ tabs:
   number. Anyone the board is shared with can. **Stop** ends it early.
 - **Screenshot:** what the board is showing right now (it takes up to 15
   seconds to arrive).
-- **General:** when the screen is on (always, or on a schedule; by
-  default weekdays 07:15–08:00), **Phone nearby** (below), how long a BOOT press keeps it on, the
+- **General**, with a second row of tabs. **Screen:** when the screen is
+  on (always, or on a schedule; by default weekdays 07:15–08:00), **Phone
+  nearby** (below), how long a BOOT press keeps it on and auto-rotate.
+  **Moments:** when a display takes over. **This board:** the
   board's name and location (the town it's in: Weather, Pollen, Sky tonight
   and the clock use it; times stay UK time), and who it's shared with: the owner can add someone's
   email, and the board appears in their list when they sign in. The
@@ -168,7 +172,7 @@ tabs:
   board.
 
 **Phone nearby:** pair your phone with the board over Bluetooth (General →
-Phone nearby → **Pair a phone**; then, on the phone, Bluetooth settings →
+Screen → Phone nearby → **Pair a phone**; then, on the phone, Bluetooth settings →
 **Desk board XXXX**, where XXXX is the end of the board's ID) and the
 screen only comes on when a paired phone is near. No app is needed: the
 board recognises a paired phone from the Bluetooth signal it sends all the

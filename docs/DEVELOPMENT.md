@@ -206,7 +206,12 @@ changing anything on the settings page never needs a reflash.
   recognises them (Core spec Vol 3 Part H 2.2.2, AES via tinycrypt). The
   board disconnects as soon as pairing finishes, so the phone never stays
   connected as a keyboard. Bluetooth takes ~100 KB of RAM, so it starts
-  only when the bond store has something in it, or to pair.
+  only when the bond store has something in it, or to pair. With it on,
+  ~45 KB is left, too little for HTTPS: a request to an https:// address
+  (the public server) or an update pauses Bluetooth, and it restarts a
+  second after, keeping what it had heard (a pairing in progress carries
+  on). It listens with NimBLE's `ble_gap_disc()` directly, as the library
+  scan's list of every device heard fragmented the memory.
 
 - `goal` (football display, a match live or just finished): a goal since
   the board's last check-in, by either side; the LEDs flash that colour
@@ -620,6 +625,14 @@ processes wouldn't share them. To try that locally:
 .venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 1 --threads 4 --access-logfile - main:app
 ```
 
+- The settings page's tabs (Apps, Games, Note, Flight, Screenshot,
+  General) are one form. Apps and General have a second row
+  (`.subtabs`): parts marked `.sub-only data-sub="…"` show for their tab,
+  and each display card is grouped by `settings.DISPLAY_GROUPS` (Apps →
+  Rotation shows them all without settings). A new display needs a place
+  in a group (`test_every_display_has_a_group`). Hidden parts still post
+  with "Update board"; a link to an element (`#location`, `#phones`) opens
+  its tab and part.
 - Flask caches templates, so restart it after editing `settings.html` or
   `displays/*.html`.
 - Tests fake `requests.get` / `requests.request` and pin the clock by

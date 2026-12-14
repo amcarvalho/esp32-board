@@ -92,6 +92,7 @@ void installUpdate(JsonObject update) {
   }
   setLED("blue");
 
+  presencePause();  // the memory Bluetooth holds, for the download (back after)
   static UpdaterECDSAVerifier verifier(OTA_PUBLIC_KEY, OTA_PUBLIC_KEY_LEN, HASH_SHA256);
   HTTPClient http;
   http.setTimeout(15000);

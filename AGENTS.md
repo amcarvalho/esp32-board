@@ -125,8 +125,12 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 - Memory: about 200 KB is free after the screen buffers. Avoid more
   full-screen buffers. Bluetooth (phone nearby) takes about 100 KB more,
   so it only starts on a board with a phone paired; with it on, about
-  35 KB stays free. Scan in rounds (`prScan.start(10000)`): one endless
-  scan keeps every device it hears and runs out of memory.
+  45 KB stays free. That's too little for HTTPS (it needs a ~20 KB block
+  and ~50 KB in all), so `beginRequest()` pauses Bluetooth (`BLE.end(false)`)
+  for any https:// request and updates pause it too; `presenceLoop()`
+  restarts it a second later. Listen through NimBLE's `ble_gap_disc()`, not
+  the library's `BLEScan`: that keeps every device it hears and scattered
+  the memory until HTTPS failed. Reports arrive as `BLE_GAP_EVENT_EXT_DISC`.
 - **While a game is on, `loop()` runs only `gameLoop()`** (game.ino):
   no check-ins, auto-rotate or `checkButton()`. Anything that must keep
   working during a game goes there; `endGame()` hands BOOT back without the

@@ -30,13 +30,14 @@ volatile int prRssi[PR_MAX];                // smoothed signal, dBm (0: none yet
 volatile uint32_t prNearAt = 0;             // millis() of the last strong one (any phone)
 volatile int prThreshold = -82;             // dBm: at least this strong is near (from the server)
 bool prStarted = false, prWasNear = false;
-volatile bool prRestart = false;            // a scan round ended: start the next
+volatile bool prRestart = false;
+bool prPaused = false;                      // stopped for a secure request or an update
+unsigned long prPausedAt = 0;            // a scan round ended: start the next
 unsigned long prPairUntil = 0;              // pairing window, millis() (0: not pairing)
 volatile int prPairResult = 0;              // 1 paired, -1 failed (from the stack's task)
 volatile int prPairHandle = -1;
 unsigned long prPairedAt = 0;               // when a phone paired: drop the connection soon after
 BLEServer prServer;
-BLEScan prScan;
 
 // RFC: Bluetooth Core spec Vol 3 Part H 2.2.2, ah(k, r) = e(k, r') mod 2^24.
 // Matches either key byte order (the store's order isn't documented).
@@ -98,12 +99,42 @@ bool prSelfTest() {
   return ok;
 }
 
+// One advert heard: is it a paired phone (its identity address, or a
+// private address its key resolves)? Runs on the Bluetooth task.
+void prHeard(const uint8_t *v, int rssi) {
+  bool rpa = (v[5] & 0xC0) == 0x40;
+  for (int i = 0; i < prCount; i++) {
+    if (memcmp(v, prId[i], 6) != 0 && !(rpa && prMatch(i, v))) continue;
+    uint32_t now = millis();
+    prSeenAt[i] = now ? now : 1;
+    prRssi[i] = prRssi[i] == 0 ? rssi : (prRssi[i] * 3 + rssi) / 4;
+    if (rssi >= prThreshold) prNearAt = prSeenAt[i];
+    break;
+  }
+}
+
+// Listen straight through NimBLE rather than the library's scan, which
+// keeps every device it hears in a list: that scattered the memory until
+// a secure (HTTPS) request couldn't find a 20 KB block. This keeps nothing.
 void prStartScan() {
-  prScan.setActiveScan(false);
-  prScan.setFilterDuplicates(false);  // every advert: the signal is followed
-  prScan.setInterval(200);
-  prScan.setWindow(60);               // 30%: leaves the radio to Wi-Fi most of the time
-  prScan.start(10000);  // in rounds: each starts with an empty list of what was heard
+  struct ble_gap_disc_params p = {};
+  p.itvl = 320;             // 200 ms (0.625 ms units)
+  p.window = 96;            // 60 ms: 30%, leaving the radio to Wi-Fi most of the time
+  p.passive = 1;
+  p.filter_duplicates = 0;  // every advert: the signal is followed
+  int rc = ble_gap_disc(BLE_OWN_ADDR_PUBLIC, BLE_HS_FOREVER, &p, [](struct ble_gap_event *e, void *) -> int {
+    if (e->type == BLE_GAP_EVENT_DISC) prHeard(e->disc.addr.val, e->disc.rssi);
+#if MYNEWT_VAL(BLE_EXT_ADV)
+    else if (e->type == BLE_GAP_EVENT_EXT_DISC) prHeard(e->ext_disc.addr.val, e->ext_disc.rssi);  // this core's reports
+#endif
+    else if (e->type == BLE_GAP_EVENT_DISC_COMPLETE) prRestart = true;  // stopped by the stack: again, from loop()
+    return 0;
+  }, nullptr);
+  if (rc != 0 && rc != BLE_HS_EALREADY) Serial.printf("Bluetooth: can't listen (%d)\n", rc);
+}
+
+void prStopScan() {
+  if (ble_gap_disc_active()) ble_gap_disc_cancel();
 }
 
 // Bluetooth on: the stack, a keyboard service to pair with (not advertised
@@ -145,27 +176,30 @@ void presenceBegin() {
   adv.addServiceUUID(BLEUUID((uint16_t)0x1812));
   adv.setScanResponse(true);
 
-  Serial.printf("Bluetooth: address maths %s\n", prSelfTest() ? "ok" : "WRONG");
+  static bool tested = false;
+  if (!tested) {
+    tested = true;
+    Serial.printf("Bluetooth: address maths %s\n", prSelfTest() ? "ok" : "WRONG");
+  }
   prLoadBonds();
-  prScan = BLE.getScan();
-  prScan.onResult([](const BLEAdvertisedDevice &d) {
-    BTAddress a = d.getAddress();
-    const uint8_t *v = a.data();
-    bool rpa = (v[5] & 0xC0) == 0x40;
-    int rssi = d.getRSSI();
-    for (int i = 0; i < prCount; i++) {
-      if (memcmp(v, prId[i], 6) != 0 && !(rpa && prMatch(i, v))) continue;
-      uint32_t now = millis();
-      prSeenAt[i] = now ? now : 1;
-      prRssi[i] = prRssi[i] == 0 ? rssi : (prRssi[i] * 3 + rssi) / 4;
-      if (rssi >= prThreshold) prNearAt = prSeenAt[i];
-      break;
-    }
-  });
-  prScan.onComplete([](BLEScan::Results &) { prRestart = true; });  // the next round, from loop()
   prStarted = true;
   prStartScan();
-  Serial.printf("Bluetooth: on as \"%s\", heap free %u\n", name.c_str(), ESP.getFreeHeap());
+  if (prPairUntil) prServer.startAdvertising();  // back from a pause while pairing
+  if (!prPaused) Serial.printf("Bluetooth: on as \"%s\", heap free %u\n", name.c_str(), ESP.getFreeHeap());
+  prPaused = false;
+}
+
+// Bluetooth off for a while: a secure (HTTPS) request or an update needs
+// more memory than is left with it on (HTTPS failed with it on). It comes
+// back from presenceLoop a second after the last request, keeping what it
+// had heard and the pairing window.
+void presencePause() {
+  prPausedAt = millis();
+  if (!prStarted) return;
+  prStopScan();
+  BLE.end(false);
+  prStarted = false;
+  prPaused = true;
 }
 
 // Pair a phone: advertise for this long, or until one pairs.
@@ -182,7 +216,7 @@ void presencePair(int seconds) {
 void presenceForget() {
   if (prHasBonds()) presenceBegin();  // the keys are in the stack's store: it has to be on to delete them
   if (!prStarted) return;
-  prScan.stop();
+  prStopScan();
   BLE.getSecurity().deleteAllBonds();
   prLoadBonds();
   prStartScan();
@@ -198,10 +232,10 @@ void prEndPairing() {
 // Every loop: the pairing window and its result, and an early check-in
 // when a phone arrives (so the screen comes on in seconds, not 15).
 void presenceLoop(unsigned long now) {
+  if (prPaused && now - prPausedAt > 1000) presenceBegin();
   if (!prStarted) return;
   if (prRestart) {
     prRestart = false;
-    prScan.clearResults();
     prStartScan();
   }
   if (prPairResult == 1 && !prPairedAt) {
@@ -212,7 +246,7 @@ void presenceLoop(unsigned long now) {
     prPairedAt = 0;
     prPairResult = 0;
     prEndPairing();
-    prScan.stop();
+    prStopScan();
     prLoadBonds();
     prStartScan();
     nextFetchAt = now;  // tell the server (and show the screen again)
@@ -235,7 +269,7 @@ void presenceThreshold(int dbm) { prThreshold = constrain(dbm, -100, -30); }
 // a phone was last seen strongly, -1 never; each phone's last advert and
 // signal), or "" before Bluetooth is on.
 String presenceQuery() {
-  if (!prStarted) return "";
+  if (!prStarted && !prPaused) return "";
   unsigned long now = millis();
   String q = "phones=" + String(prCount) + "&near=" + String(prNearAt ? (long)((now - prNearAt) / 1000) : -1L) + "&seen=";
   for (int i = 0; i < prCount; i++) {
