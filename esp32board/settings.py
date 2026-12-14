@@ -6,7 +6,9 @@ import os
 
 from . import db
 from . import game as game_mod
+from . import exchange as exchange_mod
 from . import headlines as headlines_mod
+from . import worldclock as worldclock_mod
 
 def _env_int(name, default):
     try:
@@ -85,6 +87,11 @@ MODES = {
         "icon": "📈",
         "desc": "Your Trading 212 account: its value, return, today's change and biggest holdings",
     },
+    "exchange": {
+        "name": "Exchange rate",
+        "icon": "💱",
+        "desc": "One currency in another: today's rate, its change and the last 30 days",
+    },
     "running": {
         "name": "Running",
         "icon": "🏃",
@@ -109,6 +116,11 @@ MODES = {
         "name": "Clock",
         "icon": "⏰",
         "desc": "A big clock with the date, dimmed for the bedroom",
+    },
+    "worldclock": {
+        "name": "World clocks",
+        "icon": "🌍",
+        "desc": "The time in up to four cities, day or night in each",
     },
     "photo": {
         "name": "Photo",
@@ -159,8 +171,8 @@ if len(_env_lines) != MAX_TUBE_LINES:
 
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
-THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "cycling", "f1", "invest", "running",
-          "history", "headlines", "riddle", "clock")
+THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "cycling", "f1", "invest", "exchange", "running",
+          "history", "headlines", "riddle", "clock", "worldclock")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -324,6 +336,18 @@ DEFAULT_SETTINGS = {
         "key": "",
         "theme": "dark",
     },
+    "worldclock": {
+        # Up to four cities (worldclock.CITIES), top to bottom; 24 or 12-hour.
+        "cities": ["london", "dubai", "bangalore"],
+        "hours": 24,
+        "theme": "dark",
+    },
+    "exchange": {
+        # One currency in another (exchange.CURRENCIES).
+        "base": "GBP",
+        "quote": "EUR",
+        "theme": "dark",
+    },
     "headlines": {
         # The BBC News section (headlines.SECTIONS) and minutes between
         # headlines (headlines.INTERVALS).
@@ -454,6 +478,12 @@ def normalize(saved):
             settings["headlines"]["section"] = "top"
         if settings["headlines"]["interval"] not in headlines_mod.INTERVALS:
             settings["headlines"]["interval"] = 2
+        worldclock_mod.fix(settings["worldclock"])
+        ex = settings["exchange"]
+        if ex["base"] not in exchange_mod.CURRENCIES:
+            ex["base"] = "GBP"
+        if ex["quote"] not in exchange_mod.CURRENCIES or ex["quote"] == ex["base"]:
+            ex["quote"] = "EUR" if ex["base"] != "EUR" else "GBP"
         _fix_sky(settings["sky"])
         _fix_weather(settings["weather"])
         if settings["iss"]["min_alt"] not in (10, 20, 30, 40):

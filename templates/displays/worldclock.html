@@ -1,0 +1,17 @@
+<p class="note" style="margin-top:0">The time in up to four cities, top to bottom, with a sun or moon for day or night and how far each is from UK time.</p>
+{% for i in range(world_max) %}
+<label class="field">
+  <span>City {{ i + 1 }}</span>
+  <select name="worldclock_city_{{ i + 1 }}">
+    <option value="">{{ "None" if i else "Pick a city" }}</option>
+    {% for cid, city in world_cities.items() %}<option value="{{ cid }}" {% if s.worldclock.cities|length > i and s.worldclock.cities[i] == cid %}selected{% endif %}>{{ city[0] }}</option>{% endfor %}
+  </select>
+</label>
+{% endfor %}
+<label class="field">
+  <span>Clock</span>
+  <select name="worldclock_hours">
+    <option value="24" {% if s.worldclock.hours == 24 %}selected{% endif %}>24-hour</option>
+    <option value="12" {% if s.worldclock.hours == 12 %}selected{% endif %}>12-hour</option>
+  </select>
+</label>

@@ -221,6 +221,8 @@ void fetchAndDisplay() {
   else if (modeName == "history") mode = MODE_HISTORY;
   else if (modeName == "headlines") mode = MODE_HEADLINES;
   else if (modeName == "clock") mode = MODE_CLOCK;
+  else if (modeName == "worldclock") mode = MODE_WORLDCLOCK;
+  else if (modeName == "exchange") mode = MODE_EXCHANGE;
   else if (modeName == "cycling") mode = MODE_CYCLING;
   else if (modeName == "f1") mode = MODE_F1;
   else if (modeName == "riddle") mode = MODE_RIDDLE;
@@ -279,6 +281,8 @@ void fetchAndDisplay() {
   else if (mode == MODE_CLOCK) showClock(doc["hours"] | 24, doc["date"] | true, doc["face"] | "digits",
                                          doc["quip"] | "", doc["sunrise"] | "", doc["sunset"] | "",
                                          doc["weather"]);
+  else if (mode == MODE_WORLDCLOCK) showWorldClock(doc.as<JsonObject>());
+  else if (mode == MODE_EXCHANGE) showExchange(doc.as<JsonObject>());
   else if (mode == MODE_BINS) showBins(items, doc["title"] | "", doc["date"] | "", doc["next"] | "", doc["note"] | "");
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 

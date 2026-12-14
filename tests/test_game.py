@@ -145,8 +145,12 @@ def test_old_settings_keep_the_reaction_bests():
 
 def test_new_games_are_ticked_once_on_boards_saved_before_them():
     s = settings.normalize({"game": {"enabled": ["reaction", "stack"], "scores": {}}})["game"]
-    assert s["enabled"] == ["reaction", "stack", "flutter", "fishing", "golf", "catapult"]
+    assert s["enabled"] == ["reaction", "stack", "flutter", "fishing", "golf", "catapult", "penalty", "snake", "darts", "lander"]
     assert s["known"] == list(game.GAMES)
+    # Saved after the last games were added: only the newest are ticked.
+    ten = ["reaction", "stack", "clock", "sweet", "rhythm", "jumper", "flutter", "fishing", "golf", "catapult"]
+    s = settings.normalize({"game": {"enabled": ["golf"], "known": ten}})["game"]
+    assert s["enabled"] == ["golf", "penalty", "snake", "darts", "lander"]
     # Unticked afterwards: stays unticked.
     s = settings.normalize({"game": {"enabled": ["reaction"], "known": list(game.GAMES)}})["game"]
     assert s["enabled"] == ["reaction"]

@@ -1,0 +1,14 @@
+<p class="note" style="margin-top:0">How much one currency is worth in another: today's rate, the change since the day before, and a chart of the last 30 days.</p>
+<label class="field">
+  <span>From</span>
+  <select name="exchange_base">
+    {% for code, name in currencies.items() %}<option value="{{ code }}" {% if s.exchange.base == code %}selected{% endif %}>{{ code }} · {{ name }}</option>{% endfor %}
+  </select>
+</label>
+<label class="field">
+  <span>To</span>
+  <select name="exchange_quote">
+    {% for code, name in currencies.items() %}<option value="{{ code }}" {% if s.exchange.quote == code %}selected{% endif %}>{{ code }} · {{ name }}</option>{% endfor %}
+  </select>
+</label>
+<p class="note">The European Central Bank's reference rates, published once a working day around 4pm in Frankfurt.</p>

@@ -187,7 +187,9 @@ Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_RGB + NEO_KHZ800);
 #define FONT_W_HOUR2  u8g2_font_osb35_tr
 #define FONT_W_HOUR3  u8g2_font_osb29_tr
 #define FONT_X_TIME   u8g2_font_logisoso58_tn  // weather clock: the time
-#define FONT_X_TEMP   u8g2_font_fur30_tf       // weather clock: the temperature now
+#define FONT_X_TEMP   u8g2_font_fur30_tf       // weather clock: the temperature now; exchange rate
+#define FONT_WC_32    u8g2_font_logisoso32_tn  // world clocks: three cities
+#define FONT_WC_24    u8g2_font_logisoso24_tn  // world clocks: four cities
 const char *DEG = "\xC2\xB0";               // UTF-8 degree sign
 
 // ================= SHARED LAYOUT ========
@@ -217,7 +219,7 @@ uint16_t W_BG, W_CARD, W_SHADOW, W_TEXT, W_FOCUS, W_DIM, W_HIGH, W_LOW, W_RAIN, 
          W_CLOUD, W_CLOUD_DARK, W_SNOW;
 
 // ================= STATE ================
-enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_CYCLING, MODE_F1, MODE_INVEST, MODE_RUNNING, MODE_FLIGHT, MODE_HISTORY, MODE_HEADLINES, MODE_RIDDLE, MODE_GAME, MODE_CLOCK, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
+enum Mode { MODE_NONE, MODE_BUS, MODE_TUBE, MODE_TRAIN, MODE_WEATHER, MODE_AIR, MODE_SKY, MODE_ISS, MODE_BINS, MODE_COUNTDOWN, MODE_FOOTBALL, MODE_CYCLING, MODE_F1, MODE_INVEST, MODE_RUNNING, MODE_FLIGHT, MODE_HISTORY, MODE_HEADLINES, MODE_RIDDLE, MODE_GAME, MODE_CLOCK, MODE_WORLDCLOCK, MODE_EXCHANGE, MODE_PHOTO, MODE_PAIR, MODE_NOTE, MODE_UNKNOWN };
 Mode currentMode = MODE_NONE;
 String unknownModeName;
 // ---- identity and Wi-Fi (provisioning.ino) ----
@@ -368,7 +370,7 @@ String screenKey;
 // runs (its own tick and press). Wait/Go/Pause: the reaction game's stages.
 // Done: the result.
 enum GameState { GAME_OFF, GAME_START, GAME_PLAY, GAME_WAIT, GAME_GO, GAME_PAUSE, GAME_DONE };
-enum GameKind { GK_REACTION, GK_STACK, GK_CLOCK, GK_SWEET, GK_RHYTHM, GK_JUMPER, GK_FLUTTER, GK_FISHING, GK_GOLF, GK_CATAPULT, GK_COUNT };
+enum GameKind { GK_REACTION, GK_STACK, GK_CLOCK, GK_SWEET, GK_RHYTHM, GK_JUMPER, GK_FLUTTER, GK_FISHING, GK_GOLF, GK_CATAPULT, GK_PENALTY, GK_SNAKE, GK_DARTS, GK_LANDER, GK_COUNT };
 GameState gameState = GAME_OFF;
 GameKind gameKind = GK_REACTION;
 const int GAME_MAX_ROUNDS = 10;

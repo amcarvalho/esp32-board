@@ -16,7 +16,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, air, bins, clock, flight, garmin, headlines, invest, iss, sky, boards, clockface, countdown, cycling, f1, game, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox
+from . import accounts, air, bins, clock, exchange, flight, garmin, headlines, invest, iss, sky, boards, clockface, countdown, cycling, f1, game, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox, worldclock
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -372,6 +372,9 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         history_intervals=history.INTERVALS,
         headline_sections=headlines.SECTIONS,
         headline_intervals=headlines.INTERVALS,
+        world_cities=worldclock.CITIES,
+        world_max=worldclock.MAX_CITIES,
+        currencies=exchange.CURRENCIES,
         clock_brightness=CLOCK_BRIGHTNESS,
         sky_options=sky,
         rotate_every=ROTATE_EVERY,
@@ -957,6 +960,20 @@ def _reply_headlines(body, settings, board_id, tracked):
     body["led"] = "off"
 
 
+def _reply_worldclock(body, settings, board_id, tracked):
+    # items: [{"name", "offset" (minutes east of UTC), "diff" (from the UK)}];
+    # also "hours". The board keeps the time.
+    body.update(worldclock.get_worldclock(settings))
+    body["led"] = "off"
+
+
+def _reply_exchange(body, settings, board_id, tracked):
+    # Also "base", "quote", "rate", "change", "pct", "up", "date", "example",
+    # "chart", "low", "high" and "note" (exchange.get_exchange).
+    body.update(exchange.get_exchange(settings))
+    body["led"] = "off"
+
+
 def _reply_history(body, settings, board_id, tracked):
     # Also "title" (the date), "position" ("3 of 17") and "note".
     body.update(history.get_history(settings, board_id=board_id))
@@ -1023,6 +1040,8 @@ _REPLIES = {
     "flight": _reply_flight,
     "riddle": _reply_riddle,
     "history": _reply_history,
+    "worldclock": _reply_worldclock,
+    "exchange": _reply_exchange,
     "headlines": _reply_headlines,
     "clock": _reply_clock,
     "weather": _reply_weather,

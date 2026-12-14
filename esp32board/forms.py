@@ -9,7 +9,7 @@ import requests
 
 from .bus import stop_exists
 from . import bins as bins_mod
-from . import countdown, football, headlines, history, rail
+from . import countdown, exchange, football, headlines, history, rail, worldclock
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, ROTATE_EVERY, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS, full_order
@@ -248,6 +248,35 @@ def _headlines(form, s, errors, ctx):
     interval = form.get("headlines_interval", "")
     if interval.isdigit() and int(interval) in headlines.INTERVALS:
         s["headlines"]["interval"] = int(interval)
+
+
+def _worldclock(form, s, errors, ctx):
+    """World clocks: up to four cities and 24 or 12-hour."""
+    if "worldclock_city_1" not in form:
+        return
+    cities = []
+    for i in range(1, worldclock.MAX_CITIES + 1):
+        c = form.get(f"worldclock_city_{i}", "")
+        if c in worldclock.CITIES and c not in cities:
+            cities.append(c)
+    if cities:
+        s["worldclock"]["cities"] = cities
+    else:
+        errors.append("Pick at least one city for the world clocks")
+    hours = form.get("worldclock_hours", "")
+    if hours.isdigit() and int(hours) in worldclock.HOURS:
+        s["worldclock"]["hours"] = int(hours)
+
+
+def _exchange(form, s, errors, ctx):
+    """Exchange rate: the two currencies."""
+    base, quote = form.get("exchange_base"), form.get("exchange_quote")
+    if base not in exchange.CURRENCIES or quote not in exchange.CURRENCIES:
+        return
+    if base == quote:
+        errors.append("Pick two different currencies for the exchange rate")
+        return
+    s["exchange"]["base"], s["exchange"]["quote"] = base, quote
 
 
 def _games(form, s, errors, ctx):
@@ -516,7 +545,7 @@ def _general(form, s, errors, ctx):
         general["offline_email"] = form.get("offline_email") == "on"
 
 
-_PARTS = (_displays, _bus, _tube, _themes, _bins, _train, _football, _countdown, _history, _headlines, _games, _cycling, _f1, _clock, _weather, _sky, _iss, _air, _photo, _immich, _invest, _running, _moments, _general)
+_PARTS = (_displays, _bus, _tube, _themes, _bins, _train, _football, _countdown, _history, _headlines, _worldclock, _exchange, _games, _cycling, _f1, _clock, _weather, _sky, _iss, _air, _photo, _immich, _invest, _running, _moments, _general)
 
 
 def _parse_windows(form, prefix, count, title, errors, index=True):

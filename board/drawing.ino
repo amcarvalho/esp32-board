@@ -68,7 +68,8 @@ void applyTheme(bool dark) {
 // doesn't send "theme". Pairing is always light.
 bool defaultDark(Mode m) { return m == MODE_BUS || m == MODE_TRAIN || m == MODE_NOTE || m == MODE_BINS ||
                             m == MODE_FOOTBALL || m == MODE_COUNTDOWN || m == MODE_CLOCK || m == MODE_CYCLING || m == MODE_F1 || m == MODE_SKY || m == MODE_ISS ||
-                            m == MODE_INVEST || m == MODE_RUNNING || m == MODE_FLIGHT || m == MODE_GAME || m == MODE_HEADLINES; }
+                            m == MODE_INVEST || m == MODE_RUNNING || m == MODE_FLIGHT || m == MODE_GAME || m == MODE_HEADLINES ||
+                            m == MODE_WORLDCLOCK || m == MODE_EXCHANGE; }
 
 uint16_t screenBg() {
   if (currentMode == MODE_NONE || currentMode == MODE_UNKNOWN) return BLACK;  // start-up messages
@@ -77,7 +78,8 @@ uint16_t screenBg() {
   if (currentMode == MODE_TUBE) return darkTheme ? BLACK : WHITE;
   if ((currentMode == MODE_SKY || currentMode == MODE_ISS) && skyRed) return BLACK;
   if (currentMode == MODE_WEATHER || currentMode == MODE_AIR || currentMode == MODE_SKY || currentMode == MODE_ISS ||
-      currentMode == MODE_INVEST || currentMode == MODE_RUNNING || currentMode == MODE_FLIGHT) return W_BG;
+      currentMode == MODE_INVEST || currentMode == MODE_RUNNING || currentMode == MODE_FLIGHT ||
+      currentMode == MODE_WORLDCLOCK || currentMode == MODE_EXCHANGE) return W_BG;
   return B_BG;
 }
 
@@ -88,7 +90,8 @@ uint16_t footerColour() {
   if (currentMode == MODE_TUBE) return COL_FOOTER;
   if ((currentMode == MODE_SKY || currentMode == MODE_ISS) && skyRed) return gfx->color565(175, 40, 28);
   if (currentMode == MODE_WEATHER || currentMode == MODE_AIR || currentMode == MODE_SKY || currentMode == MODE_ISS ||
-      currentMode == MODE_INVEST || currentMode == MODE_RUNNING || currentMode == MODE_FLIGHT) return COL_FOOTER;
+      currentMode == MODE_INVEST || currentMode == MODE_RUNNING || currentMode == MODE_FLIGHT ||
+      currentMode == MODE_WORLDCLOCK || currentMode == MODE_EXCHANGE) return COL_FOOTER;
   return darkTheme ? B_TEXT : B_DIM;
 }
 
@@ -156,6 +159,7 @@ void drawBottomRow(int countdown) {
   }
 
   drawTrainClock();  // platform indicator's big clock (train display only)
+  drawWorldClock();  // world clocks: redrawn when the minute changes
 
   // Current time (left)
   time_t now = time(nullptr);

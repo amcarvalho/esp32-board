@@ -64,6 +64,8 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/riddle.py` | Riddle of the day: the built-in riddles (300+), one a day, BOOT-hold reveals and skips, no repeats per board |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
 | `esp32board/headlines.py` | Headlines: BBC News RSS feeds per section, one headline every few minutes, BOOT skips |
+| `esp32board/worldclock.py` | World clocks: each city's offset from UTC and from UK time (no outside calls) |
+| `esp32board/exchange.py` | Exchange rate: the ECB's rates via the Frankfurter API, the day's change and the last 30 days |
 | `esp32board/flight.py` | Flight: searching AeroDataBox, the flight a board follows (`boards.flight`), what the board draws |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
 | `esp32board/rail.py` | Train display: National Rail departures (LDBWS via the Rail Data Marketplace), platform filter, LED, station search |
@@ -75,7 +77,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `cycling.ino` · `f1.ino` · `invest.ino` · `running.ino` · `flight.ino` · `history.ino` · `headlines.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `cycling.ino` · `f1.ino` · `invest.ino` · `running.ino` · `flight.ino` · `history.ino` · `headlines.ino` · `worldclock.ino` · `exchange.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/game.ino` · `game_*.ino` | Games: the picker, what every game shares and the reaction game in game.ino; each other game in its own file (a start, a tick and a press) |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
@@ -427,6 +429,19 @@ changing anything on the settings page never needs a reflash.
   (`headlines.SECTIONS`, no key, cached 15 min per section), a new one
   every `headlines.interval` minutes; holding BOOT (`/api/board/hold?mode=headlines`)
   skips one (in memory). LED off.
+- World clocks (`mode: "worldclock"`) sends `items` (`name`, `offset`:
+  minutes east of UTC, `diff`: "+4 h", "+5 h 30", "Same as UK") and
+  `hours` (24 or 12). The board keeps the time and redraws each minute;
+  offsets come from the server's time-zone data, so daylight saving needs
+  no firmware change. No outside calls. LED off.
+- Exchange rate (`mode: "exchange"`) sends `base`, `quote`, `rate`
+  ("1.1834": four decimals under 10, two under 1000, none above),
+  `change` and `pct` (since the working day before, signed), `up` (true,
+  false, or absent for no change), `date` ("11 Dec", the rate's day),
+  `example` ("100 GBP = 118.34 EUR"), `chart` (0-100 per working day over
+  the last 30 days, oldest first), `low`, `high`, and `note` instead when
+  there are no rates. The ECB's reference rates from the Frankfurter API
+  (no key, cached 3 h per pair; the last ones kept if it's down). LED off.
 - The clock (`mode: "clock"`) sends `items: []`, `led: "off"`, `hours`
   (24 or 12), `date` (show it), `brightness` (backlight %, 100, 50, 25
   or 10) and `face` ("digits" or "words"). The words face also gets `quip`
@@ -520,6 +535,8 @@ moments.times[] {display, start, end, days, wake} / match_day / kick_off / kick_
 countdown.events[] {name, date, yearly} (no limit; form rows cd<N>_name/_date/_yearly) / led ("today" | "off")
 football.teams[] {id, name, short, abbr, colour, league} (up to 2, ESPN ids) / led ("result" | "off")
 history.interval (minutes: 1, 2, 5, 15)
+worldclock.cities[] (worldclock.CITIES, 1-4, top to bottom) / hours (24 or 12)
+exchange.base / quote (exchange.CURRENCIES, different)
 headlines.section (headlines.SECTIONS: top, uk, world, business, technology, science, sport) / interval (minutes: 1, 2, 5)
 cycling.led ("jersey" | "off")
 game.enabled[] (game ids, the Games tab; at least one) / current (the one showing) / scores {id: {best, extra}} (-1 = none; set by the board after a game, reset on the Games tab) / theme / history {id: [[date, score], ...]} (the last 40, for the Games tab's chart; cleared with a reset) / known[] (the games when last saved: one added since is ticked once)

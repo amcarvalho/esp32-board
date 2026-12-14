@@ -47,6 +47,18 @@ GAMES = {
     "catapult": {"name": "Catapult", "lower": False, "range": (0, 1000000),
                  "how": "Press to aim, press again to launch",
                  "desc": "Knock the targets off the wooden towers. Press to set the angle, then again for the power. Three stones a level; clear a level and the next is harder."},
+    "penalty": {"name": "Penalty shootout", "lower": False, "range": (0, 1000),
+                "how": "Press BOOT to shoot as the marker crosses the goal",
+                "desc": "A marker sweeps across the goal: press to shoot at it. The keeper guesses better as you score; outside the posts is wide. Three misses and it's over."},
+    "snake": {"name": "Snake", "lower": False, "range": (0, 500),
+              "how": "Each press turns the snake right",
+              "desc": "Each press turns the snake a quarter turn to the right. Eat the dots to grow, and don't hit the walls or yourself. It speeds up as it grows."},
+    "darts": {"name": "Darts", "lower": True, "range": (1, 99),
+              "how": "Press to fix the line, press again to throw",
+              "desc": "301 down to exactly zero. A line sweeps across the board: press to fix it, then press again as the second line crosses where you want to throw. Going below zero is a bust. Fewest darts wins."},
+    "lander": {"name": "Lander", "lower": False, "range": (0, 1000000),
+               "how": "Hold BOOT to fire the engine; land gently",
+               "desc": "Hold BOOT to fire the engine and touch down on the pad slower than the safe speed before the fuel runs out. Each landing is harder; one crash and it's over."},
 }
 
 HISTORY = 40   # scores kept per game for the Games tab's chart
@@ -76,6 +88,14 @@ def best_text(game_id, score):
     if game_id == "golf":
         return f"Best round {best} strokes", ""
     if game_id == "catapult":
+        return f"Best {best:,} points", ""
+    if game_id == "penalty":
+        return f"Most goals {best}", ""
+    if game_id == "snake":
+        return f"Most eaten {best}", ""
+    if game_id == "darts":
+        return f"Fewest darts {best}", ""
+    if game_id == "lander":
         return f"Best {best:,} points", ""
     return f"Best {best} jumps", ""
 

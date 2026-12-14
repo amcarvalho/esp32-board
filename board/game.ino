@@ -129,6 +129,40 @@ void gameIcon(GameKind kind, int cx, int cy, int r) {
     gfx->drawLine(cx - r + 6, cy + 6, cx - r + 12, cy - 4, wood);
     for (int i = 1; i < 5; i++) gfx->fillCircle(cx - r + 8 + i * 9, cy - 2 - sin(i / 5.0 * PI) * 16, 2, B_DIM);
     gfx->fillCircle(cx - r + 6, cy - 6, 4, gfx->color565(150, 150, 160));
+  } else if (kind == GK_PENALTY) {
+    gfx->fillRect(cx - r, cy - r / 2 - 3, 2 * r, 3, B_TEXT);       // the goal
+    gfx->fillRect(cx - r, cy - r / 2, 3, r * 3 / 4, B_TEXT);
+    gfx->fillRect(cx + r - 3, cy - r / 2, 3, r * 3 / 4, B_TEXT);
+    for (int x = cx - r + 9; x < cx + r - 3; x += 9) gfx->drawFastVLine(x, cy - r / 2, r * 3 / 4, line);
+    gfx->fillRect(cx - 5, cy - r / 2 + 6, 10, 16, gfx->color565(250, 200, 30));  // the keeper
+    gfx->fillCircle(cx, cy - r / 2 + 2, 4, gfx->color565(230, 180, 140));
+    gfx->fillCircle(cx + r / 2, cy + r - 6, 6, WHITE);              // the ball
+    gfx->drawCircle(cx + r / 2, cy + r - 6, 6, gfx->color565(60, 60, 60));
+  } else if (kind == GK_SNAKE) {
+    uint16_t body = darkTheme ? gfx->color565(80, 210, 110) : gfx->color565(30, 150, 70);
+    const int path[][2] = {{-3, 2}, {-2, 2}, {-1, 2}, {-1, 1}, {-1, 0}, {0, 0}, {1, 0}, {1, -1}, {1, -2}, {2, -2}};
+    for (auto &p : path) gfx->fillRoundRect(cx + p[0] * 10 - 4, cy + p[1] * 10 - 4, 9, 9, 2, body);
+    gfx->fillCircle(cx + 2 * 10 + 1, cy - 2 * 10, 1, B_BG);
+    gfx->fillCircle(cx + 3 * 10 - 6, cy + 10, 4, gfx->color565(240, 60, 60));
+  } else if (kind == GK_DARTS) {
+    uint16_t red = gfx->color565(210, 40, 40), green = gfx->color565(20, 140, 70);
+    gfx->fillCircle(cx - 4, cy, r - 6, red);
+    gfx->fillCircle(cx - 4, cy, r - 10, gfx->color565(25, 25, 25));
+    gfx->fillCircle(cx - 4, cy, r - 18, gfx->color565(240, 225, 190));
+    gfx->fillCircle(cx - 4, cy, r - 24, green);
+    gfx->fillCircle(cx - 4, cy, 4, red);
+    gfx->drawLine(cx - 2, cy - 2, cx + r - 4, cy - r + 6, B_TEXT);   // a dart in it
+    gfx->drawLine(cx - 1, cy - 2, cx + r - 3, cy - r + 6, B_TEXT);
+    gfx->fillTriangle(cx + r - 10, cy - r + 4, cx + r, cy - r + 2, cx + r - 6, cy - r + 12, gameAccent());
+  } else if (kind == GK_LANDER) {
+    uint16_t hull = darkTheme ? gfx->color565(220, 225, 235) : gfx->color565(110, 115, 130);
+    gfx->fillRect(cx - r, cy + r - 8, 2 * r, 8, gfx->color565(110, 110, 120));
+    gfx->fillRect(cx - 14, cy + r - 10, 28, 3, gfx->color565(255, 200, 40));
+    gfx->fillRoundRect(cx - 10, cy - 14, 20, 16, 4, hull);
+    gfx->fillCircle(cx, cy - 7, 3, gfx->color565(80, 160, 255));
+    gfx->drawLine(cx - 8, cy + 2, cx - 13, cy + 8, hull);
+    gfx->drawLine(cx + 8, cy + 2, cx + 13, cy + 8, hull);
+    gfx->fillTriangle(cx - 4, cy + 3, cx + 4, cy + 3, cx, cy + 14, gfx->color565(255, 150, 30));
   } else {
     drawTextCentredY(gfx, FONT_NOTE_L, "?", cx - 6, cy - 12, 24, B_DIM);
   }
@@ -151,6 +185,7 @@ String gameBestShort() {
     return String(buf);
   }
   if (gameKind == GK_RHYTHM) return String(gameBest) + " beats";
+  if (gameKind == GK_DARTS) return String(gameBest) + " darts";
   if (gameKind == GK_FISHING) {
     char buf[16];
     snprintf(buf, sizeof buf, "%.1f kg", gameBest / 1000.0);
@@ -199,6 +234,10 @@ GameKind gameKindOf(const String &id) {
   if (id == "fishing") return GK_FISHING;
   if (id == "golf") return GK_GOLF;
   if (id == "catapult") return GK_CATAPULT;
+  if (id == "penalty") return GK_PENALTY;
+  if (id == "snake") return GK_SNAKE;
+  if (id == "darts") return GK_DARTS;
+  if (id == "lander") return GK_LANDER;
   return GK_COUNT;  // a game newer than this firmware
 }
 
@@ -473,6 +512,10 @@ void gameBegin() {
   else if (gameKind == GK_FISHING) fishingStart();
   else if (gameKind == GK_GOLF) golfStart();
   else if (gameKind == GK_CATAPULT) catapultStart();
+  else if (gameKind == GK_PENALTY) penaltyStart();
+  else if (gameKind == GK_SNAKE) snakeStart();
+  else if (gameKind == GK_DARTS) dartsStart();
+  else if (gameKind == GK_LANDER) landerStart();
 }
 
 // Back to normal: the picker as the server has it now, BOOT as usual (the
@@ -512,6 +555,10 @@ void gamePress(unsigned long pressUs) {
   else if (gameKind == GK_FISHING) fishingPress(pressUs);
   else if (gameKind == GK_GOLF) golfPress(pressUs);
   else if (gameKind == GK_CATAPULT) catapultPress(pressUs);
+  else if (gameKind == GK_PENALTY) penaltyPress(pressUs);
+  else if (gameKind == GK_SNAKE) snakePress(pressUs);
+  else if (gameKind == GK_DARTS) dartsPress(pressUs);
+  else if (gameKind == GK_LANDER) landerPress(pressUs);
 }
 
 void gameLoop(unsigned long now) {
@@ -544,5 +591,9 @@ void gameLoop(unsigned long now) {
     else if (gameKind == GK_FISHING) fishingTick(now);
     else if (gameKind == GK_GOLF) golfTick(now);
     else if (gameKind == GK_CATAPULT) catapultTick(now);
+    else if (gameKind == GK_PENALTY) penaltyTick(now);
+    else if (gameKind == GK_SNAKE) snakeTick(now);
+    else if (gameKind == GK_DARTS) dartsTick(now);
+    else if (gameKind == GK_LANDER) landerTick(now);
   }
 }
