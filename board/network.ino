@@ -156,7 +156,7 @@ void fetchAndDisplay() {
   }
 
   String payload;
-  String url = serverRoot + (awake() ? "/api/board/display?wake=1" : "/api/board/display");
+  String url = serverRoot + "/api/board/display?" + (awake() ? "wake=1&" : "") + presenceQuery();
   if (!httpRequest(url, false, payload)) {
     if (!registered) {
       // 401: the server doesn't know this board (deleted on the admin page).
@@ -185,6 +185,15 @@ void fetchAndDisplay() {
   if (doc["reset"] | false) factoryReset(false);  // asked for on the admin page; doesn't return
   if (doc["update"].is<JsonObject>()) installUpdate(doc["update"]);  // restarts if it works
 
+  // Phone nearby (presence.ino): how strong is near, pairing, forgetting.
+  if (doc["phone_rssi"].is<int>()) presenceThreshold(doc["phone_rssi"].as<int>());
+  if (doc["phone_forget"] | false) presenceForget();
+  int pairFor = doc["phone_pair"] | 0;
+  if (pairFor > 0) {
+    presencePair(pairFor);
+    wakeUntil = millis() + (unsigned long)pairFor * 1000UL;  // the screen shows how
+  }
+
   wakeMinutes = doc["wake_minutes"] | wakeMinutes;
   scheduledOn = String(doc["screen"] | "on") == "on";
   bool wantScreenshot = doc["screenshot"] | false;
@@ -194,6 +203,10 @@ void fetchAndDisplay() {
     return;
   }
   if (!screenOn) screenOnNow();
+  if (presencePairing()) {  // pairing a phone: the steps until it's done
+    showPairingPhone();
+    return;
+  }
 
   if (!doc["items"].is<JsonArray>()) {
     if (!haveData) showMessage("Unexpected reply from server", RED);

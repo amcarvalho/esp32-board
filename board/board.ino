@@ -123,6 +123,11 @@
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <esp_timer.h>
+#include <BLE.h>               // phone nearby (presence.ino)
+#include <hid/HIDTypes.h>
+#include "host/ble_store.h"
+#include <nvs.h>
+#include <tinycrypt/aes.h>  // Bluetooth address keys (the stack's own AES)
 #include "config.h"   // SERVER_URL, optional PUBLIC_SERVER_URL (git-ignored)
 #include "ota_key.h"  // public key that firmware updates must be signed with
 #if __has_include("version.h")
@@ -609,6 +614,7 @@ void setup() {
   configTime(0, 0, "pool.ntp.org", "time.nist.gov");
   setenv("TZ", "Europe/London", 1);
   tzset();
+  presenceStart();  // Bluetooth, if a phone is paired (presence.ino)
 
   // After a (re)boot the screen shows for the wake time, so you can see
   // it came back even outside the schedule.
@@ -631,6 +637,7 @@ void loop() {
   }
 
   checkButton(now);
+  presenceLoop(now);
 
   // On the public address: every 10 minutes, see if home is reachable again.
   if (usingPublic && now - lastHomeCheck >= HOME_RECHECK_MS) {

@@ -160,12 +160,28 @@ tabs:
 - **Screenshot:** what the board is showing right now (it takes up to 15
   seconds to arrive).
 - **General:** when the screen is on (always, or on a schedule; by
-  default weekdays 07:15–08:00), how long a BOOT press keeps it on, the
+  default weekdays 07:15–08:00), **Phone nearby** (below), how long a BOOT press keeps it on, the
   board's name and location (the town it's in: Weather, Pollen, Sky tonight
   and the clock use it; times stay UK time), and who it's shared with: the owner can add someone's
   email, and the board appears in their list when they sign in. The
   owner can also make someone it's shared with the owner, or remove the
   board.
+
+**Phone nearby:** pair your phone with the board over Bluetooth (General →
+Phone nearby → **Pair a phone**; then, on the phone, Bluetooth settings →
+**Desk board XXXX**, where XXXX is the end of the board's ID) and the
+screen only comes on when a paired phone is near. No app is needed: the
+board recognises a paired phone from the Bluetooth signal it sends all the
+time, even locked in a pocket, and the pairing keys never leave the board.
+Up to three phones, iPhone or Android. Choose how it combines with the
+schedule (**Schedule and phone**, the default: on during the schedule
+while a phone is near; **Schedule or phone**; **Phone only**), what counts
+as near (**At the desk**, **Same room**, **Next room too**: judged from the
+signal's strength, so walls and pockets make it rough), and how long
+without a phone before the screen goes off (5 minutes by default). Until a
+phone is paired, the schedule works on its own; **Forget all phones**
+undoes it. Bluetooth only turns on once a phone is paired, as it uses some
+of the board's memory.
 
 Changes reach the board within about 15 seconds. Outside the schedule the
 screen and LED are off, and the server doesn't call TfL, National Rail,

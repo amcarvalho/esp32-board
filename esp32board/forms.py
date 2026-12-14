@@ -9,7 +9,7 @@ import requests
 
 from .bus import stop_exists
 from . import bins as bins_mod
-from . import countdown, exchange, football, headlines, history, rail, worldclock
+from . import countdown, exchange, football, headlines, history, presence, rail, worldclock
 from . import photo as photo_mod, secretbox
 from .photo import PHOTO_INTERVALS, PHOTO_SOURCES
 from .settings import CLOCK_BRIGHTNESS, KICK_OFF_BEFORE, ROTATE_EVERY, LINES, MAX_TUBE_LINES, MAX_WINDOWS, MODES, THEMED, THEMES, TUBE_LAYOUTS, full_order
@@ -248,6 +248,20 @@ def _headlines(form, s, errors, ctx):
     interval = form.get("headlines_interval", "")
     if interval.isdigit() and int(interval) in headlines.INTERVALS:
         s["headlines"]["interval"] = int(interval)
+
+
+def _presence(form, s, errors, ctx):
+    """Phone nearby: the mode, how close and how long away."""
+    if "presence_mode" not in form:
+        return
+    p = s["presence"]
+    if form["presence_mode"] in presence.MODES:
+        p["mode"] = form["presence_mode"]
+    if form.get("presence_close") in presence.CLOSE:
+        p["close"] = form["presence_close"]
+    away = form.get("presence_away", "")
+    if away.isdigit() and int(away) in presence.AWAY:
+        p["away"] = int(away)
 
 
 def _worldclock(form, s, errors, ctx):
@@ -545,7 +559,7 @@ def _general(form, s, errors, ctx):
         general["offline_email"] = form.get("offline_email") == "on"
 
 
-_PARTS = (_displays, _bus, _tube, _themes, _bins, _train, _football, _countdown, _history, _headlines, _worldclock, _exchange, _games, _cycling, _f1, _clock, _weather, _sky, _iss, _air, _photo, _immich, _invest, _running, _moments, _general)
+_PARTS = (_displays, _bus, _tube, _themes, _bins, _train, _football, _countdown, _history, _headlines, _worldclock, _exchange, _games, _cycling, _f1, _clock, _weather, _sky, _iss, _air, _photo, _immich, _invest, _running, _moments, _presence, _general)
 
 
 def _parse_windows(form, prefix, count, title, errors, index=True):

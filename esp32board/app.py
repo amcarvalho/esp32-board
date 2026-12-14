@@ -16,7 +16,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, abort, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import accounts, air, bins, clock, exchange, flight, garmin, headlines, invest, iss, sky, boards, clockface, countdown, cycling, f1, game, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox, worldclock
+from . import accounts, air, bins, clock, exchange, flight, garmin, headlines, invest, presence, iss, sky, boards, clockface, countdown, cycling, f1, game, firmware, football, history, limits, moments, mailer, notes, photo, preview, rail, riddle, rotation, secretbox, worldclock
 from . import health as board_health
 from .bus import bus_led, get_next_buses, get_stop, get_stop_name, stops_near
 from .forms import _parse_form
@@ -388,6 +388,12 @@ def _render_board(board_id, settings, errors=(), saved=False, status=200):
         day_names=DAY_NAMES,
         max_windows=MAX_WINDOWS,
         screen_summary=screen_summary(settings),
+        phone=presence.status(board_id),
+        phone_name="Desk board " + board_id[4:],  # what the board calls itself over Bluetooth
+        phone_asked=request.args.get("phones"),
+        presence_modes=presence.MODES,
+        presence_close=presence.CLOSE,
+        presence_away=presence.AWAY,
         photo_sources=PHOTO_SOURCES,
         photo_intervals=PHOTO_INTERVALS,
         albums=immich_albums(cfg) if photo.immich_ready(cfg) else None,
@@ -697,6 +703,17 @@ def flight_track(board_id):
     return redirect(f"/b/{board_id}?flight=tracking#flight")
 
 
+@app.route("/b/<board_id>/phones/<what>", methods=["POST"])
+@signed_in
+def phones(board_id, what):
+    """Pair a phone (the board waits for one for 3 minutes) or forget them all."""
+    board_for_person(board_id)
+    if what not in ("pair", "forget"):
+        abort(404)
+    presence.ask(board_id, what)
+    return redirect(f"/b/{board_id}?phones={what}#phones")
+
+
 @app.route("/b/<board_id>/flight/stop", methods=["POST"])
 @signed_in
 def flight_stop(board_id):
@@ -794,6 +811,8 @@ def api_display():
     board_health.record(board_id, request.headers.get("X-Board-Health"))
     settings = load_settings(board_id)
     body = {"wake_minutes": settings["general"]["wake_minutes"]}
+    presence.report(board_id, request.args)
+    presence.reply(board_id, settings, body)  # phone_rssi, and pairing asked for on the page
     if preview_state(board_id)["requested"]:
         body["screenshot"] = True  # the board uploads its screen to /api/board/preview
 
@@ -812,8 +831,9 @@ def api_display():
 
     # Moments (moments.py): a display taking over the screen for a while,
     # some turning the screen on.
-    moment, on, visible = moments.check_in(board_id, settings, schedule_on(settings),
-                                           request.args.get("wake") == "1")
+    # The schedule, and (with a phone paired) whether a phone is nearby.
+    scheduled = presence.screen_on(board_id, settings, schedule_on(settings))
+    moment, on, visible = moments.check_in(board_id, settings, scheduled, request.args.get("wake") == "1")
     note = notes.current(board_id)
     if note and (note["wake"] or visible):
         # A note takes over the screen (turning it on if it asked to) until

@@ -90,6 +90,7 @@ void factoryReset(bool tellServer) {
     Serial.printf("Forget on the server: %d\n", http.POST(""));
     http.end();
   }
+  presenceForget();  // paired phones' keys
   const char *spaces[] = {"wifi", "board", "ota"};
   for (const char *name : spaces) {
     Preferences prefs;

@@ -8,6 +8,7 @@ from . import db
 from . import game as game_mod
 from . import exchange as exchange_mod
 from . import headlines as headlines_mod
+from . import presence as presence_mod
 from . import worldclock as worldclock_mod
 
 def _env_int(name, default):
@@ -336,6 +337,15 @@ DEFAULT_SETTINGS = {
         "key": "",
         "theme": "dark",
     },
+    "presence": {
+        # Phone nearby (presence.py): how it combines with the schedule
+        # (presence.MODES), how close counts (presence.CLOSE) and the
+        # minutes without a phone before the screen goes off (presence.AWAY).
+        # Only applies once a phone is paired with the board.
+        "mode": "and",
+        "close": "room",
+        "away": 5,
+    },
     "worldclock": {
         # Up to four cities (worldclock.CITIES), top to bottom; 24 or 12-hour.
         "cities": ["london", "dubai", "bangalore"],
@@ -479,6 +489,7 @@ def normalize(saved):
         if settings["headlines"]["interval"] not in headlines_mod.INTERVALS:
             settings["headlines"]["interval"] = 2
         worldclock_mod.fix(settings["worldclock"])
+        presence_mod.fix(settings["presence"])
         ex = settings["exchange"]
         if ex["base"] not in exchange_mod.CURRENCIES:
             ex["base"] = "GBP"

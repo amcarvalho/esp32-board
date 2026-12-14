@@ -47,6 +47,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/settings.py` | Displays (`MODES`), lines, `DEFAULT_SETTINGS`, loading/saving and migrations |
 | `esp32board/forms.py` | Parsing and validating the settings form: one function per part of the page (`_PARTS`) |
 | `esp32board/schedule.py` · `clock.py` | Screen schedule; UK time (`clock.local_now()`) |
+| `esp32board/presence.py` | Phone nearby: what the board hears over Bluetooth, combined with the schedule; pairing and forgetting phones |
 | `esp32board/tfl.py` · `bus.py` · `tube.py` | TfL client and cache; bus and tube displays |
 | `esp32board/bins.py` | Bin day: next collections |
 | `esp32board/moments.py` | Moments: displays taking over the screen (set times, match day, kick-off, event days), BOOT dismissing them, the order when they overlap |
@@ -81,6 +82,7 @@ changing anything on the settings page never needs a reflash.
 | `board/game.ino` · `game_*.ino` | Games: the picker, what every game shares and the reaction game in game.ino; each other game in its own file (a start, a tick and a press) |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
+| `board/presence.ino` | Phone nearby: Bluetooth (NimBLE) pairing as a keyboard, recognising paired phones' private addresses with their IRKs, signal strength, the check-in report |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
 | `board/config.example.h` | Template for `board/config.h`: server addresses, the same for every board (git-ignored) |
 | `board.sh` | Build, flash and monitor the board with arduino-cli; `release` builds and signs |
@@ -168,7 +170,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | cycling | f1 | invest | running | flight | history | headlines | riddle | clock | photo | pair | note | game",
+  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | cycling | f1 | invest | exchange | running | flight | history | headlines | riddle | clock | worldclock | photo | pair | note | game",
   "screen": "on | off",
   "wake_minutes": 5,
   "items": [ ... ],
@@ -179,9 +181,32 @@ changing anything on the settings page never needs a reflash.
   "rotate_in": 5,
   "goal": "#E20520",
   "screenshot": true,
-  "update": {"version": "1.2.3", "url": "/api/board/firmware/1.2.3.bin", "size": 1486176}
+  "update": {"version": "1.2.3", "url": "/api/board/firmware/1.2.3.bin", "size": 1486176},
+  "phone_rssi": -82,
+  "phone_pair": 180,
+  "phone_forget": true
 }
 ```
+
+- **Phone nearby** (`presence.py`, `board/presence.ino`). A board with
+  Bluetooth on (a phone paired, or pairing) adds to every check-in
+  `?phones=2&near=12&seen=12:-61,340:-80`: phones paired, seconds since
+  any of them was heard at least as strong as `phone_rssi` (-1 never; the
+  strongest readings count, not an average), and each phone's last advert
+  and smoothed signal. The server keeps it in memory; with phones paired
+  and a report under 2 minutes old, `presence.screen_on()` combines the
+  schedule with "near within `presence.away` minutes" (`presence.mode`:
+  `and`, `or`, `only`; `off`, no phones or no report: the schedule alone),
+  before moments. `phone_rssi` (always sent) is the threshold for
+  `presence.close`; `phone_pair` (seconds, once) makes the board advertise
+  as a keyboard named "Desk board XXXX" until a phone pairs, showing the
+  steps (and waking the screen); `phone_forget` (once) deletes every bond.
+  Phones hide behind resolvable private addresses; the IRK each one hands
+  over when pairing (kept in NimBLE's NVS bond store, never sent anywhere)
+  recognises them (Core spec Vol 3 Part H 2.2.2, AES via tinycrypt). The
+  board disconnects as soon as pairing finishes, so the phone never stays
+  connected as a keyboard. Bluetooth takes ~100 KB of RAM, so it starts
+  only when the bond store has something in it, or to pair.
 
 - `goal` (football display, a match live or just finished): a goal since
   the board's last check-in, by either side; the LEDs flash that colour
@@ -519,6 +544,7 @@ mode                         display showing
 general.screen               "always" | "schedule"
 general.windows[]            {start, end, days[0-6]}  (UK time, may cross midnight)
 general.wake_minutes         BOOT wake time
+presence.mode (and, or, only, off) / close (desk -70, room -82, next -90 dBm) / away (minutes: 2, 5, 10, 15, 30)
 general.location             {name, region, country, lat, lon}: weather, pollen, sky, clock (moved from weather.location by _migrate_location)
 general.order[]              every display, in the board's order (dragged on the settings page); full_order() adds a new display after its neighbour in MODES
 general.displays[]           displays in the BOOT rotation, in that order

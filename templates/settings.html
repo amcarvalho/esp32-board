@@ -258,6 +258,50 @@
           </label>
           <p class="note">When the screen is off, the BOOT button turns it on for this long. RST reboots the board, and the screen also shows for this long after a reboot.</p>
 
+          <div id="phones">
+          <p class="field-label" style="margin-top:22px">📱 Phone nearby</p>
+          <p class="hint">Pair your phone (or two) with the board over Bluetooth, and the screen only comes on when one is near. No app needed: the board recognises a paired phone from the signal it sends all the time. Until a phone is paired, the schedule works on its own.</p>
+          <label class="field">
+            <span>Screen on with</span>
+            <select name="presence_mode">
+              {% for key, label in presence_modes.items() %}<option value="{{ key }}" {% if s.presence.mode == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <p class="note"><strong>Schedule and phone:</strong> on during the schedule while a phone is near. <strong>Schedule or phone:</strong> the schedule, plus whenever a phone is near. <strong>Phone only:</strong> whenever a phone is near.</p>
+          <div class="row">
+            <label class="field">
+              <span>Nearby means</span>
+              <select name="presence_close">
+                {% for key, c in presence_close.items() %}<option value="{{ key }}" {% if s.presence.close == key %}selected{% endif %}>{{ c[0] }}</option>{% endfor %}
+              </select>
+            </label>
+            <label class="field">
+              <span>Off when none for</span>
+              <select name="presence_away">
+                {% for m in presence_away %}<option value="{{ m }}" {% if s.presence.away == m %}selected{% endif %}>{{ m }} minutes</option>{% endfor %}
+              </select>
+            </label>
+          </div>
+          <div class="phone-status">
+            {% if phone_asked == "pair" or phone.pairing %}
+              <p class="note"><strong>Pairing:</strong> the board shows the steps for 3 minutes (within 15 seconds of asking). On the phone, open Bluetooth settings (Android: Pair new device) and pick <strong>Desk board {{ phone_name }}</strong>. Reload this page once it's done.</p>
+            {% elif phone_asked == "forget" %}
+              <p class="note">The board forgets its phones at its next check-in (within 15 seconds). Remove "Desk board {{ phone_name }}" from the phones' Bluetooth settings too.</p>
+            {% endif %}
+            {% if not phone.known %}
+              <p class="note">No phones paired.</p>
+            {% else %}
+              <p class="note">{{ phone.phones }} phone{{ "s" if phone.phones != 1 }} paired{{ ":" if phone.lines else "." }}</p>
+              {% for line in phone.lines %}<p class="note" style="margin-top:0">{{ line }}</p>{% endfor %}
+            {% endif %}
+            <div style="display:flex; gap:12px; margin-top:6px">
+              <button type="submit" class="small" form="phone-form" formaction="{{ base }}/phones/pair">Pair a phone</button>
+              {% if phone.phones %}<button type="submit" class="linkbtn" form="phone-form" formaction="{{ base }}/phones/forget">Forget all phones</button>{% endif %}
+            </div>
+            <p class="note">Up to three phones, iPhone or Android. The pairing keys stay on the board. The board turns Bluetooth on only once a phone is paired, as it uses some of its memory.</p>
+          </div>
+          </div>
+
           <label class="field" style="margin-top:14px">
             <span>Auto-rotate</span>
             <select name="rotate">
@@ -394,6 +438,7 @@
     {% if is_owner %}
       <form method="post" action="{{ base }}/share" id="share-form"></form>
       <form method="post" id="member-form"></form>
+      <form method="post" id="phone-form"></form>
       <form method="post" action="{{ base }}/remove" id="remove-form"></form>
       <form method="post" action="{{ base }}/copy" id="copy-form"></form>
     {% endif %}

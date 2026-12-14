@@ -59,7 +59,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   version, run the tests.
 - **One gunicorn worker only** (threads are fine): state such as the
   current photo, caches, the latest screenshot, the board's last
-  check-in, dismissed moments, auto-rotate positions, the last football scores sent, the football table or match stats on show, whether a riddle's answer is showing, whether a board is in the games, the day's first look at a Trading 212 account, Garmin access tokens and flight searches and statuses live in memory. Shared dicts are mutated in place; keep it
+  check-in, dismissed moments, auto-rotate positions, the last football scores sent, the football table or match stats on show, whether a riddle's answer is showing, whether a board is in the games, the day's first look at a Trading 212 account, Garmin access tokens, flight searches and statuses, and what each board hears of its paired phones live in memory. Shared dicts are mutated in place; keep it
   that way.
 - **No outside calls while the screen is off** (exceptions: favourite
   teams' fixtures and, with the F1 race moment ticked, the F1 calendar, each
@@ -123,7 +123,10 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
 - **U8g2 fonts** put the cursor at the baseline and need `setTextSize(1)`;
   `_tr` fonts are ASCII only, so use `_tf` for `°` or `·`.
 - Memory: about 200 KB is free after the screen buffers. Avoid more
-  full-screen buffers.
+  full-screen buffers. Bluetooth (phone nearby) takes about 100 KB more,
+  so it only starts on a board with a phone paired; with it on, about
+  35 KB stays free. Scan in rounds (`prScan.start(10000)`): one endless
+  scan keeps every device it hears and runs out of memory.
 - **While a game is on, `loop()` runs only `gameLoop()`** (game.ino):
   no check-ins, auto-rotate or `checkButton()`. Anything that must keep
   working during a game goes there; `endGame()` hands BOOT back without the

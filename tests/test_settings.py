@@ -443,7 +443,7 @@ def test_display_off_skips_data_and_outside_calls(client):
     with mock.patch.object(clock, "local_now", return_value=london(2026, 11, 29, 20, 0)), \
          mock.patch.object(requests, "get", tfl):
         body = client.get("/api/board/display", headers=AUTH).get_json()
-    assert body == {"mode": "bus", "screen": "off", "wake_minutes": 5, "theme": "dark"}
+    assert body == {"mode": "bus", "screen": "off", "wake_minutes": 5, "theme": "dark", "phone_rssi": -82}
 
 
 def test_display_woken_by_button_returns_data(client):
