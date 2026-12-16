@@ -573,6 +573,9 @@ void gameLoop(unsigned long now) {
       gamePress(us);
     }
     if (gameState == GAME_OFF) return;
+    // The press saved its own, later times: with the old one, "time since
+    // the press" could go below zero, wrap round and end the game as idle.
+    now = millis();
   }
   if (gameState == GAME_DONE) {
     if ((long)(now - gameAt) >= 0) endGame(false);
