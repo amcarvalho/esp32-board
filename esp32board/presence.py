@@ -1,9 +1,9 @@
 """Phone nearby: the screen on only when a paired phone is near.
 
 The board pairs with phones over Bluetooth (the keys stay on the board),
-listens for them, and reports at each check-in: ?phones=2&near=12&seen=
+stays connected to them to read their signal, and reports at each check-in: ?phones=2&near=12&seen=
 12:-61,340:-80 (seconds since any phone was heard at least as strong as
-the threshold, -1 never; then each phone's last advert and signal). The
+the threshold, -1 never; then when each phone was last heard and its signal). The
 server decides: with phones paired, the screen is on when the schedule says
 so and a phone was near within the last few minutes ("and", the default),
 or either ("or"), or near alone ("only"). Without phones, or with this

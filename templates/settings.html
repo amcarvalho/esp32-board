@@ -265,7 +265,7 @@
 
           <div id="phones">
           <p class="field-label" style="margin-top:22px">📱 Phone nearby</p>
-          <p class="hint">Pair your phone (or two) with the board over Bluetooth, and the screen only comes on when one is near. No app needed: the board recognises a paired phone from the signal it sends all the time. Until a phone is paired, the schedule works on its own.</p>
+          <p class="hint">Pair your phone (or two) with the board over Bluetooth, and the screen only comes on when one is near. No app needed: the board stays connected to a paired phone, even a locked one, and judges how close it is from the signal. Until a phone is paired, the schedule works on its own.</p>
           <label class="field">
             <span>Screen on with</span>
             <select name="presence_mode">
@@ -289,9 +289,9 @@
           </div>
           <div class="phone-status">
             {% if phone_asked == "pair" or phone.pairing %}
-              <p class="note"><strong>Pairing:</strong> the board shows the steps for 3 minutes (within 15 seconds of asking). On the phone, open Bluetooth settings (Android: Pair new device) and pick <strong>Desk board {{ phone_name }}</strong>. Reload this page once it's done.</p>
+              <p class="note"><strong>Pairing:</strong> the board shows the steps for 3 minutes (within 15 seconds of asking). On the phone, open Bluetooth settings (Android: Pair new device) and pick <strong>{{ phone_name }}</strong>. Reload this page once it's done.</p>
             {% elif phone_asked == "forget" %}
-              <p class="note">The board forgets its phones at its next check-in (within 15 seconds). Remove "Desk board {{ phone_name }}" from the phones' Bluetooth settings too.</p>
+              <p class="note">The board forgets its phones at its next check-in (within 15 seconds). Remove "{{ phone_name }}" from the phones' Bluetooth settings too.</p>
             {% endif %}
             {% if not phone.known %}
               <p class="note">No phones paired.</p>
@@ -303,7 +303,7 @@
               <button type="submit" class="small" form="phone-form" formaction="{{ base }}/phones/pair">Pair a phone</button>
               {% if phone.phones %}<button type="submit" class="linkbtn" form="phone-form" formaction="{{ base }}/phones/forget">Forget all phones</button>{% endif %}
             </div>
-            <p class="note">Up to three phones, iPhone or Android. The pairing keys stay on the board. The board turns Bluetooth on only once a phone is paired, as it uses some of its memory.</p>
+            <p class="note">Up to three phones, iPhone or Android. The phone shows the board as a connected Bluetooth device while it's near: leave it connected. If it isn't being noticed, tap the board in the phone's Bluetooth settings once. The pairing keys stay on the board. The board turns Bluetooth on only once a phone is paired, as it uses some of its memory.</p>
           </div>
           </div>
 

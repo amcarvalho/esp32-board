@@ -131,6 +131,10 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   restarts it a second later. Listen through NimBLE's `ble_gap_disc()`, not
   the library's `BLEScan`: that keeps every device it hears and scattered
   the memory until HTTPS failed. Reports arrive as `BLE_GAP_EVENT_EXT_DISC`.
+- **A locked Android sends no Bluetooth adverts,** so listening isn't
+  enough: the board advertises until each paired phone connects, then
+  reads the connection's signal (`prFollow()`). Don't disconnect a phone
+  after pairing. Test phone changes with the phone locked for minutes.
 - **While a game is on, `loop()` runs only `gameLoop()`** (game.ino):
   no check-ins, auto-rotate or `checkButton()`. Anything that must keep
   working during a game goes there; `endGame()` hands BOOT back without the

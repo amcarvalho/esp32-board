@@ -82,7 +82,7 @@ changing anything on the settings page never needs a reflash.
 | `board/game.ino` · `game_*.ino` | Games: the picker, what every game shares and the reaction game in game.ino; each other game in its own file (a start, a tick and a press) |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
-| `board/presence.ino` | Phone nearby: Bluetooth (NimBLE) pairing as a keyboard, recognising paired phones' private addresses with their IRKs, signal strength, the check-in report |
+| `board/presence.ino` | Phone nearby: Bluetooth (NimBLE) pairing as an input device, staying connected to paired phones to read their signal, recognising their adverts' private addresses with their IRKs, the check-in report |
 | `board/ota.ino` · `ota_key.h` · `build_opt.h` | Updates over Wi-Fi: signed download, probation and rollback; the release public key; `-DUPDATE_SIGN` |
 | `board/config.example.h` | Template for `board/config.h`: server addresses, the same for every board (git-ignored) |
 | `board.sh` | Build, flash and monitor the board with arduino-cli; `release` builds and signs |
@@ -192,25 +192,31 @@ changing anything on the settings page never needs a reflash.
   Bluetooth on (a phone paired, or pairing) adds to every check-in
   `?phones=2&near=12&seen=12:-61,340:-80`: phones paired, seconds since
   any of them was heard at least as strong as `phone_rssi` (-1 never; the
-  strongest readings count, not an average), and each phone's last advert
-  and smoothed signal. The server keeps it in memory; with phones paired
+  strongest readings count, not an average), and when each phone was
+  last heard, with its smoothed signal. The server keeps it in memory; with phones paired
   and a report under 2 minutes old, `presence.screen_on()` combines the
   schedule with "near within `presence.away` minutes" (`presence.mode`:
   `and`, `or`, `only`; `off`, no phones or no report: the schedule alone),
   before moments. `phone_rssi` (always sent) is the threshold for
   `presence.close`; `phone_pair` (seconds, once) makes the board advertise
-  as a keyboard named "Desk board XXXX" until a phone pairs, showing the
+  as an input device named "Desk board XXXX" until a phone pairs, showing the
   steps (and waking the screen); `phone_forget` (once) deletes every bond.
   Phones hide behind resolvable private addresses; the IRK each one hands
   over when pairing (kept in NimBLE's NVS bond store, never sent anywhere)
-  recognises them (Core spec Vol 3 Part H 2.2.2, AES via tinycrypt). The
-  board disconnects as soon as pairing finishes, so the phone never stays
-  connected as a keyboard. Bluetooth takes ~100 KB of RAM, so it starts
+  recognises them (Core spec Vol 3 Part H 2.2.2, AES via tinycrypt). 
+  Adverts alone miss a locked Android, which sends none for up to an hour,
+  so the board keeps advertising while a paired phone isn't connected. The
+  phone reconnects by itself, even locked (as to any Bluetooth input
+  device), and `prFollow()` reads the connection's signal every 2 s,
+  slowing it to 400-500 ms after 15 s for the phone's battery. It's a
+  remote with one volume key, never pressed: a phone hides its on-screen
+  keyboard while a real keyboard is connected. Outside the pairing window
+  bonding is off and anyone not paired is dropped after 10 s. Bluetooth takes ~100 KB of RAM, so it starts
   only when the bond store has something in it, or to pair. With it on,
   ~45 KB is left, too little for HTTPS: a request to an https:// address
   (the public server) or an update pauses Bluetooth, and it restarts a
   second after, keeping what it had heard (a pairing in progress carries
-  on). It listens with NimBLE's `ble_gap_disc()` directly, as the library
+  on, and phones reconnect in seconds). It listens with NimBLE's `ble_gap_disc()` directly, as the library
   scan's list of every device heard fragmented the memory.
 
 - `goal` (football display, a match live or just finished): a goal since

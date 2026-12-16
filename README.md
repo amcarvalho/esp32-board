@@ -173,8 +173,10 @@ tabs:
 Screen → Phone nearby → **Pair a phone**; then, on the phone, Bluetooth settings →
 **Desk board XXXX**, where XXXX is the end of the board's ID) and the
 screen only comes on when a paired phone is near. No app is needed: the
-board recognises a paired phone from the Bluetooth signal it sends all the
-time, even locked in a pocket, and the pairing keys never leave the board.
+board stays connected to a paired phone, even locked in a pocket, judges
+how close it is from the signal, and the pairing keys never leave the
+board. The phone shows it as a connected Bluetooth device: leave it
+connected.
 Up to three phones, iPhone or Android. Choose how it combines with the
 schedule (**Schedule and phone**, the default: on during the schedule
 while a phone is near; **Schedule or phone**; **Phone only**), what counts
