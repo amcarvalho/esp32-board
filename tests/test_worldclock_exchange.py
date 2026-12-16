@@ -13,7 +13,7 @@ from unittest import mock
 import pytest
 import requests
 
-from esp32board import clock, exchange, settings
+from esp32board import clock, exchange, settings, worldclock
 from test_settings import AUTH, BOARD, PAGE, FakeTfl, _form, client, fresh  # noqa: F401
 
 
@@ -35,15 +35,36 @@ def test_world_clocks_send_each_citys_offset_in_winter_and_summer(client):
     with at(2026, 12, 14, 9, 0):
         body = client.get("/api/board/display", headers=AUTH).get_json()
     assert body["mode"] == "worldclock" and body["led"] == "off" and body["theme"] == "dark" and body["hours"] == 24
-    assert body["items"] == [{"name": "London", "offset": 0, "diff": "Same as UK"},
+    assert [{k: i[k] for k in ("name", "offset", "diff")} for i in body["items"]] == [{"name": "London", "offset": 0, "diff": "Same as UK"},
                              {"name": "Dubai", "offset": 240, "diff": "+4 h"},
                              {"name": "Bangalore", "offset": 330, "diff": "+5 h 30"}]
     show("worldclock", cities=["new_york", "london"], hours=12)
     with at(2026, 7, 1, 9, 0):  # British Summer Time and US daylight time
         body = client.get("/api/board/display", headers=AUTH).get_json()
     assert body["hours"] == 12
-    assert body["items"] == [{"name": "New York", "offset": -240, "diff": "-5 h"},
+    assert [{k: i[k] for k in ("name", "offset", "diff")} for i in body["items"]] == [{"name": "New York", "offset": -240, "diff": "-5 h"},
                              {"name": "London", "offset": 60, "diff": "Same as UK"}]
+
+
+def test_world_clocks_send_sunrise_and_sunset_there():
+    def mins(t):
+        return int(t[:2]) * 60 + int(t[3:])
+
+    def sun(city, *when):
+        s = settings.normalize({"worldclock": {"cities": [city]}})
+        item = worldclock.get_worldclock(s, datetime(*when, tzinfo=clock.LOCAL_TZ))["items"][0]
+        return mins(item["sunrise"]), mins(item["sunset"])
+
+    def near(got, rise, sett):
+        return abs(got[0] - mins(rise)) <= 4 and abs(got[1] - mins(sett)) <= 4
+
+    assert near(sun("london", 2026, 12, 21, 12), "08:04", "15:53")
+    assert near(sun("london", 2026, 6, 21, 12), "04:43", "21:21")
+    for city in worldclock.CITIES:  # always a morning and an evening, either side of the date line
+        for month in (1, 4, 7, 10):
+            for hour in (1, 12, 23):
+                rise, sett = sun(city, 2026, month, 1, hour)
+                assert 4 * 60 < rise < 9 * 60 and 15 * 60 < sett < 22 * 60 + 30, (city, month, rise, sett)
 
 
 def test_world_clocks_settings(client):

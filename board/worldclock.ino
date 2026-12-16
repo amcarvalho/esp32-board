@@ -2,7 +2,8 @@
 // row: a sun or moon for day or night, the city, how far it is from UK
 // time (and "Tomorrow" / "Yesterday" when its date differs), and the time
 // in big digits. The board keeps the time; the server sends each city's
-// offset from UTC (so daylight saving changes come from the server).
+// offset from UTC (so daylight saving changes come from the server) and
+// its sunrise and sunset, which choose the sun or the moon.
 // Redrawn when the minute changes (drawWorldClock() runs every second).
 // Part of the board sketch; shared state is declared in board.ino.
 
@@ -13,6 +14,7 @@ const int WC_MAX = 4;
 const int WC_PAD = 12;
 String wcNames[WC_MAX], wcDiffs[WC_MAX];
 int wcOffsets[WC_MAX];
+int wcRise[WC_MAX], wcSet[WC_MAX];  // minutes after midnight there
 int wcCount = 0;
 bool wcTwelve = false;
 String wcSetKey;  // the cities and settings: a change redraws at once
@@ -29,6 +31,8 @@ void showWorldClock(JsonObject doc) {
     wcNames[wcCount] = c["name"] | "";
     wcOffsets[wcCount] = c["offset"] | 0;
     wcDiffs[wcCount] = c["diff"] | "";
+    wcRise[wcCount] = clockMinutes(c["sunrise"] | "07:00");  // a server that doesn't send them
+    wcSet[wcCount] = clockMinutes(c["sunset"] | "19:00");
     wcCount++;
   }
   wcTwelve = (doc["hours"] | 24) == 12;
@@ -85,7 +89,8 @@ void drawWorldClock() {
     time_t t = now + (time_t)wcOffsets[i] * 60;
     struct tm c;
     gmtime_r(&t, &c);
-    bool day = c.tm_hour >= 7 && c.tm_hour < 19;
+    int mins = c.tm_hour * 60 + c.tm_min;
+    bool day = mins >= wcRise[i] && mins < wcSet[i];
     int r = min(10, rowH / 4);
     drawWcSky(WC_PAD + 10, y + rowH / 2, r, day);
 

@@ -981,8 +981,8 @@ def _reply_headlines(body, settings, board_id, tracked):
 
 
 def _reply_worldclock(body, settings, board_id, tracked):
-    # items: [{"name", "offset" (minutes east of UTC), "diff" (from the UK)}];
-    # also "hours". The board keeps the time.
+    # items: [{"name", "offset" (minutes east of UTC), "diff" (from the UK),
+    # "sunrise", "sunset" ("HH:MM" there)}]; also "hours". The board keeps the time.
     body.update(worldclock.get_worldclock(settings))
     body["led"] = "off"
 

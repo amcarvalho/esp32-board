@@ -65,7 +65,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/riddle.py` | Riddle of the day: the built-in riddles (300+), one a day, BOOT-hold reveals and skips, no repeats per board |
 | `esp32board/history.py` | This day in history: Wikipedia's "On this day" events, one every few minutes |
 | `esp32board/headlines.py` | Headlines: BBC News RSS feeds per section, one headline every few minutes, BOOT skips |
-| `esp32board/worldclock.py` | World clocks: each city's offset from UTC and from UK time (no outside calls) |
+| `esp32board/worldclock.py` | World clocks: each city's offset from UTC and from UK time, and its sunrise and sunset (no outside calls) |
 | `esp32board/exchange.py` | Exchange rate: the ECB's rates via the Frankfurter API, the day's change and the last 30 days |
 | `esp32board/flight.py` | Flight: searching AeroDataBox, the flight a board follows (`boards.flight`), what the board draws |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
@@ -466,8 +466,9 @@ changing anything on the settings page never needs a reflash.
   every `headlines.interval` minutes; holding BOOT (`/api/board/hold?mode=headlines`)
   skips one (in memory). LED off.
 - World clocks (`mode: "worldclock"`) sends `items` (`name`, `offset`:
-  minutes east of UTC, `diff`: "+4 h", "+5 h 30", "Same as UK") and
-  `hours` (24 or 12). The board keeps the time and redraws each minute;
+  minutes east of UTC, `diff`: "+4 h", "+5 h 30", "Same as UK",
+  `sunrise` and `sunset`: "HH:MM" that city's time, from
+  `clockface.sun_times`, choosing the sun or moon) and `hours` (24 or 12). The board keeps the time and redraws each minute;
   offsets come from the server's time-zone data, so daylight saving needs
   no firmware change. No outside calls. LED off.
 - Exchange rate (`mode: "exchange"`) sends `base`, `quote`, `rate`
