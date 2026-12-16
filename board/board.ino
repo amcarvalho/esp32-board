@@ -567,6 +567,7 @@ void setup() {
     Serial.println("Not enough memory for the screen buffer");
   }
   tft->invertDisplay(true);
+  loadFlip();  // before anything is drawn: upside down if set so
   gfx->setUTF8Print(true);  // TfL text can contain non-ASCII; unknown glyphs are skipped
   gfx->setTextWrap(false);  // we wrap text ourselves
   gfx->fillScreen(BLACK);

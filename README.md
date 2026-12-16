@@ -161,7 +161,8 @@ tabs:
   seconds to arrive).
 - **General**, with a second row of tabs. **Screen:** when the screen is
   on (always, or on a schedule; by default weekdays 07:15–08:00), **Phone
-  nearby** (below), how long a BOOT press keeps it on and auto-rotate.
+  nearby** (below), how long a BOOT press keeps it on, the picture upside
+  down (for a board that stands or hangs the other way up) and auto-rotate.
   **Moments:** when a display takes over. **This board:** the
   board's name and location (the town it's in: Weather, Pollen, Sky tonight
   and the clock use it; times stay UK time), and who it's shared with: the owner can add someone's

@@ -263,6 +263,15 @@
           </label>
           <p class="note">When the screen is off, the BOOT button turns it on for this long. RST reboots the board, and the screen also shows for this long after a reboot.</p>
 
+          <label class="field" style="margin-top:14px">
+            <span>Picture</span>
+            <select name="flip">
+              <option value="0" {% if not s.general.flip %}selected{% endif %}>Normal</option>
+              <option value="1" {% if s.general.flip %}selected{% endif %}>Upside down</option>
+            </select>
+          </label>
+          <p class="note">Upside down turns everything on the screen by 180°, for a board that stands or hangs the other way up.</p>
+
           <div id="phones">
           <p class="field-label" style="margin-top:22px">📱 Phone nearby</p>
           <p class="hint">Pair your phone (or two) with the board over Bluetooth, and the screen only comes on when one is near. No app needed: the board stays connected to a paired phone, even a locked one, and judges how close it is from the signal. Until a phone is paired, the schedule works on its own.</p>

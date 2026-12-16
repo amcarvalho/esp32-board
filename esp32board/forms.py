@@ -550,6 +550,8 @@ def _general(form, s, errors, ctx):
         general["wake_minutes"] = value
     except ValueError:
         errors.append("Button wake time must be a whole number of minutes from 1 to 60.")
+    if form.get("flip") in ("0", "1"):
+        general["flip"] = form["flip"] == "1"
     rotate = form.get("rotate", "")
     if rotate == "0":
         general["rotate"] = False

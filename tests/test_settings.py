@@ -443,7 +443,7 @@ def test_display_off_skips_data_and_outside_calls(client):
     with mock.patch.object(clock, "local_now", return_value=london(2026, 11, 29, 20, 0)), \
          mock.patch.object(requests, "get", tfl):
         body = client.get("/api/board/display", headers=AUTH).get_json()
-    assert body == {"mode": "bus", "screen": "off", "wake_minutes": 5, "theme": "dark", "phone_rssi": -82}
+    assert body == {"mode": "bus", "screen": "off", "wake_minutes": 5, "theme": "dark", "phone_rssi": -82, "flip": False}
 
 
 def test_display_woken_by_button_returns_data(client):
@@ -484,7 +484,7 @@ def test_form_saves_and_loads_windows(client):
         assert resp.status_code == 302
         html = client.get(PAGE).get_data(as_text=True)
     g = settings.load_settings(BOARD)["general"]
-    assert g == {"screen": "schedule", "wake_minutes": 10, "displays": [m for m in settings.MODES if m not in ("invest", "running")], "known_displays": list(settings.MODES), "offline_email": True,
+    assert g == {"screen": "schedule", "wake_minutes": 10, "displays": [m for m in settings.MODES if m not in ("invest", "running")], "known_displays": list(settings.MODES), "offline_email": True, "flip": False,
                  "order": list(settings.MODES), "rotate": False, "rotate_every": 5, "location": settings.DEFAULT_SETTINGS["general"]["location"], "windows": [
         {"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]},
         {"start": "21:30", "end": "23:00", "days": [5, 6]},
@@ -1069,3 +1069,19 @@ def test_the_general_tab_has_a_second_row_of_tabs(client):
         html = client.get(PAGE).get_data(as_text=True)
     for label in (">Screen<", ">Moments<", ">This board<"):
         assert label in html
+
+
+def test_the_picture_can_be_turned_upside_down(client):
+    def flip():
+        with mock.patch.object(requests, "get", FakeTfl()):
+            return client.get("/api/board/display", headers=AUTH).get_json()["flip"]
+    assert flip() is False
+    with mock.patch.object(requests, "get", FakeTfl()):
+        assert client.post(PAGE, data=_form(flip="1")).status_code == 302
+        assert '<option value="1" selected>Upside down' in client.get(PAGE).get_data(as_text=True)
+        assert client.post(PAGE, data=_form()).status_code == 302  # a page without the field: kept
+    assert flip() is True
+    with mock.patch.object(requests, "get", FakeTfl()):
+        client.post(PAGE, data=_form(flip="0"))
+    assert flip() is False
+    assert settings.normalize({"general": {"flip": "yes"}})["general"]["flip"] is False

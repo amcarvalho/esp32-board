@@ -184,6 +184,7 @@ void fetchAndDisplay() {
   failedFetches = 0;
   otaCheckedIn();  // a new update proved it can reach the server
   if (doc["reset"] | false) factoryReset(false);  // asked for on the admin page; doesn't return
+  if (doc["flip"].is<bool>()) setFlip(doc["flip"].as<bool>());  // the picture upside down
   if (doc["update"].is<JsonObject>()) installUpdate(doc["update"]);  // restarts if it works
 
   // Phone nearby (presence.ino): how strong is near, pairing, forgetting.

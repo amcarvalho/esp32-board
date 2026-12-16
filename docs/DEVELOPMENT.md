@@ -173,6 +173,7 @@ changing anything on the settings page never needs a reflash.
   "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | cycling | f1 | invest | exchange | running | flight | history | headlines | riddle | clock | worldclock | photo | pair | note | game",
   "screen": "on | off",
   "wake_minutes": 5,
+  "flip": false,
   "items": [ ... ],
   "led": "green | amber | red | blue | off | note | #RRGGBB",
   "theme": "dark | light",
@@ -219,6 +220,10 @@ changing anything on the settings page never needs a reflash.
   on, and phones reconnect in seconds). It listens with NimBLE's `ble_gap_disc()` directly, as the library
   scan's list of every device heard fragmented the memory.
 
+- `flip` (always sent): the picture turned 180°. The board turns it in the
+  display's controller (`setFlip()`, `tft->setRotation`), keeps it in
+  flash for start-up messages, and leaves it alone when the field is
+  missing (the pairing screen). Screenshots stay upright.
 - `goal` (football display, a match live or just finished): a goal since
   the board's last check-in, by either side; the LEDs flash that colour
   (the scoring club's, white for near-black ones) for 10 s, then go back
@@ -556,6 +561,7 @@ mode                         display showing
 general.screen               "always" | "schedule"
 general.windows[]            {start, end, days[0-6]}  (UK time, may cross midnight)
 general.wake_minutes         BOOT wake time
+general.flip                 the picture turned 180° (bool)
 presence.mode (and, or, only, off) / close (desk -70, room -82, next -90 dBm) / away (minutes: 2, 5, 10, 15, 30)
 general.location             {name, region, country, lat, lon}: weather, pollen, sky, clock (moved from weather.location by _migrate_location)
 general.order[]              every display, in the board's order (dragged on the settings page); full_order() adds a new display after its neighbour in MODES

@@ -810,7 +810,8 @@ def api_display():
     firmware.report(board_id, request.headers.get("X-Firmware"), request.headers.get("X-Firmware-Failed"))
     board_health.record(board_id, request.headers.get("X-Board-Health"))
     settings = load_settings(board_id)
-    body = {"wake_minutes": settings["general"]["wake_minutes"]}
+    body = {"wake_minutes": settings["general"]["wake_minutes"],
+            "flip": settings["general"]["flip"]}  # the picture upside down
     presence.report(board_id, request.args)
     presence.reply(board_id, settings, body)  # phone_rssi, and pairing asked for on the page
     if preview_state(board_id)["requested"]:

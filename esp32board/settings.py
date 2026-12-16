@@ -191,6 +191,8 @@ DEFAULT_SETTINGS = {
         "windows": [{"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]}],
         # The BOOT button (or a reboot) turns the screen on for this long.
         "wake_minutes": 5,
+        # The picture turned 180 degrees, for a board the other way up.
+        "flip": False,
         # Every display, in the order the board steps through them (MODES
         # order until it's changed on the settings page).
         "order": list(MODES),
@@ -511,6 +513,7 @@ def normalize(saved):
             settings["cycling"]["led"] = "jersey"
         if settings["f1"]["standings"] not in ("drivers", "teams"):
             settings["f1"]["standings"] = "drivers"
+        settings["general"]["flip"] = settings["general"]["flip"] is True
         if settings["general"]["rotate_every"] not in ROTATE_EVERY:
             settings["general"]["rotate_every"] = 5
         if settings["clock"]["face"] not in ("digits", "words", "weather"):

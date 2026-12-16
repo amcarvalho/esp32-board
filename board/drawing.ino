@@ -224,6 +224,33 @@ void drawBottomStatus(const String &msg) {
   showScreen();
 }
 
+// The picture upside down (for a board mounted the other way up), set on
+// the settings page and kept in flash so start-up messages are right too.
+// The display's controller turns it: everything still draws as usual, and
+// screenshots stay upright.
+bool screenFlipped = false;
+
+void loadFlip() {
+  Preferences prefs;
+  prefs.begin("board", true);
+  screenFlipped = prefs.getBool("flip", false);
+  prefs.end();
+  tft->setRotation(screenFlipped ? 3 : 1);
+  if (screenFlipped) Serial.println("Screen: upside down");
+}
+
+void setFlip(bool flip) {
+  if (flip == screenFlipped) return;
+  screenFlipped = flip;
+  Preferences prefs;
+  prefs.begin("board", false);
+  prefs.putBool("flip", flip);
+  prefs.end();
+  tft->setRotation(flip ? 3 : 1);
+  showScreen();  // what's on now, turned
+  Serial.printf("Screen: %s\n", flip ? "upside down" : "normal");
+}
+
 // A small canvas drawn straight to the display (scrolling text): also
 // copy it into the full-screen buffer so screenshots include it.
 void flushSub(Arduino_Canvas *c, int x, int y, int w, int h) {
