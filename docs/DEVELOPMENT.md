@@ -78,7 +78,7 @@ changing anything on the settings page never needs a reflash.
 | `tests/` | pytest suite for the server (all external APIs are faked) |
 | `board/board.ino` | Firmware entry: pins, fonts, colours, shared state, helpers, setup, loop, buttons |
 | `board/network.ino` | Check-ins, button actions, offline notice, LED |
-| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `cycling.ino` · `f1.ino` · `invest.ino` · `running.ino` · `flight.ino` · `history.ino` · `headlines.ino` · `worldclock.ino` · `exchange.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
+| `board/bus.ino` · `tube.ino` · `train.ino` · `weather.ino` · `air.ino` · `sky.ino` · `iss.ino` · `bins.ino` · `countdown.ino` · `football.ino` · `cycling.ino` · `f1.ino` · `invest.ino` · `running.ino` · `flight.ino` · `history.ino` · `headlines.ino` · `worldclock.ino` · `exchange.ino` · `wificode.ino` · `riddle.ino` · `clock.ino` · `photo.ino` · `note.ino` | One display each |
 | `board/game.ino` · `game_*.ino` | Games: the picker, what every game shares and the reaction game in game.ino; each other game in its own file (a start, a tick and a press) |
 | `board/drawing.ino` | Dark/light palettes (`applyTheme()`), backgrounds, bottom row, small canvases, screenshot upload |
 | `board/provisioning.ino` | First boot: board ID and secret, saved Wi-Fi, setup hotspot with QR code and setup page |
@@ -170,7 +170,7 @@ changing anything on the settings page never needs a reflash.
 
 ```json
 {
-  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | cycling | f1 | invest | exchange | running | flight | history | headlines | riddle | clock | worldclock | photo | pair | note | game",
+  "mode": "bus | tube | train | weather | air | sky | iss | bins | countdown | football | cycling | f1 | invest | exchange | running | flight | history | headlines | riddle | clock | worldclock | photo | wifi | pair | note | game",
   "screen": "on | off",
   "wake_minutes": 5,
   "flip": false,
@@ -484,6 +484,11 @@ changing anything on the settings page never needs a reflash.
   the last 30 days, oldest first), `low`, `high`, and `note` instead when
   there are no rates. The ECB's reference rates from the Frankfurter API
   (no key, cached 3 h per pair; the last ones kept if it's down). LED off.
+- Wi-Fi code (`mode: "wifi"`) sends `items: []` and `led: "off"`, nothing
+  else: the board makes the QR code from the Wi-Fi details saved on it,
+  so the password never reaches the server. `uploadScreenshot()` covers
+  the code in the buffer before sending it. Auto-rotate skips it, and
+  holds while it's the display chosen (`rotation.on()`).
 - The clock (`mode: "clock"`) sends `items: []`, `led: "off"`, `hours`
   (24 or 12), `date` (show it), `brightness` (backlight %, 100, 50, 25
   or 10) and `face` ("digits" or "words"). The words face also gets `quip`
@@ -566,7 +571,7 @@ presence.mode (and, or, only, off) / close (desk -70, room -82, next -90 dBm) / 
 general.location             {name, region, country, lat, lon}: weather, pollen, sky, clock (moved from weather.location by _migrate_location)
 general.order[]              every display, in the board's order (dragged on the settings page); full_order() adds a new display after its neighbour in MODES
 general.displays[]           displays in the BOOT rotation, in that order
-general.known_displays[]     MODES when last saved: a display added since joins the rotation once (_add_new_displays), except those needing setup first (_NOT_AUTO: invest, running)
+general.known_displays[]     MODES when last saved: a display added since joins the rotation once (_add_new_displays), except _NOT_AUTO: invest and running (they need a key first) and wifi
 general.rotate / rotate_every   auto-rotate on, and every how many seconds (5, 10, 15, 30, 60, 120, 300, 600)
 bus.stop_id / results / led_route / red_within / amber_within / theme ("dark" | "light", also for tube, train, weather)
 tube.layout (1|3) / lines[3] / led_slot

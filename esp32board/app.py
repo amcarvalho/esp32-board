@@ -854,7 +854,7 @@ def api_display():
     tracked = flight.current(board_id)
     if moment:
         settings = {**settings, "mode": moment}  # shown, not saved
-    elif visible and settings["general"]["rotate"]:
+    elif visible and rotation.on(settings):
         # Auto-rotate (rotation.py): the display due now, and when the next
         # is, so the board checks in right then. A flight being followed
         # joins the rotation.
@@ -867,7 +867,7 @@ def api_display():
     elif tracked and tracked.get("showing"):
         # A flight being followed (flight.py), until BOOT moves on.
         settings = {**settings, "mode": "flight"}
-    if not visible or not settings["general"]["rotate"]:
+    if not visible or not rotation.on(settings):
         rotation.stop(board_id)  # starts afresh from the usual display
     body.update(mode=settings["mode"], screen="on" if on else "off", theme=_theme(settings))
     if settings["mode"] != "football":
@@ -988,6 +988,12 @@ def _reply_worldclock(body, settings, board_id, tracked):
     body["led"] = "off"
 
 
+def _reply_wifi(body, settings, board_id, tracked):
+    # Nothing to send: the board draws the QR code from the Wi-Fi details
+    # it has saved, so the password never comes here.
+    body["items"], body["led"] = [], "off"
+
+
 def _reply_exchange(body, settings, board_id, tracked):
     # Also "base", "quote", "rate", "change", "pct", "up", "date", "example",
     # "chart", "low", "high" and "note" (exchange.get_exchange).
@@ -1063,6 +1069,7 @@ _REPLIES = {
     "history": _reply_history,
     "worldclock": _reply_worldclock,
     "exchange": _reply_exchange,
+    "wifi": _reply_wifi,
     "headlines": _reply_headlines,
     "clock": _reply_clock,
     "weather": _reply_weather,

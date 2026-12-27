@@ -22,6 +22,7 @@ def clean():
     rotation.reset()
     moments.reset()
     yield
+    rotation.reset()  # the other files expect it off
 
 
 def setup(rotate=True, every=5, mode="tube", displays=("tube", "weather", "clock"), screen="always"):
@@ -122,3 +123,30 @@ def test_from_the_settings_page(client):
     g = settings.load_settings(BOARD)["general"]
     assert (g["rotate"], g["rotate_every"]) == (False, 60)   # remembered for the double-click
     assert settings.normalize({"general": {"rotate_every": 7}})["general"]["rotate_every"] == 5
+
+
+def test_wifi_code_starts_out_of_the_rotation(client):
+    general = settings.load_settings(BOARD)["general"]
+    assert "wifi" in general["order"] and "wifi" not in general["displays"]
+    old = {"general": {"displays": ["bus"], "known_displays": [m for m in settings.MODES if m != "wifi"]}}
+    assert "wifi" not in settings.normalize(old)["general"]["displays"]
+
+
+def test_auto_rotate_skips_the_wifi_code_and_waits_on_it(client):
+    s = settings.load_settings(BOARD)
+    s["mode"] = "tube"
+    s["general"].update(screen="always", rotate=True, rotate_every=10, displays=["tube", "history", "wifi"],
+                        order=settings.full_order(["tube", "history", "wifi"]))
+    settings.save_settings(BOARD, s)
+    assert rotation.order(s) == ["tube", "history"]
+    assert display(client, 1000)["mode"] == "tube"
+    # BOOT steps onto it, and it stays there, however long it takes to scan.
+    assert boot(client, 1001) == "history"
+    assert boot(client, 1002) == "wifi"
+    for t in (1003, 1100, 5000):
+        body = display(client, t)
+        assert body["mode"] == "wifi" and "rotate_in" not in body
+        assert body["items"] == [] and body["led"] == "off"
+    # The next press carries on with the rotation.
+    assert boot(client, 5001) == "tube"
+    assert display(client, 5002)["rotate_in"] > 0

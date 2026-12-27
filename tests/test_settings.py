@@ -484,7 +484,7 @@ def test_form_saves_and_loads_windows(client):
         assert resp.status_code == 302
         html = client.get(PAGE).get_data(as_text=True)
     g = settings.load_settings(BOARD)["general"]
-    assert g == {"screen": "schedule", "wake_minutes": 10, "displays": [m for m in settings.MODES if m not in ("invest", "running")], "known_displays": list(settings.MODES), "offline_email": True, "flip": False,
+    assert g == {"screen": "schedule", "wake_minutes": 10, "displays": [m for m in settings.MODES if m not in ("invest", "running", "wifi")], "known_displays": list(settings.MODES), "offline_email": True, "flip": False,
                  "order": list(settings.MODES), "rotate": False, "rotate_every": 5, "location": settings.DEFAULT_SETTINGS["general"]["location"], "windows": [
         {"start": "07:15", "end": "08:00", "days": [0, 1, 2, 3, 4]},
         {"start": "21:30", "end": "23:00", "days": [5, 6]},
@@ -868,7 +868,7 @@ def test_the_order_is_always_complete():
     assert settings.full_order(order) == order
     # A display added later goes after its neighbour, wherever that is now.
     old = [m for m in order if m != "cycling"]
-    s = settings.normalize({"general": {"order": old, "displays": [m for m in old if m not in ("invest", "running")],
+    s = settings.normalize({"general": {"order": old, "displays": [m for m in old if m not in ("invest", "running", "wifi")],
                                         "known_displays": [m for m in modes if m != "cycling"]}})["general"]
     assert s["order"].index("cycling") == s["order"].index("football") + 1
     assert s["displays"].index("cycling") == s["displays"].index("football") + 1

@@ -263,10 +263,15 @@ void redirectToPortal() {
 
 // The setup screen: the QR code that joins the hotspot, and the steps.
 int qrX = 0, qrY = 0, qrMaxSize = 0;
+bool qrCentre = false;  // in the middle of its space, not the top left
 void drawQrModules(esp_qrcode_handle_t qr) {
   int n = esp_qrcode_get_size(qr);
   int scale = max(1, qrMaxSize / (n + 4));  // 2-module quiet zone each side
   int size = (n + 4) * scale;
+  if (qrCentre) {
+    qrX += (qrMaxSize - size) / 2;
+    qrY += (qrMaxSize - size) / 2;
+  }
   gfx->fillRect(qrX, qrY, size, size, WHITE);
   for (int y = 0; y < n; y++)
     for (int x = 0; x < n; x++)
@@ -274,18 +279,19 @@ void drawQrModules(esp_qrcode_handle_t qr) {
         gfx->fillRect(qrX + (x + 2) * scale, qrY + (y + 2) * scale, scale, scale, BLACK);
 }
 
-void drawQr(const String &text, int x, int y, int maxSize) {
-  qrX = x; qrY = y; qrMaxSize = maxSize;
+// False if the text doesn't fit in a code.
+bool drawQr(const String &text, int x, int y, int maxSize, bool centre) {
+  qrX = x; qrY = y; qrMaxSize = maxSize; qrCentre = centre;
   esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT();
   cfg.display_func = drawQrModules;
-  cfg.max_qrcode_version = 6;
+  cfg.max_qrcode_version = 10;  // a long name and password; the smallest that fits is used
   cfg.qrcode_ecc_level = ESP_QRCODE_ECC_LOW;
-  esp_qrcode_generate(&cfg, text.c_str());
+  return esp_qrcode_generate(&cfg, text.c_str()) == ESP_OK;
 }
 
 void drawSetupScreen() {
   gfx->fillScreen(WHITE);
-  drawQr("WIFI:T:WPA;S:" + apSsid + ";P:" + apPass + ";;", 6, 10, 140);
+  drawQr("WIFI:T:WPA;S:" + apSsid + ";P:" + apPass + ";;", 6, 10, 140, false);
 
   const int x = 150, w = SCREEN_WIDTH - x - 6;
   drawTextCentredY(gfx, FONT_BIG, "Set up your board", x, 8, 20, COL_TEXT);
@@ -409,7 +415,7 @@ void showPair(JsonObject p) {
   Serial.printf("Pairing code: %s\n", code.c_str());
 
   gfx->fillRect(0, 0, SCREEN_WIDTH, BOTTOM_ROW_Y, WHITE);
-  if (url.length()) drawQr(url, 6, 6, 140);
+  if (url.length()) drawQr(url, 6, 6, 140, false);
 
   const int x = 150, w = SCREEN_WIDTH - x - 6;
   drawTextCentredY(gfx, FONT_BIG, "Pair this board", x, 6, 20, COL_TEXT);

@@ -7,6 +7,8 @@ rotation every few seconds or minutes, like a slideshow.
   (settings["mode"]). A BOOT press saves a new one, which restarts the
   rotation from it with a full interval.
 - Displays with nothing set up are skipped.
+- The Wi-Fi code is skipped too, and stopping on it with BOOT holds the
+  rotation until the next press: there has to be time to scan it.
 - The steps aren't saved: the server works out which display is due from
   the time, and tells the board how long until the next switch.
 
@@ -28,8 +30,16 @@ def _clock():
     return time.time()  # tests patch this
 
 
+def on(settings):
+    """Whether to step through the displays now: auto-rotate is on, and
+    the display chosen isn't the Wi-Fi code."""
+    return settings["general"]["rotate"] and settings["mode"] != "wifi"
+
+
 def _usable(mode, settings):
-    """A display with nothing set up is skipped."""
+    """A display with nothing set up is skipped, and so is the Wi-Fi code."""
+    if mode == "wifi":
+        return False
     if mode == "bus":
         return bool(settings["bus"]["stop_id"])
     if mode == "train":

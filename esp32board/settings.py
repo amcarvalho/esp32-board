@@ -128,7 +128,15 @@ MODES = {
         "icon": "🖼️",
         "desc": "A photo from your Immich library",
     },
+    "wifi": {
+        "name": "Wi-Fi code",
+        "icon": "📶",
+        "desc": "A QR code that visitors scan to join the Wi-Fi the board is on",
+    },
 }
+# Displays that don't join the rotation by themselves: they need a key
+# first, or (wifi) show something you may not want on the screen all day.
+_NOT_AUTO = ("invest", "running", "wifi")
 
 # Lines that can be shown on the tube display: TfL line id -> (name, colour).
 LINES = {
@@ -173,7 +181,7 @@ if len(_env_lines) != MAX_TUBE_LINES:
 # Displays with a dark or light screen (settings[<mode>]["theme"]).
 THEMES = ("dark", "light")
 THEMED = ("bus", "tube", "train", "weather", "air", "sky", "iss", "bins", "countdown", "football", "cycling", "f1", "invest", "exchange", "running",
-          "history", "headlines", "riddle", "clock", "worldclock")
+          "history", "headlines", "riddle", "clock", "worldclock", "wifi")
 CLOCK_BRIGHTNESS = (100, 50, 25, 10)
 ROTATE_EVERY = (5, 10, 15, 30, 60, 120, 300, 600)  # auto-rotate choices, seconds  # backlight %, while the clock shows
 
@@ -198,7 +206,7 @@ DEFAULT_SETTINGS = {
         "order": list(MODES),
         # Displays the BOOT button rotates through (in that order). The
         # one showing ("mode") is always one of these.
-        "displays": [m for m in MODES if m not in ("invest", "running")],  # they need a key first
+        "displays": [m for m in MODES if m not in _NOT_AUTO],
         # Displays that existed when these settings were last saved: one
         # added since joins the rotation by itself (_add_new_displays).
         "known_displays": list(MODES),
@@ -352,6 +360,11 @@ DEFAULT_SETTINGS = {
         # Up to four cities (worldclock.CITIES), top to bottom; 24 or 12-hour.
         "cities": ["london", "dubai", "bangalore"],
         "hours": 24,
+        "theme": "dark",
+    },
+    "wifi": {
+        # Nothing else: the board makes the code from its own saved Wi-Fi
+        # details, which the server never sees.
         "theme": "dark",
     },
     "exchange": {
@@ -567,8 +580,6 @@ def _valid_location(loc):
 
 # Settings saved before known_displays was added knew every display but these.
 _BEFORE_KNOWN = ("iss",)
-# New displays that need setting up first don't join the rotation by themselves.
-_NOT_AUTO = ("invest", "running")
 
 
 def _add_new_displays(general, saved):

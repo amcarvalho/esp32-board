@@ -238,6 +238,7 @@ void fetchAndDisplay() {
   else if (modeName == "clock") mode = MODE_CLOCK;
   else if (modeName == "worldclock") mode = MODE_WORLDCLOCK;
   else if (modeName == "exchange") mode = MODE_EXCHANGE;
+  else if (modeName == "wifi") mode = MODE_WIFI;
   else if (modeName == "cycling") mode = MODE_CYCLING;
   else if (modeName == "f1") mode = MODE_F1;
   else if (modeName == "riddle") mode = MODE_RIDDLE;
@@ -298,6 +299,7 @@ void fetchAndDisplay() {
                                          doc["weather"]);
   else if (mode == MODE_WORLDCLOCK) showWorldClock(doc.as<JsonObject>());
   else if (mode == MODE_EXCHANGE) showExchange(doc.as<JsonObject>());
+  else if (mode == MODE_WIFI) showWifiCode(doc.as<JsonObject>());
   else if (mode == MODE_BINS) showBins(items, doc["title"] | "", doc["date"] | "", doc["next"] | "", doc["note"] | "");
   else if (switched) showMessage("\"" + modeName + "\" needs a firmware update", ORANGE);
 

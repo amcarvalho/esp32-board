@@ -266,7 +266,9 @@ void uploadScreenshot() {
   beginRequest(http, serverRoot + "/api/board/preview");
   http.addHeader("Content-Type", "application/octet-stream");
   http.addHeader("X-Screen", screenOn ? "on" : "off");
+  if (currentMode == MODE_WIFI) hideWifiCode();  // it holds the password (wificode.ino)
   int code = http.POST((uint8_t *)gfx->getFramebuffer(), SCREEN_WIDTH * 170 * 2);
+  if (currentMode == MODE_WIFI) drawWifiCode();  // only in the buffer: the screen never changed
   http.end();
   Serial.print("Screenshot upload: ");
   Serial.println(code);
