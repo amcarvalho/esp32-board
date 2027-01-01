@@ -330,10 +330,7 @@ def _others(rec, f):
         if x.get("status") == "Canceled" or leaves and leaves > now + timedelta(seconds=planes.EARLY):
             continue
         ran = _utc((x.get("departure") or {}).get("runwayTime"))
-        to = _position(x.get("arrival") or {})
-        if not to:
-            return None  # can't rule it out
-        out.append({"to": to, "left": ran.timestamp() if ran else None,
+        out.append({"to": _position(x.get("arrival") or {}), "left": ran.timestamp() if ran else None,
                     "callsign": str(x.get("callSign") or "").upper(),
                     "hex": str((x.get("aircraft") or {}).get("modeS") or "").upper()})
     return out

@@ -161,6 +161,16 @@ def test_an_earlier_flight_to_the_same_place_doesnt_matter(client):
     assert ask(client, sky, 13, 24)["status"] == "In the air"
 
 
+@pytest.mark.parametrize("took_off, status", [("06:20", "In the air"), ("13:05", "Boarding")])
+def test_a_flight_listed_without_a_destination(client, took_off, status):
+    """Only one that left around then could be this plane."""
+    follow()
+    nowhere = leg("U2 9042", took_off, "", LGW, "Departed", runwayTime=t(took_off))
+    nowhere["arrival"] = {"airport": {"name": ""}}
+    sky = Sky(board=[nowhere], around=[plane()], paths={"406544": path(at(13, 11))})
+    assert ask(client, sky, 13, 24)["status"] == status
+
+
 def test_not_looked_for_before_its_time(client):
     follow()
     sky = Sky(around=[plane()])

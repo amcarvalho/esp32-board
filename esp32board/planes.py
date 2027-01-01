@@ -145,7 +145,7 @@ def find(dep, arr, airline, due, now, others, known, callsign=""):
 
     dep, arr: the airports' positions. airline: its ICAO code. due, now:
     epoch seconds. others(): the airline's other departures around then,
-    [{"to": position, "left" (take-off, if known), "callsign", "hex"}], or None if that isn't known (only
+    [{"to": position or None, "left" (take-off, if known), "callsign", "hex"}], or None if that isn't known (only
     asked for once there's a candidate). known: {hex: (when read, take-off or
     None)}, kept by the caller, so the same paths aren't read again and again."""
     route, course = distance(dep, arr), bearing(dep, arr)
@@ -199,7 +199,8 @@ def find(dep, arr, airline, due, now, others, known, callsign=""):
         if any(r["hex"] == hex_id.upper() or r["callsign"] and r["callsign"] == cs for r in then):
             continue
         heading = bearing(dep, at)
-        if all(turn(heading, bearing(dep, r["to"])) >= turn(heading, course) + CLEARER for r in then):
+        # (Nor can one going who knows where be ruled out.)
+        if all(r["to"] and turn(heading, bearing(dep, r["to"])) >= turn(heading, course) + CLEARER for r in then):
             return match
     return None
 
