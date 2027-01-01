@@ -92,7 +92,7 @@
             <button type="submit" style="margin-top:8px">Follow</button>
           </form>
         </details>
-        <p class="note">The board switches to the flight: status, where it is on the way, departure and arrival times (each airport's local time) and any delay. BOOT moves on as usual; the flight comes round again at the end of the rotation. Airports by their 3-letter codes. Flight data from AeroDataBox.</p>
+        <p class="note">The board switches to the flight: status, where it is on the way, departure and arrival times (each airport's local time) and any delay. BOOT moves on as usual; the flight comes round again at the end of the rotation. Airports by their 3-letter codes. Flight data from AeroDataBox; live positions from <a href="https://www.adsb.lol" target="_blank" rel="noopener">adsb.lol</a>.</p>
         <form method="post" action="{{ base }}/flight/stop" id="flight-stop-form"></form>
         <form method="post" action="{{ base }}/flight/track" id="flight-track-form" hidden>
           <input type="hidden" name="number"><input type="hidden" name="day"><input type="hidden" name="from"><input type="hidden" name="to">

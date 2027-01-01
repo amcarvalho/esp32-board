@@ -68,6 +68,7 @@ changing anything on the settings page never needs a reflash.
 | `esp32board/worldclock.py` | World clocks: each city's offset from UTC and from UK time, and its sunrise and sunset (no outside calls) |
 | `esp32board/exchange.py` | Exchange rate: the ECB's rates via the Frankfurter API, the day's change and the last 30 days |
 | `esp32board/flight.py` | Flight: searching AeroDataBox, the flight a board follows (`boards.flight`), what the board draws |
+| `esp32board/planes.py` | Flight: finding and following the plane in adsb.lol's live positions when AeroDataBox is behind |
 | `esp32board/notes.py` | Notes on the screen: cleaning, storing (`boards.note`), expiry |
 | `esp32board/rail.py` | Train display: National Rail departures (LDBWS via the Rail Data Marketplace), platform filter, LED, station search |
 | `esp32board/weather.py` · `photo.py` · `preview.py` | Weather, photo (Immich) and screenshots |
@@ -433,7 +434,16 @@ changing anything on the settings page never needs a reflash.
   in two 12-hour halves (`/flights/airports/iata/...`, cached 30 min,
   shared; tried twice, and a timeout is forgotten after 15 s), the flight by number and date (`/flights/number/...`,
   `withLocation`), cached per board 10 min near take-off, landing and in
-  the air, else 30 min. Stops itself an hour after landing, 3 h after a
+  the air, else 30 min (a failed refresh waits 5 min). Once it's due out
+  and AeroDataBox doesn't know it left, `flight.with_plane()` looks for its
+  plane (`planes.find()`, every 3 min, in a background thread) and then
+  follows it (every 2 min), filling in the take-off, arrival estimate,
+  height, speed and landing until AeroDataBox catches up. The plane must be
+  the airline's, have a recorded path that starts at the departure airport,
+  and not fit another of its departures (that list is an AeroDataBox search,
+  2 units, cached); callsign-to-route databases are too often wrong to use.
+  Ten minutes past a time with no news, `countdown` is "Due out 12:40" and
+  `info` "No update since 12:48". Stops itself an hour after landing, 3 h after a
   cancellation, or two days after the date. Theme dark. LED blue in the
   air, amber delayed, green landed, red cancelled.
 - Games (`mode: "game"`): not a display. A triple-click sends

@@ -301,6 +301,14 @@ spends as little as it can: a search costs 2–4 units and is cached for
 every 10 minutes around take-off, landing and in the air and every 30
 minutes otherwise (2 units each).
 
+AeroDataBox is sometimes behind, still saying "Boarding" after a flight has
+left. Once a flight is due out, the server also looks for its plane in the
+live positions from [adsb.lol](https://www.adsb.lol) (free, no key; data
+under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/)). It
+only counts a plane of that airline whose recorded path starts at the
+departure airport at the right time; if it can't be sure, the board says
+when the flight was due out and since when there's been no update.
+
 ### Investments (Trading 212)
 
 The Investments display reads your Trading 212 account through its

@@ -14,6 +14,11 @@ day; the tracked flight's status is fetched only while it's on the screen,
 every STATUS_NEAR around take-off, landing and in the air, else every
 STATUS_FAR. The plane's progress comes from the times, without calls.
 
+AeroDataBox is sometimes behind, saying "Boarding" when the flight has left.
+Once a flight is due out and not known to have gone, its plane is looked for
+in the live positions (planes.py), in the background so the board never
+waits. AeroDataBox wins again as soon as it knows the flight left.
+
 The tracked flight is kept in boards.flight (JSON), apart from the
 settings, so saving the settings page never touches it:
 {"number", "date", "dep", "arr", "showing", "since"}."""
@@ -21,12 +26,13 @@ settings, so saving the settings page never touches it:
 import json
 import os
 import re
+import threading
 import time
 from datetime import date as date_cls, datetime, timedelta, timezone
 
 import requests
 
-from . import clock, db
+from . import clock, db, planes
 
 GATEWAYS = {
     "rapidapi": "https://aerodatabox.p.rapidapi.com",
@@ -40,13 +46,17 @@ ERROR_RETRY = 5 * 60
 HICCUP_RETRY = 15               # a search that timed out or got a server error: soon again
 DONE_AFTER_LANDING = 60 * 60
 DONE_AFTER_CANCEL = 3 * 3600
+LOOK_EVERY = 3 * 60             # for a plane that should have left
+FOLLOW_EVERY = 2 * 60           # once it's found
+OVERDUE = 10                    # minutes past a time before the board says it has no news
 NUMBER = re.compile(r"^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$")
 AIRPORT = re.compile(r"^[A-Z]{3}$")
 # Per person, for the search (each costs API units).
 SEARCHES = (20, 3600)
 
 _SEARCH = {}   # (dep, from, to) -> {"timestamp", "for" (seconds kept), "flights" | "error"}
-_STATUS = {}   # board_id -> {"timestamp", "key", "flight" | "error"}
+_STATUS = {}   # board_id -> {"timestamp", "key", "flight" | "error", "failed" (when a refresh last failed)}
+_PLANES = {}   # board_id -> {"key", "looked", "busy", "known", "plane"}
 
 
 class FlightError(Exception):
@@ -93,6 +103,7 @@ def _get(path, params, tries=1):
         print(f"AeroDataBox: HTTP {r.status_code}")
         raise FlightError("The flight data service didn't accept the server's key")
     if r.status_code == 429:
+        print("AeroDataBox: HTTP 429")
         raise FlightError("The flight data service's limit is used up for now")
     if r.status_code != 200:
         print(f"AeroDataBox: HTTP {r.status_code} for {path.split('/')[1]}")
@@ -223,12 +234,12 @@ def track(board_id, number, day, dep="", arr=""):
     """Follow this flight; the board switches to it."""
     _save(board_id, {"number": number, "date": day.isoformat(), "dep": dep, "arr": arr,
                      "showing": True, "since": time.time()})
-    _STATUS.pop(board_id, None)
+    forget(board_id)
 
 
 def stop(board_id):
     _save(board_id, None)
-    _STATUS.pop(board_id, None)
+    forget(board_id)
 
 
 def set_showing(board_id, showing):
@@ -240,6 +251,7 @@ def set_showing(board_id, showing):
 
 def forget(board_id):
     _STATUS.pop(board_id, None)
+    _PLANES.pop(board_id, None)
 
 
 def _due(entry):
@@ -265,11 +277,14 @@ def status(board_id, rec):
         if "error" in hit:
             raise FlightError(hit["error"])
         return hit["flight"]
+    if hit and hit["key"] == key and time.time() - hit.get("failed", 0) < ERROR_RETRY:
+        return hit["flight"]
     try:
         body = _get(f"/flights/number/{rec['number']}/{rec['date']}",
                     {"dateLocalRole": "Departure", "withLocation": "true", "withAircraftImage": "false"})
     except FlightError as e:
         if hit and hit["key"] == key and "flight" in hit:
+            hit["failed"] = time.time()
             return hit["flight"]  # a blip: keep the last we knew
         _STATUS[board_id] = {"timestamp": time.time(), "key": key, "error": str(e)}
         raise
@@ -281,6 +296,103 @@ def status(board_id, rec):
                 items[0])
     _STATUS[board_id] = {"timestamp": time.time(), "key": key, "flight": pick}
     return pick
+
+
+# ---------- its plane, when AeroDataBox is behind ----------
+def _background(work):
+    threading.Thread(target=work, daemon=True).start()
+
+
+def _position(move):
+    loc = (move.get("airport") or {}).get("location") or {}
+    lat, lon = loc.get("lat"), loc.get("lon")
+    return (lat, lon) if isinstance(lat, (int, float)) and isinstance(lon, (int, float)) else None
+
+
+def _others(rec, f):
+    """The airline's other departures that could be in the air by now, for
+    planes.find(); None if they can't be had."""
+    dep = f.get("departure") or {}
+    airport = (dep.get("airport") or {}).get("iata") or ""
+    try:
+        due = datetime.fromisoformat(dep["scheduledTime"]["local"])
+        halves = {(t.date().isoformat(), t.hour >= 12) for t in (due, due - timedelta(hours=1))}
+        flights = [x for day, pm in halves for x in
+                   _airport_flights(airport, f"{day}T{'12:00' if pm else '00:00'}", f"{day}T{'23:59' if pm else '11:59'}")]
+    except (FlightError, KeyError, TypeError, ValueError):
+        return None
+    out, now = [], datetime.now(timezone.utc)
+    for x in flights:
+        number = re.sub(r"\s+", "", str(x.get("number") or "")).upper()
+        leaves = _utc(_best(x.get("departure") or {}) or {})
+        if number == rec["number"] or (x.get("airline") or {}).get("icao") not in planes.family((f.get("airline") or {}).get("icao")):
+            continue
+        if x.get("status") == "Canceled" or leaves and leaves > now + timedelta(seconds=planes.EARLY):
+            continue
+        ran = _utc((x.get("departure") or {}).get("runwayTime"))
+        to = _position(x.get("arrival") or {})
+        if not to:
+            return None  # can't rule it out
+        out.append({"to": to, "left": ran.timestamp() if ran else None,
+                    "callsign": str(x.get("callSign") or "").upper(),
+                    "hex": str((x.get("aircraft") or {}).get("modeS") or "").upper()})
+    return out
+
+
+def _contract_time(epoch, like):
+    """A DateTimeContract for this moment, in the time zone of `like`."""
+    utc = datetime.fromtimestamp(epoch, timezone.utc)
+    try:
+        zone = datetime.fromisoformat(like["local"]).tzinfo or timezone.utc
+    except (KeyError, TypeError, ValueError):
+        zone = timezone.utc
+    return {"utc": utc.strftime("%Y-%m-%d %H:%MZ"), "local": utc.astimezone(zone).isoformat(" ", "minutes")}
+
+
+def with_plane(board_id, rec, f, now_utc):
+    """The flight with what its plane shows, if AeroDataBox hasn't noticed
+    it leave; else unchanged. Looks for the plane in the background."""
+    dep, arr = f.get("departure") or {}, f.get("arrival") or {}
+    kind = STATUS.get(f.get("status"), ("", "ok"))[1]
+    due, sched = _utc(_best(dep) or {}), _utc(dep.get("scheduledTime"))
+    here, there, icao = _position(dep), _position(arr), (f.get("airline") or {}).get("icao")
+    if kind not in ("ok", "late") or _utc(dep.get("runwayTime")) or not (due and here and there and icao):
+        return f
+    now, key = now_utc.timestamp(), (rec["number"], rec["date"])
+    look = _PLANES.get(board_id)
+    if not look or look["key"] != key:
+        look = _PLANES[board_id] = {"key": key, "looked": 0, "busy": False, "known": {}, "plane": None}
+    plane = look["plane"]
+    wait = FOLLOW_EVERY if plane else LOOK_EVERY
+    if now_utc >= due and not look["busy"] and now - look["looked"] >= wait and not (plane and "landed" in plane):
+        look.update(busy=True, looked=now)
+
+        def work():
+            try:
+                found = dict(look["plane"]) if look["plane"] else planes.find(
+                    here, there, icao, (sched or due).timestamp(), now, lambda: _others(rec, f),
+                    look["known"], str(f.get("callSign") or "").upper())
+                if found:
+                    planes.follow(found, there, now)
+                    look["plane"] = found
+            except Exception as e:  # odd data: never lose the thread's "busy"
+                print(f"Flight plane: {type(e).__name__}")
+            finally:
+                look["busy"] = False
+
+        _background(work)
+        plane = look["plane"]
+    if not plane:
+        return f
+    dep = {**dep, "runwayTime": _contract_time(plane["left"], dep.get("scheduledTime"))}
+    arr = {k: v for k, v in arr.items() if k not in ("runwayTime", "predictedTime")}
+    if "landed" in plane:
+        arr["runwayTime"] = _contract_time(plane["landed"], arr.get("scheduledTime"))
+    elif "eta" in plane:
+        arr["revisedTime"] = _contract_time(plane["eta"], arr.get("scheduledTime"))
+    return {**f, "status": "Arrived" if "landed" in plane else "EnRoute", "departure": dep, "arrival": arr,
+            "lastUpdatedUtc": None,
+            "location": {"altitude": {"feet": plane.get("feet")}, "groundSpeed": {"kmPerHour": plane.get("kmh")}}}
 
 
 # AeroDataBox status -> (what the board says, kind: ok | late | air | landed | bad)
@@ -315,8 +427,15 @@ def _times(move, label_before, label_after, done):
     return out
 
 
-def for_board(f, now_utc):
-    """What the board draws for a FlightContract."""
+def _no_news(f, failed_since):
+    """"No update since 12:48" (UK time, like the rest of the board)."""
+    at = failed_since or _utc({"utc": f.get("lastUpdatedUtc")})
+    return f"No update since {at.astimezone(clock.local_now().tzinfo):%H:%M}" if at else ""
+
+
+def for_board(f, now_utc, failed_since=None):
+    """What the board draws for a FlightContract. failed_since: when it was
+    fetched, if fetching it again is failing."""
     dep, arr = f.get("departure") or {}, f.get("arrival") or {}
     text, kind = STATUS.get(f.get("status"), ("Scheduled", "ok"))
     t_dep, t_arr = _utc(_best(dep) or {}), _utc(_best(arr) or {})
@@ -333,15 +452,19 @@ def for_board(f, now_utc):
         progress = 100
     elif took_off and t_dep and t_arr and t_arr > t_dep:
         progress = max(1, min(99, round(100 * (now_utc - t_dep).total_seconds() / (t_arr - t_dep).total_seconds())))
-    countdown = ""
+    countdown, overdue = "", False
     if kind == "bad":
         countdown = ""
     elif landed:
         countdown = f"Landed at {a['time']}"
     elif took_off and t_arr:
         countdown = f"Lands in {span(_mins(t_arr - now_utc))}" if t_arr > now_utc else "Landing now"
+        overdue = _mins(now_utc - t_arr) >= OVERDUE
     elif t_dep:
         countdown = f"Departs in {span(_mins(t_dep - now_utc))}" if t_dep > now_utc else "Departing now"
+        overdue = _mins(now_utc - t_dep) >= OVERDUE
+        if overdue:
+            countdown = f"Due out {d['time']}"
     info = ""
     loc = f.get("location") or {}
     if kind == "air" and isinstance(loc, dict):
@@ -353,6 +476,8 @@ def for_board(f, now_utc):
         if isinstance(speed, (int, float)) and speed > 0:
             parts.append(f"{round(speed):,} km/h")
         info = "  ·  ".join(parts)
+    if overdue or failed_since:
+        info = _no_news(f, failed_since) or info
     model = str((f.get("aircraft") or {}).get("model") or "")
     return {"number": str(f.get("number") or ""), "airline": str((f.get("airline") or {}).get("name") or ""),
             "status": text, "kind": kind, "from": _place(dep), "to": _place(arr), "dep": d, "arr": a,
@@ -388,9 +513,14 @@ def get_flight(board_id, rec, now=None):
     except FlightError as e:
         out["note"] = str(e)
         return out
+    hit = _STATUS.get(board_id) or {}
+    failed = datetime.fromtimestamp(hit["timestamp"], timezone.utc) if "failed" in hit else None
+    seen = with_plane(board_id, rec, f, now_utc)
+    if seen is not f:
+        f, failed = seen, None  # live: no need for "No update since"
     if finished(f, now_utc):
         stop(board_id)
-    out.update(for_board(f, now_utc))
+    out.update(for_board(f, now_utc, failed))
     return out
 
 

@@ -59,7 +59,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   version, run the tests.
 - **One gunicorn worker only** (threads are fine): state such as the
   current photo, caches, the latest screenshot, the board's last
-  check-in, dismissed moments, auto-rotate positions, the last football scores sent, the football table or match stats on show, whether a riddle's answer is showing, whether a board is in the games, the day's first look at a Trading 212 account, Garmin access tokens, flight searches and statuses, and what each board hears of its paired phones live in memory. Shared dicts are mutated in place; keep it
+  check-in, dismissed moments, auto-rotate positions, the last football scores sent, the football table or match stats on show, whether a riddle's answer is showing, whether a board is in the games, the day's first look at a Trading 212 account, Garmin access tokens, flight searches and statuses, the plane found for a followed flight, and what each board hears of its paired phones live in memory. Shared dicts are mutated in place; keep it
   that way.
 - **No outside calls while the screen is off** (exceptions: favourite
   teams' fixtures and, with the F1 race moment ticked, the F1 calendar, each
@@ -67,7 +67,7 @@ Set up the venv with `python3 -m venv .venv && .venv/bin/pip install -r requirem
   screen on; with the ISS moment ticked, the ISS orbit at most every 12
   hours and, only around a pass, the cloud forecast at most every 3 hours),
   and keep every TfL / National Rail / Open-Meteo / Immich /
-  ESPN / Wikipedia / BBC News / Frankfurter (ECB) / Jolpica / CelesTrak / Trading 212 / Garmin / AeroDataBox call behind a cache.
+  ESPN / Wikipedia / BBC News / Frankfurter (ECB) / Jolpica / CelesTrak / Trading 212 / Garmin / AeroDataBox / adsb.lol call behind a cache.
 - **Tests for server changes:** use the `fresh` (empty server) or `client`
   (registered, paired board `BOARD` with its owner signed in) fixtures,
   board requests with `headers=AUTH`, owner pages under `PAGE`; fake HTTP
