@@ -443,7 +443,13 @@ changing anything on the settings page never needs a reflash.
   and not fit another of its departures (that list is an AeroDataBox search,
   2 units, cached); callsign-to-route databases are too often wrong to use.
   Ten minutes past a time with no news, `countdown` is "Due out 12:40" and
-  `info` "No update since 12:48". Stops itself an hour after landing, 3 h after a
+  `info` "No update since 12:48". With `general.flight_screen` (the
+  Flight tab's tick box, on by default; `/flight/screen`) a followed flight
+  keeps the screen on within the schedule, whatever the phone says, from an
+  hour before it leaves to an hour after it lands (`flight.keeps_on()`).
+  Its times (`leaves`, `lands` in `boards.flight`) are fetched once when
+  it's followed, as the screen may be off, then kept up to date whenever
+  the board shows it. Stops itself an hour after landing, 3 h after a
   cancellation, or two days after the date. Theme dark. LED blue in the
   air, amber delayed, green landed, red cancelled.
 - Games (`mode: "game"`): not a display. A triple-click sends

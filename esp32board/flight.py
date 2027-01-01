@@ -21,7 +21,9 @@ waits. AeroDataBox wins again as soon as it knows the flight left.
 
 The tracked flight is kept in boards.flight (JSON), apart from the
 settings, so saving the settings page never touches it:
-{"number", "date", "dep", "arr", "showing", "since"}."""
+{"number", "date", "dep", "arr", "showing", "since"}, and once its status
+is known "leaves" and "lands" (epoch seconds): keeps_on() uses them, as
+nothing is fetched while the screen is off."""
 
 import json
 import os
@@ -46,6 +48,7 @@ ERROR_RETRY = 5 * 60
 HICCUP_RETRY = 15               # a search that timed out or got a server error: soon again
 DONE_AFTER_LANDING = 60 * 60
 DONE_AFTER_CANCEL = 3 * 3600
+ON_BEFORE = 60 * 60             # the screen stays on from this long before departure
 LOOK_EVERY = 3 * 60             # for a plane that should have left
 FOLLOW_EVERY = 2 * 60           # once it's found
 OVERDUE = 10                    # minutes past a time before the board says it has no news
@@ -237,9 +240,45 @@ def track(board_id, number, day, dep="", arr=""):
     forget(board_id)
 
 
+def first_look(board_id):
+    """Just followed: get its times now, as the screen may be off. If that
+    fails, they come when the board next shows it."""
+    rec = current(board_id)
+    if rec and ready():
+        try:
+            learn_times(board_id, rec, status(board_id, rec))
+        except FlightError:
+            pass
+
+
 def stop(board_id):
     _save(board_id, None)
     forget(board_id)
+
+
+def learn_times(board_id, rec, f):
+    """Keep the flight's latest times with it, for keeps_on()."""
+    dep, arr = f.get("departure") or {}, f.get("arrival") or {}
+    leaves, lands = _utc(_best(dep) or {}), _utc(_best(arr) or {})
+    if not leaves:
+        return
+    due, due_in = _utc(dep.get("scheduledTime")), _utc(arr.get("scheduledTime"))
+    if due and due_in and due_in > due:  # a late departure whose arrival isn't updated yet
+        lands = max(lands or due_in, leaves + (due_in - due))
+    times = {"leaves": leaves.timestamp(), "lands": (lands or leaves + timedelta(hours=12)).timestamp()}
+    now = current(board_id)  # as it is now: it may have been stopped or changed meanwhile
+    if now and (now["number"], now["date"]) == (rec["number"], rec["date"]) and \
+            any(now.get(k) != v for k, v in times.items()):
+        _save(board_id, {**now, **times})
+
+
+def keeps_on(rec, settings, now=None):
+    """Whether following this flight keeps the screen on (within the
+    schedule): from an hour before it leaves to an hour after it lands."""
+    if not rec or not settings["general"]["flight_screen"] or "leaves" not in rec:
+        return False
+    at = (now or clock.local_now()).timestamp()
+    return rec["leaves"] - ON_BEFORE <= at <= rec["lands"] + DONE_AFTER_LANDING
 
 
 def set_showing(board_id, showing):
@@ -515,6 +554,7 @@ def get_flight(board_id, rec, now=None):
     seen = with_plane(board_id, rec, f, now_utc)
     if seen is not f:
         f, failed = seen, None  # live: no need for "No update since"
+    learn_times(board_id, rec, f)
     if finished(f, now_utc):
         stop(board_id)
     out.update(for_board(f, now_utc, failed))

@@ -12,7 +12,7 @@ if ROOT not in sys.path:
 import pytest
 import requests
 
-from esp32board import clock, flight, limits, rotation, settings
+from esp32board import clock, flight, limits, presence, rotation, settings
 from test_settings import AUTH, BOARD, PAGE, FakeTfl, client, fresh, london, sign_in  # noqa: F401
 
 KEY = "adb-key-0123456789"
@@ -79,6 +79,7 @@ def _env():
     rotation.reset()
     with mock.patch.dict(os.environ, {"AERODATABOX": KEY}):
         yield
+    presence._REPORTS.clear()  # a phone that's away would turn the screen off in other tests
 
 
 def _always_on():
@@ -302,3 +303,71 @@ def test_a_refused_search_waits_longer(client):
             hit["timestamp"] -= flight.HICCUP_RETRY + 1
         client.get(url)
     assert len(adb.calls) == 1
+
+
+# ---------- keeping the screen on ----------
+
+def _phone_away(hours=("06:00", "23:00")):
+    """On during those hours, but only with a phone near; it isn't."""
+    s = settings.load_settings(BOARD)
+    s["general"]["screen"] = "schedule"
+    s["general"]["windows"] = [{"start": hours[0], "end": hours[1], "days": [0, 1, 2, 3, 4, 5, 6]}]
+    settings.save_settings(BOARD, s)
+
+
+def _check_in(client, fake, hh, mm):
+    url = "/api/board/display?phones=1&near=7200&seen=0:-80"
+    with mock.patch.object(requests, "get", fake), \
+         mock.patch.object(clock, "local_now", return_value=london(2026, 11, 30, hh, mm)):
+        return client.get(url, headers=AUTH).get_json()
+
+
+def _follow_from_page(client, fake):
+    with mock.patch.object(requests, "get", fake):
+        client.post(PAGE + "/flight/track", data={"number": "TP1336", "day": "0", "from": "OPO", "to": "LGW"})
+
+
+def test_screen_stays_on_around_the_flight(client):
+    _phone_away()
+    fake = FakeADB()                        # leaves 10:30, lands 13:05
+    _follow_from_page(client, fake)
+    assert len(fake.calls) == 1             # its times, as the screen is off
+    on = {hm: _check_in(client, fake, *hm)["screen"] for hm in ((9, 20), (9, 35), (12, 0), (14, 0), (14, 10))}
+    assert on == {(9, 20): "off", (9, 35): "on", (12, 0): "on", (14, 0): "on", (14, 10): "off"}
+
+
+def test_screen_still_goes_off_outside_the_schedule(client):
+    _phone_away(("06:00", "11:00"))
+    fake = FakeADB()
+    _follow_from_page(client, fake)
+    assert _check_in(client, fake, 10, 30)["screen"] == "on"
+    assert _check_in(client, fake, 11, 30)["screen"] == "off"
+
+
+def test_keeping_the_screen_on_can_be_switched_off(client):
+    _phone_away()
+    fake = FakeADB()
+    _follow_from_page(client, fake)
+    assert "Keep the screen on" in client.get(PAGE).get_data(as_text=True)
+    client.post(PAGE + "/flight/screen", data={})
+    assert settings.load_settings(BOARD)["general"]["flight_screen"] is False
+    assert _check_in(client, fake, 12, 0)["screen"] == "off"
+    client.post(PAGE + "/flight/screen", data={"on": "1"})
+    assert _check_in(client, fake, 12, 0)["screen"] == "on"
+
+
+def test_a_delay_moves_the_end(client):
+    _phone_away()
+    _follow_from_page(client, FakeADB(status_flight(dep_rev="12:30")))  # arrival not updated yet
+    assert _check_in(client, FakeADB(), 11, 0)["screen"] == "off"
+    rec = flight.current(BOARD)
+    assert rec["lands"] - rec["leaves"] == (2 * 60 + 35) * 60
+
+
+def test_stopping_it_lets_the_screen_go_off(client):
+    _phone_away()
+    fake = FakeADB()
+    _follow_from_page(client, fake)
+    assert _check_in(client, fake, 12, 0)["screen"] == "on"
+    client.post(PAGE + "/flight/stop")
+    assert _check_in(client, fake, 12, 0)["screen"] == "off"

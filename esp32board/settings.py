@@ -201,6 +201,9 @@ DEFAULT_SETTINGS = {
         "wake_minutes": 5,
         # The picture turned 180 degrees, for a board the other way up.
         "flip": False,
+        # Following a flight keeps the screen on around it, phone or not,
+        # but not outside the schedule (flight.keeps_on).
+        "flight_screen": True,
         # Every display, in the order the board steps through them (MODES
         # order until it's changed on the settings page).
         "order": list(MODES),
@@ -527,6 +530,7 @@ def normalize(saved):
         if settings["f1"]["standings"] not in ("drivers", "teams"):
             settings["f1"]["standings"] = "drivers"
         settings["general"]["flip"] = settings["general"]["flip"] is True
+        settings["general"]["flight_screen"] = settings["general"]["flight_screen"] is not False
         if settings["general"]["rotate_every"] not in ROTATE_EVERY:
             settings["general"]["rotate_every"] = 5
         if settings["clock"]["face"] not in ("digits", "words", "weather"):

@@ -700,7 +700,19 @@ def flight_track(board_id):
     dep, arr = (request.form.get(k, "").strip().upper()[:8] for k in ("from", "to"))
     flight.track(board_id, number, day, dep if flight.AIRPORT.match(dep) else "",
                  arr if flight.AIRPORT.match(arr) else "")
+    flight.first_look(board_id)
     return redirect(f"/b/{board_id}?flight=tracking#flight")
+
+
+@app.route("/b/<board_id>/flight/screen", methods=["POST"])
+@signed_in
+def flight_screen(board_id):
+    """Keep the screen on while following a flight, or not."""
+    board_for_person(board_id)
+    settings = load_settings(board_id)
+    settings["general"]["flight_screen"] = request.form.get("on") == "1"
+    save_settings(board_id, settings)
+    return redirect(f"/b/{board_id}?flight=screen#flight")
 
 
 @app.route("/b/<board_id>/phones/<what>", methods=["POST"])
@@ -833,7 +845,10 @@ def api_display():
     # Moments (moments.py): a display taking over the screen for a while,
     # some turning the screen on.
     # The schedule, and (with a phone paired) whether a phone is nearby.
-    scheduled = presence.screen_on(board_id, settings, schedule_on(settings))
+    # A flight being followed keeps it on without one.
+    tracked = flight.current(board_id)
+    in_hours = schedule_on(settings)
+    scheduled = presence.screen_on(board_id, settings, in_hours) or in_hours and flight.keeps_on(tracked, settings)
     moment, on, visible = moments.check_in(board_id, settings, scheduled, request.args.get("wake") == "1")
     note = notes.current(board_id)
     if note and (note["wake"] or visible):
@@ -851,7 +866,6 @@ def api_display():
             body.update(mode="game", screen="on", theme=settings["game"]["theme"], led="off", **game.get_game(settings))
             return jsonify(body)
         game.leave(board_id)  # the screen went off: back to the displays
-    tracked = flight.current(board_id)
     if moment:
         settings = {**settings, "mode": moment}  # shown, not saved
     elif visible and rotation.on(settings):
