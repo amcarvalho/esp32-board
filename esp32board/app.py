@@ -848,7 +848,7 @@ def api_display():
     # A flight being followed keeps it on without one.
     tracked = flight.current(board_id)
     in_hours = schedule_on(settings)
-    scheduled = presence.screen_on(board_id, settings, in_hours) or in_hours and flight.keeps_on(tracked, settings)
+    scheduled = presence.screen_on(board_id, settings, in_hours) or flight.keeps_on(tracked, settings, in_hours)
     moment, on, visible = moments.check_in(board_id, settings, scheduled, request.args.get("wake") == "1")
     note = notes.current(board_id)
     if note and (note["wake"] or visible):

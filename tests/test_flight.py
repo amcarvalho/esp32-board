@@ -336,12 +336,19 @@ def test_screen_stays_on_around_the_flight(client):
     assert on == {(9, 20): "off", (9, 35): "on", (12, 0): "on", (14, 0): "on", (14, 10): "off"}
 
 
-def test_screen_still_goes_off_outside_the_schedule(client):
-    _phone_away(("06:00", "11:00"))
+def test_screen_stays_on_outside_the_schedule(client):
+    _phone_away(("07:00", "08:00"))
     fake = FakeADB()
     _follow_from_page(client, fake)
-    assert _check_in(client, fake, 10, 30)["screen"] == "on"
-    assert _check_in(client, fake, 11, 30)["screen"] == "off"
+    assert _check_in(client, fake, 12, 0)["screen"] == "on"
+    assert _check_in(client, fake, 14, 10)["screen"] == "off"
+
+
+def test_but_not_overnight_unless_the_schedule_says_so(client):
+    s = settings.load_settings(BOARD)
+    rec = {"leaves": london(2026, 11, 30, 5, 0).timestamp(), "lands": london(2026, 11, 30, 8, 0).timestamp()}
+    on = lambda hh, mm, in_hours: flight.keeps_on(rec, s, in_hours, london(2026, 11, 30, hh, mm))
+    assert not on(5, 59, False) and on(5, 59, True) and on(6, 0, False)
 
 
 def test_keeping_the_screen_on_can_be_switched_off(client):

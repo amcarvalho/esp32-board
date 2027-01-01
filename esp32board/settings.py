@@ -201,8 +201,8 @@ DEFAULT_SETTINGS = {
         "wake_minutes": 5,
         # The picture turned 180 degrees, for a board the other way up.
         "flip": False,
-        # Following a flight keeps the screen on around it, phone or not,
-        # but not outside the schedule (flight.keeps_on).
+        # Following a flight keeps the screen on around it, whatever the
+        # schedule and phone say, except overnight (flight.keeps_on).
         "flight_screen": True,
         # Every display, in the order the board steps through them (MODES
         # order until it's changed on the settings page).

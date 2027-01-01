@@ -71,7 +71,7 @@
         {% endif %}
         <form method="post" action="{{ base }}/flight/screen">
           <label class="option"><input type="checkbox" name="on" value="1" {% if s.general.flight_screen %}checked{% endif %} onchange="this.form.submit()"> Keep the screen on while following a flight</label>
-          <p class="note">From an hour before it leaves to an hour after it lands, even with your phone away. Outside the screen's schedule it still goes off.</p>
+          <p class="note">From an hour before it leaves to an hour after it lands, even outside the schedule or with your phone away. Between midnight and 6am it follows the schedule and phone as usual.</p>
         </form>
         <form id="flight-search" class="note-form" autocomplete="off">
           <div class="row">

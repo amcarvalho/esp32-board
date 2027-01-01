@@ -159,9 +159,9 @@ tabs:
   and day (today or tomorrow) and tap **Follow** on one, or type its flight
   number. Anyone the board is shared with can. **Stop** ends it early.
   While you follow one, the screen stays on from an hour before it leaves
-  to an hour after it lands, even with your phone away (but not outside the
-  schedule); untick **Keep the screen on while following a flight** to stop
-  that.
+  to an hour after it lands, even outside the schedule or with your phone
+  away (but between midnight and 6am it follows those as usual); untick
+  **Keep the screen on while following a flight** to stop that.
 - **Screenshot:** what the board is showing right now (it takes up to 15
   seconds to arrive).
 - **General**, with a second row of tabs. **Screen:** when the screen is

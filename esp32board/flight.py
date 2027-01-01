@@ -49,6 +49,7 @@ HICCUP_RETRY = 15               # a search that timed out or got a server error:
 DONE_AFTER_LANDING = 60 * 60
 DONE_AFTER_CANCEL = 3 * 3600
 ON_BEFORE = 60 * 60             # the screen stays on from this long before departure
+NIGHT_ENDS = 6                  # but not from midnight to this hour, outside the schedule
 LOOK_EVERY = 3 * 60             # for a plane that should have left
 FOLLOW_EVERY = 2 * 60           # once it's found
 OVERDUE = 10                    # minutes past a time before the board says it has no news
@@ -272,12 +273,16 @@ def learn_times(board_id, rec, f):
         _save(board_id, {**now, **times})
 
 
-def keeps_on(rec, settings, now=None):
-    """Whether following this flight keeps the screen on (within the
-    schedule): from an hour before it leaves to an hour after it lands."""
+def keeps_on(rec, settings, in_hours, now=None):
+    """Whether following this flight keeps the screen on: from an hour
+    before it leaves to an hour after it lands, whatever the schedule says,
+    but between midnight and 6am only if the schedule has it on (in_hours)."""
+    now = now or clock.local_now()
     if not rec or not settings["general"]["flight_screen"] or "leaves" not in rec:
         return False
-    at = (now or clock.local_now()).timestamp()
+    if now.hour < NIGHT_ENDS and not in_hours:
+        return False
+    at = now.timestamp()
     return rec["leaves"] - ON_BEFORE <= at <= rec["lands"] + DONE_AFTER_LANDING
 
 
